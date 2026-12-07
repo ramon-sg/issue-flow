@@ -74,11 +74,16 @@ ya está resuelto. Eso se lee aparte, según dónde corre la sesión
   gh api repos/<owner>/<repo>/pulls/<n>/ccr/review_threads
   ```
 
-  La forma de la respuesta la define el proxy: lee en ella qué hilos están
-  resueltos y el id de sus comentarios, que es el `id` de `pr comments` y el
-  que usa el Paso 7. Si la ruta falla, o la respuesta no deja saber qué
-  hilos están resueltos, sigue con lo de `pr comments` y dilo en el reporte:
-  no des ningún hilo por resuelto.
+  Devuelve una lista con un objeto por hilo:
+
+  ```json
+  [{"resolved": false, "outdated": false, "path": "src/a.ts", "line": 12, "comment_ids": [4830936167]}]
+  ```
+
+  El hilo no tiene id propio: se reconoce por sus `comment_ids`, que son
+  los `id` de `pr comments`, y cualquiera de ellos sirve en el Paso 7. Si
+  la ruta falla, sigue con lo de `pr comments` y dilo en el reporte: no des
+  ningún hilo por resuelto.
 
 Un hilo `outdated` apunta a código que ya cambió: verifica si el cambio lo
 arregló antes de clasificarlo, sin darlo por resuelto solo por eso.
@@ -221,8 +226,8 @@ Resolver un hilo (los arreglados y los falsos positivos):
   gh api -X POST repos/<owner>/<repo>/pulls/<n>/ccr/comments/<comment-id>/resolve
   ```
 
-  Después vuelve a leer `ccr/review_threads` (Paso 2): el hilo cuenta como
-  resuelto solo si ahí sale resuelto.
+  Responde `{"comment_ids": [...], "resolved": true}`. El hilo cuenta como
+  resuelto solo con `"resolved": true`.
 
 **Si no se puede resolver** (la ruta de la nube falla o el hilo sigue
 abierto, o en local falla `gh api graphql`): no lo reintentes de otra
