@@ -59,10 +59,16 @@ espera tu OK, como en el [flujo de la skill](skill-en-sesion.md).
 
 - No hay `gh pr` ni `gh issue`, porque el proxy bloquea GraphQL. Todo va por
   REST (`npx @ramon-sg/github-rest` o `gh api`).
-- Sacar el PR de draft y mergear necesitan `gh` en local. GitHub solo deja
-  sacar de draft por GraphQL, y el proxy lo bloquea con cualquier token.
-  `finish-pr` te da el link del PR para hacerlo en un clic ("Ready for
-  review"), y `close-pr` se detiene antes del merge y te dice qué falta.
+- Sacar el PR de draft, resolver hilos y mergear no pasan por `gh pr`. Van
+  por REST: `finish-pr` y `pr-review-comments` usan las rutas `ccr/` del
+  proxy de la nube (no son de GitHub), y `close-pr` mergea con
+  `PUT pulls/{n}/merge`. Si una ruta falla, la skill se detiene y te dice
+  qué hacer a mano: el link del PR para "Ready for review", los hilos que
+  quedan por resolver, o el botón de merge.
+- La rama en origin no se puede borrar desde la nube: el proxy responde 403
+  al `DELETE` de la ref y a `git push --delete`. La borra GitHub al mergear
+  si el repo tiene "Automatically delete head branches"; si no, `close-pr`
+  te deja el link para borrarla.
 
 ## Traer la sesión: `--teleport`
 

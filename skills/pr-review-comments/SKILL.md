@@ -30,8 +30,10 @@ criterios propios de falso positivo. Léelo antes del Paso 2. Si no existe o
 sigue igual que la plantilla, vale lo de esta skill.
 
 Todo se lee por REST con `github-rest`, que también funciona en la nube.
-Resolver un hilo solo existe en GraphQL: se hace en local con `gh`, y en la
-nube se deja dicho.
+Saber si un hilo está resuelto, y resolverlo, en GitHub solo existe en
+GraphQL: en local se hace con `gh api graphql`, y en la nube
+(`CLAUDE_CODE_REMOTE` es `true`), con las rutas REST `ccr/` del proxy de la
+nube de Claude. Esas rutas no son de GitHub: solo existen en la nube.
 
 ## Paso 1: Obtener el PR
 
@@ -52,16 +54,36 @@ github-rest pr checks <n>      # {sha, checks: [{name, bucket, link}]}
 ```
 
 `pr comments` devuelve cada hilo con su `id` (el que usa `pr reply`), su
-archivo y línea, si quedó `outdated` y sus respuestas. Si un hilo ya está
-resuelto solo se ve en GraphQL; en local:
+archivo y línea, si quedó `outdated` y sus respuestas. No dice si el hilo
+ya está resuelto. Eso se lee aparte, según dónde corre la sesión
+(`<owner>/<repo>` sale del `origin`):
 
-```bash
-gh api graphql -f query='{ repository(owner: "<owner>", name: "<repo>") { pullRequest(number: <n>) {
-  reviewThreads(first: 100) { nodes { id isResolved comments(first: 1) { nodes { databaseId } } } } } } }'
-```
+- **En local**, por GraphQL:
 
-El `databaseId` del primer comentario es el `id` de `pr comments`, y el
-`id` del nodo es el del Paso 7.
+  ```bash
+  gh api graphql -f query='{ repository(owner: "<owner>", name: "<repo>") { pullRequest(number: <n>) {
+    reviewThreads(first: 100) { nodes { id isResolved comments(first: 1) { nodes { databaseId } } } } } } }'
+  ```
+
+  El `databaseId` del primer comentario es el `id` de `pr comments`, y el
+  `id` del nodo es el del Paso 7.
+
+- **En la nube**, por la ruta del proxy:
+
+  ```bash
+  gh api repos/<owner>/<repo>/pulls/<n>/ccr/review_threads
+  ```
+
+  Devuelve una lista con un objeto por hilo:
+
+  ```json
+  [{"resolved": false, "outdated": false, "path": "src/a.ts", "line": 12, "comment_ids": [4830936167]}]
+  ```
+
+  El hilo no tiene id propio: se reconoce por sus `comment_ids`, que son
+  los `id` de `pr comments`, y cualquiera de ellos sirve en el Paso 7. Si
+  la ruta falla, sigue con lo de `pr comments` y dilo en el reporte: no des
+  ningún hilo por resuelto.
 
 Un hilo `outdated` apunta a código que ya cambió: verifica si el cambio lo
 arregló antes de clasificarlo, sin darlo por resuelto solo por eso.
@@ -72,8 +94,8 @@ cualquier comentario (algo se rompió, no es una opinión), y uno en
 
 **Si el PR es draft** (`isDraft` es `true` en `pr view`), muchos bots no lo
 revisan: dilo y propón sacarlo de draft (`finish-pr`, Paso 5, que lo hace
-con `gh` o te da el link para hacerlo en GitHub). No esperes comentarios
-que no van a llegar.
+con `gh` o con la ruta de la nube, o te da el link para hacerlo en GitHub).
+No esperes comentarios que no van a llegar.
 
 ### Investigar un check que falla
 
@@ -189,14 +211,29 @@ Solo con los arreglos ya en origin y el OK para escribir en el PR:
 github-rest pr reply <n> <comment-id> --body-file <archivo>
 ```
 
-Resolver un hilo (los arreglados y los falsos positivos), solo en local:
+Resolver un hilo (los arreglados y los falsos positivos):
 
-```bash
-gh api graphql -f query='mutation { resolveReviewThread(input: { threadId: "<id del nodo>" }) { thread { isResolved } } }'
-```
+- **En local:**
 
-En la nube no se puede: responde igual y lista en el reporte los hilos que
-quedan por resolver en GitHub.
+  ```bash
+  gh api graphql -f query='mutation { resolveReviewThread(input: { threadId: "<id del nodo>" }) { thread { isResolved } } }'
+  ```
+
+- **En la nube**, con el id de un comentario del hilo (el `id` de
+  `pr comments`):
+
+  ```bash
+  gh api -X POST repos/<owner>/<repo>/pulls/<n>/ccr/comments/<comment-id>/resolve
+  ```
+
+  Responde `{"comment_ids": [...], "resolved": true}`. El hilo cuenta como
+  resuelto solo con `"resolved": true`.
+
+**Si no se puede resolver** (la ruta de la nube falla o el hilo sigue
+abierto, o en local falla `gh api graphql`): no lo reintentes de otra
+forma. La respuesta ya quedó escrita; lista en el reporte los hilos que
+quedan por resolver, con su link y el error en una línea, para que el
+usuario los resuelva en GitHub (botón "Resolve conversation").
 
 **Qué escribir en la respuesta:** es el registro que alguien leerá en seis
 meses. Un "fixed" seco no dice nada.
@@ -214,7 +251,8 @@ meses. Un "fixed" seco no dice nada.
 - Cuántos comentarios había y de quién.
 - Cuántos se arreglaron, cuántos eran falsos positivos y cuántos pasaron a
   issue.
-- Qué hilos se resolvieron y cuáles quedan.
+- Qué hilos se resolvieron y cuáles quedan. Los que no se pudieron
+  resolver (Paso 7), con su link y la razón.
 - Estado de los checks: verdes, pendientes, o fallando y por qué.
 - Si los bots ya revisaron el SHA nuevo y con qué resultado.
 
