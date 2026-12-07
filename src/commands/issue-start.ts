@@ -3,7 +3,8 @@
  * Claude in the same terminal. It reads the issue and its work, picks the branch (the one
  * it has, or a new one named like `issue branch`), shows a summary and asks, then creates
  * what is missing (worktree or branch, start commit, push, draft PR, assignment) and opens
- * Claude with the repo's permission mode. With `--plan` it only prints the branch and the
+ * Claude with the repo's permission mode. The sub-issues of one mother, and the rounds of
+ * one issue, share a worktree (`shared-worktree.ts`). With `--plan` it only prints the branch and the
  * prompt as one line of JSON. `--adopt`, `--here`, `--cloud` and `--teleport` are in
  * `start-modes.ts`. Ported from Abastio's `scripts/start-issue.sh`.
  */
@@ -21,7 +22,9 @@ import { findOpenPlan, findPlan, type PlanQuery } from "../plan-doc.js";
 import { proposeBranches } from "../propose.js";
 import { type Lifted, liftRepoDeny, restoreRepoDeny } from "../repo-deny.js";
 import { GITHUB_REST_FALLBACK, GITHUB_REST_NOTE, githubRestCommand } from "../runner-file.js";
+import { type Family, readFamily } from "../family.js";
 import { type Lock, lockWorktree, unlockWorktree } from "../session-lock.js";
+import { canDrop, dropBranch, motherDir } from "../shared-worktree.js";
 import { afterSession, choosePlace, copyWorktreeIncludes, prepareBranch, publish } from "../start-place.js";
 import {
   chooseAdopted,
@@ -56,6 +59,7 @@ interface Context {
   work: WorkState;
   warnings: string[];
   adopted: Adopted | null;
+  family: Family | null;
 }
 
 /**
@@ -118,7 +122,22 @@ async function readContext(options: StartOptions, out: Output): Promise<Context>
   const work = adopted === null ? workState(entry) : withoutFresh(workState(entry), adopted);
   if (work.forks.length > 0)
     note({ out, warnings }, (t) => t.start.warn.forks(work.forks.map((pr) => `#${pr}`).join(", ")));
-  return { options, out, ...located, startRoot, base, issue, labels, work, warnings, adopted };
+  return { options, out, ...located, startRoot, base, issue, labels, work, warnings, adopted, family: familyOf(options, located.mainRoot, { out, warnings }) };
+}
+
+/**
+ * The issue's family, read only when the start may choose a worktree: the other ways
+ * (`--branch`, `--adopt`, `--here`, `--cloud`, `--plan`) have their place given.
+ * @param options - The options.
+ * @param mainRoot - The main checkout.
+ * @param notes - Where a family GitHub did not give is noted.
+ * @returns The family, or null if it is not needed or could not be read.
+ */
+function familyOf(options: StartOptions, mainRoot: string, notes: Pick<Context, "out" | "warnings">): Family | null {
+  if (options.branchMode || options.adopt || options.here || options.cloud || options.plan) return null;
+  const family = readFamily(options.repo, options.number, mainRoot);
+  if (family === null) note(notes, (t) => t.start.warn.familyUnread(options.number));
+  return family;
 }
 
 /**
@@ -188,7 +207,7 @@ async function chooseExisting(context: Context, proposed: () => string): Promise
     return null;
   }
   if (options.yes) throw new StartError(error.manyYes(count, list));
-  const partial = { ...context, found: null, branch: "", pr: null, kind: "closes", mode: "worktree", workDir: "", plan: null, cloudSession: null, titleDrift: null } as const;
+  const partial = { ...context, found: null, branch: "", pr: null, kind: "closes", mode: "worktree", workDir: "", plan: null, cloudSession: null, titleDrift: null, shared: null } as const;
   return pickBranch(context, (branch) => describeBranch(partial, branch, true), proposed());
 }
 
@@ -385,7 +404,9 @@ export async function issueStart(options: StartOptions, out: Output): Promise<nu
     : findOpenPlan(planQuery(context), context.work.mergedPrs);
   const read = await readResumedPr(options.repo, pr?.number ?? null);
   const drift = read.title === null ? null : titleDrift(options.config.start, options.number, context.issue.title, read.title);
-  const state: StartState = { ...context, found, branch, pr, kind, ...placeOf(context, branch, found), plan, cloudSession: read.cloudSession, titleDrift: drift };
+  const { from, ...place } = placeOf(context, branch, found);
+  const shared = from === undefined ? null : { from, drop: await canDrop(options.repo, context.mainRoot, from) };
+  const state: StartState = { ...context, found, branch, pr, kind, ...place, plan, cloudSession: read.cloudSession, titleDrift: drift, shared };
   out.stdout(summary(state, permissionArgs(options.permissions, existsSync(state.workDir) ? state.workDir : null, context.mainRoot, out.t.start.permissions)));
   if (options.dryRun) return 0;
   const asked = question(state);
@@ -394,6 +415,8 @@ export async function issueStart(options: StartOptions, out: Output): Promise<nu
   if (state.adopted !== null) renameAdopted(state);
   else if (state.mode === "here") prepareHere(state);
   else prepareBranch(state);
+  if (shared?.drop === true && !dropBranch(context.mainRoot, context.commonDir, shared.from))
+    warn(out, out.t.start.warn.dropFailed(shared.from));
   const prNumber = await publish(state);
   if (state.mode === "here") {
     await finishHere(state, prNumber, promptFor(state, plan, false));
@@ -419,10 +442,11 @@ export async function issueStart(options: StartOptions, out: Output): Promise<nu
  * @returns The mode and the folder.
  * @throws StartError if the place is taken.
  */
-function placeOf(context: Context, branch: string, found: string | null): Pick<StartState, "mode" | "workDir"> {
-  const { options, mainRoot, adopted } = context;
+function placeOf(context: Context, branch: string, found: string | null): Pick<StartState, "mode" | "workDir"> & { from?: string } {
+  const { options, mainRoot, adopted, family } = context;
   if (adopted !== null) return placeAdopted({ branch, startRoot: context.startRoot, adopted, t: context.out.t });
   if (options.here) return placeHere(mainRoot, context.startRoot, branch, options, context.out.t);
   if (options.cloud) return placeCloud(mainRoot, branch, found, options, context.out.t);
-  return choosePlace(mainRoot, branch, options.branchMode, options.config.worktrees.dir, context.out.t);
+  const place = family === null ? null : { family, startRoot: context.startRoot, dir: motherDir(family, options.config, mainRoot) };
+  return choosePlace(mainRoot, branch, options.branchMode, options.config.worktrees.dir, context.out.t, place);
 }

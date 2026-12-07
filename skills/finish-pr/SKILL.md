@@ -267,7 +267,9 @@ lo usa tras su merge):
   branch" del PR, o `git push origin --delete <rama>`.
 - **Worktree:** `issue-flow worktree prune` borra los worktrees
   cuyo PR se mergeó, con su Docker y sus puertos, si no hay nada sin
-  commitear ni sin push, y adelanta la base local a la de origin.
+  commitear ni sin push, y adelanta la base local a la de origin. Deja el
+  de una sub-issue mientras su issue madre tenga otras abiertas, y dice por
+  qué: lo comparten, y la siguiente empieza en él.
 - **Checkout principal:** `git checkout <base> && git pull --ff-only &&
   git branch -d <rama>`. Si `-d` falla, nunca `-D`: algo quedó sin mergear.
 
@@ -308,8 +310,15 @@ Siguiente:  la <etapa N del plan | sub-issue #<m>>: <nombre>
 Sigue con la <etapa N, "<nombre>", del plan <ruta> | sub-issue #<m>, "<título>", de la issue madre #<madre>>.
 La anterior quedó en el PR #<n> (<mergeado | listo para mergear | falta <qué>>).
 Pendiente de antes: <lo de `Pendiente:`, o "nada">.
+Se sigue en este mismo worktree: /start-issue lo cambia a la rama nueva, sin crear otro.
 Empieza con /start-issue <issue de la etapa o #<m>>.
 ```
+
+La línea del worktree va solo si la sesión corre en un worktree (no en el
+checkout principal ni en la nube). Una sub-issue de la misma madre y una
+tanda nueva de la misma issue comparten el worktree de la anterior: por eso
+el camino 2 es `/clear` aquí mismo, sin otra carpeta ni otra sesión. El
+worktree no puede tener cambios sin commitear cuando se empiece.
 
 Una etapa de la misma issue empieza después del merge del PR #<n>: antes,
 `start-issue` retomaría esta rama. Si el PR no está mergeado, el camino 1

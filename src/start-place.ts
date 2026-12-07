@@ -18,6 +18,8 @@ import type { Messages } from "./messages/index.js";
 import { type Output, warn } from "./output.js";
 import type { Lock } from "./session-lock.js";
 import { again, StartError, type StartState } from "./start-state.js";
+import { openSiblings, readFamily } from "./family.js";
+import { type FamilyPlace, sharedWorktree } from "./shared-worktree.js";
 import { needsStartCommit, stepPlaceOf } from "./start-summary.js";
 import { teardownWorktree } from "./worktree-steps.js";
 import { openPrsElsewhere } from "./work-state.js";
@@ -29,14 +31,18 @@ export const WORKTREE_INCLUDE = ".worktreeinclude";
 const GLOB = /[*?[]/;
 
 /**
- * Where the work goes. If the branch is checked out somewhere, there; if not, in a new
- * worktree or, with `--branch`, in the main checkout, which must be clean.
+ * Where the work goes. If the branch is checked out somewhere, there; with `--branch`, in
+ * the main checkout, which must be clean. Otherwise in the worktree the issue's family
+ * already has (a sub-issue of the same mother, or an earlier round of the issue), which
+ * changes branch and must have no uncommitted changes; and with none, in a new worktree,
+ * named after the mother if the issue has one.
  * @param mainRoot - The main checkout.
  * @param branch - The branch.
  * @param branchMode - Whether `--branch` was given.
  * @param worktreesDir - The config's folder for worktrees.
  * @param t - The messages.
- * @returns The mode and the folder.
+ * @param place - The issue's family and where the start runs; null to share nothing.
+ * @returns The mode, the folder and, in a worktree that changes branch, the one it leaves.
  * @throws StartError if the place is taken.
  * @example choosePlace(root, "feat/42-x", false, ".claude/worktrees", messages("en"))
  */
@@ -46,7 +52,8 @@ export function choosePlace(
   branchMode: boolean,
   worktreesDir: string,
   t: Messages,
-): { mode: StartMode; workDir: string } {
+  place: FamilyPlace | null = null,
+): { mode: StartMode; workDir: string; from?: string } {
   const at = checkedOutAt(mainRoot, branch);
   if (at !== null) {
     const mode = at === mainRoot ? "branch" : "worktree";
@@ -57,7 +64,16 @@ export function choosePlace(
     if (!isClean(mainRoot)) throw new StartError(t.start.error.dirtyMain);
     return { mode: "branch", workDir: mainRoot };
   }
-  const workDir = join(mainRoot, worktreesDir, dirName(branch));
+  const shared = place === null ? null : sharedWorktree(mainRoot, place);
+  if (shared !== null) {
+    if (!isClean(shared.path, false)) throw new StartError(t.start.error.sharedDirty(shared.path, shared.from));
+    return { mode: "worktree", workDir: shared.path, from: shared.from };
+  }
+  const own = join(mainRoot, worktreesDir, dirName(branch));
+  const named = place?.dir == null ? own : join(mainRoot, worktreesDir, place.dir);
+  // NOTE: the mother's folder may be taken (another session works there, or it is not a
+  // worktree): then the issue gets a folder of its own, as an issue without a mother does.
+  const workDir = existsSync(named) ? own : named;
   if (existsSync(workDir)) throw new StartError(t.start.error.dirExists(workDir, branch));
   return { mode: "worktree", workDir };
 }
@@ -76,8 +92,9 @@ function mustGit(cwd: string, args: string[], what: string): void {
 
 /**
  * Leaves the branch in its place: a new worktree (from the base, or on the existing
- * branch), or the main checkout on it. A new branch in the main checkout needs it on the
- * base and in step with origin.
+ * branch), the family's worktree changed to it (a new branch from `origin/<base>`, never
+ * from the branch it leaves), or the main checkout on it. A new branch in the main checkout
+ * needs it on the base and in step with origin.
  * @param state - The start.
  * @throws StartError if git cannot, with what to run in a terminal if a sandbox stops it.
  * @example prepareBranch(state)
@@ -86,7 +103,12 @@ export function prepareBranch(state: StartState): void {
   const { mainRoot, branch, base, found } = state;
   const t = state.out.t.start.error;
   if (state.mode === "worktree") {
-    if (existsSync(state.workDir)) return;
+    if (existsSync(state.workDir)) {
+      if (currentBranch(state.workDir) === branch) return;
+      if (!isClean(state.workDir, false)) throw new StartError(t.sharedDirty(state.workDir, state.shared?.from ?? ""));
+      const to = found === null ? ["--no-track", "-b", branch, `origin/${base}`] : hasLocal(mainRoot, branch) ? [branch] : ["--no-track", "-b", branch, `origin/${branch}`];
+      return mustGit(state.workDir, ["checkout", "-q", ...to], t.checkoutFailed(branch));
+    }
     // NOTE: --no-track, since tracking writes .git/config, which Claude Code's sandbox
     // forbids; publish sets the branch's upstream when it can (see trackOrigin).
     const args = found === null ? ["--no-track", "-b", branch, `origin/${base}`] : hasLocal(mainRoot, branch) ? [branch] : ["--no-track", "-b", branch, `origin/${branch}`];
@@ -258,7 +280,8 @@ function ignoredFiles(workDir: string): string[] {
 }
 
 /**
- * The reason not to clean up after a merged PR, or null if it can be.
+ * The reason not to clean up after a merged PR, or null if it can be. A worktree stays
+ * while the issue's mother has other sub-issues open: the next one starts in it.
  * @param state - The start.
  * @param lock - The worktree lock.
  * @param head - The merged PR's head.
@@ -269,7 +292,14 @@ function keepReason(state: StartState, lock: Lock, head: string): string | null 
   if (lock.shared) return t.keepShared;
   if (!isClean(state.workDir)) return t.keepDirty(state.workDir);
   if (!safeToDelete(state.mainRoot, state.branch, head)) return t.keepUnpushed(state.branch);
-  return null;
+  if (state.mode !== "worktree") return null;
+  const { number, repo } = state.options;
+  // NOTE: read again: the merge closed this issue, and others may have closed meanwhile.
+  const family = readFamily(repo, number, state.mainRoot);
+  const open = family === null ? [] : openSiblings(family, number);
+  const [next] = open;
+  if (family === null || next === undefined) return null;
+  return t.keepFamily(family.head, open.map((sub) => `#${sub}`).join(", "), again({ ...state.options, number: next }));
 }
 
 /**

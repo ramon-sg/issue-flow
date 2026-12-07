@@ -70,12 +70,14 @@ What it does, in order:
    - reopens the closed PR of a branch being resumed, and assigns you the issue;
    - if the resumed PR's title is not the one it would get today (the issue was renamed, or `start.prTitle` changed), the summary shows both and updates it.
 
+   The sub-issues of one mother issue share a worktree, named after the mother, each on its own branch with its own PR; so do the rounds (`-2`, `-3`…) of one issue. If that worktree exists, `issue start` changes it to the issue's branch (a new one comes from `origin/<base>`) instead of making another: it must have no uncommitted changes, and the branch it leaves is deleted only if its PR was merged. Run inside it, it changes branch even with a session open, so the next sub-issue starts right there after `/clear`. From elsewhere, a worktree another session is using is left alone and the issue gets its own.
+
    The PR says `Closes #n`, or `Part of #n` if the issue has another live branch; in that case the other open PRs that closed it also become `Part of`. The worktree gets the ignored files listed in `.worktreeinclude` (credentials, for example), like `claude --worktree`.
 5. **Opens Claude in the same terminal** with a prompt and the priority's color.
    - Each branch keeps its session, so starting again resumes it.
    - While Claude runs, the worktree is locked (`git worktree lock`). If the lock belongs to an `issue-flow` that is no longer running, it takes it over.
 6. **When you leave Claude:**
-   - If the PR was merged and there is no unpushed work, it offers to delete the worktree and the branch.
+   - If the PR was merged and there is no unpushed work, it offers to delete the worktree and the branch. If the mother issue has other sub-issues open, it keeps the worktree and says which command starts the next one in it.
    - If not, it says how to resume. The command repeats how you launched `issue-flow`: if it was `bun run issue:start:free 42`, that is the one it suggests, not `issue-flow issue start 42` (see [Language and closing messages](#language-and-closing-messages)).
 
 **Permissions:** if the repo has [`claude-repo-guard`](https://github.com/ramon-sg/claude-repo-guard), Claude opens in auto mode with its context (the same as `claude:auto`). With `--ask-permissions` it opens with your settings, with `--free` without sandbox or prompts (like `claude:free`), and with `--free --no-repo-deny` also without the `deny` rules of the repo's `.claude/settings.json`, which come back when you leave ([what each mode removes](docs/flujos/terminal.md#opciones)). Without `claude-repo-guard`, it opens with your settings. `--plan` returns those same arguments in `claudeArgs`. The shortcut is `npm run issue:start:free 42`. With npm, the options go after `--` (`npm run issue:start -- 42 --free`); with pnpm, bun or yarn it is not needed. The table for each package manager is in [Flujos](docs/flujos.md#administradores). `issue-flow issue start --help` explains every option.
@@ -163,7 +165,7 @@ What is specific to each repo (installing, building the database, starting Docke
 - **Ports:** each worktree gets a fixed block. It comes from a hash of the machine and the folder, skips the blocks where something is listening or that another worktree on the machine registered, and is stored. macOS uses the first half of the range and the rest the second, so a laptop worktree does not collide with one on the server that Orca forwards.
 - **Docker:** each worktree's Compose project is `<prefix>-$ISSUE_FLOW_DOCKER_SUFFIX`. `cleanup` deletes containers, volumes and networks of the projects with a prefix from `dockerProjects` whose folder is no longer a checkout. It never touches one without a suffix, the main checkout's.
 - **Apps:** `teardown` stops the processes that listen on a port of the block and run inside the worktree (TERM to their group and, after 5 seconds, KILL). It never touches one from outside. It needs `lsof`.
-- **`prune`** asks before deleting. It never touches a worktree with changes, with unpushed commits or locked by a Claude session, and checks each one again right before deleting it.
+- **`prune`** asks before deleting. It never touches a worktree with changes, with unpushed commits or locked by a Claude session, and checks each one again right before deleting it. Nor does it delete a sub-issue's while its mother issue has others open, because they share it, and it says why.
 
 Docker names and port blocks come out the same as Abastio's.
 

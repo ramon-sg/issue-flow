@@ -14,6 +14,8 @@ import { locateRepo } from "./git.js";
 import { FREE_SCRIPT, START_SCRIPT } from "./package-edits.js";
 import { readRunnerFile } from "./runner-file.js";
 import { PACKAGE, SetupError } from "./setup-files.js";
+import type { Family } from "./family.js";
+import type { Shared } from "./shared-worktree.js";
 import type { WorkState } from "./work-state.js";
 
 /** Options of `issue start`. */
@@ -73,6 +75,10 @@ export interface StartState {
   cloudSession: string | null;
   /** The resumed PR's title and the one it should have, if they differ. */
   titleDrift: TitleDrift | null;
+  /** The issue's mother and sub-issues; null if not read (no worktree is chosen, or GitHub did not say). */
+  family: Family | null;
+  /** The family's worktree the start reuses, when it changes branch; null otherwise. */
+  shared: Shared | null;
 }
 
 /** Flags that `--cloud` refuses. */

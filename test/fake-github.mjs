@@ -59,10 +59,14 @@ export function handle(method, path, body) {
     const heads = originHeads(world);
     return answer(200, page > 1 ? [] : Object.keys(heads).map((name) => ({ name })));
   }
-  let match = new RegExp(`^${base}/issues/(\\d+)(/timeline|/assignees)?$`).exec(route);
+  let match = new RegExp(`^${base}/issues/(\\d+)(/timeline|/assignees|/parent|/sub_issues)?$`).exec(route);
   if (match !== null) {
     const issue = world.issues[match[1]];
+    if (world.familyFails && (match[2] === "/parent" || match[2] === "/sub_issues")) return answer(503, { message: "Service Unavailable" });
     if (issue === undefined) return answer(404, { message: "Not Found" });
+    // A sub-issue names its mother in `parent`; the mother's sub-issues are those that name it.
+    if (match[2] === "/parent") return issue.parent === undefined ? answer(404, { message: "Not Found" }) : answer(200, world.issues[issue.parent]);
+    if (match[2] === "/sub_issues") return answer(200, Object.values(world.issues).filter((sub) => sub.parent === issue.number));
     if (match[2] === "/timeline") {
       const events = world.pulls
         .filter((pull) => refs(pull.body, Number(match[1])))

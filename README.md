@@ -70,12 +70,14 @@ Qué hace, en orden:
    - reabre el PR cerrado de una rama que se retoma, y te asigna la issue;
    - si el PR retomado tiene otro título que el que le pondría hoy (la issue se renombró, o cambió `start.prTitle`), el resumen muestra los dos y lo actualiza.
 
+   Las sub-issues de una misma issue madre comparten un worktree, con el nombre de la madre, cada una en su rama y con su PR; también las tandas (`-2`, `-3`…) de una issue. Si ese worktree existe, `issue start` lo cambia a la rama de la issue (una nueva sale de `origin/<base>`) en vez de crear otro: no puede tener cambios sin commitear, y la rama que deja se borra solo si su PR se mergeó. Corrido dentro de él, cambia de rama aunque haya una sesión abierta, así la siguiente sub-issue empieza ahí mismo después de `/clear`. Desde otro lugar, un worktree que otra sesión está usando no se toca y la issue recibe el suyo.
+
    El PR dice `Closes #n`, o `Part of #n` si la issue tiene otra rama viva; en ese caso los otros PRs abiertos que la cerraban también pasan a `Part of`. El worktree recibe los archivos ignorados que lista `.worktreeinclude` (credenciales, por ejemplo), como `claude --worktree`.
 5. **Abre Claude en la misma terminal** con un pedido y el color de la prioridad.
    - Cada rama guarda su sesión, así que empezar otra vez la retoma.
    - Mientras Claude corre, el worktree queda bloqueado (`git worktree lock`). Si el bloqueo es de un `issue-flow` que ya no corre, lo toma.
 6. **Al salir de Claude:**
-   - Si el PR se mergeó y no queda trabajo sin pushear, ofrece borrar el worktree y la rama.
+   - Si el PR se mergeó y no queda trabajo sin pushear, ofrece borrar el worktree y la rama. Si la issue madre tiene otras sub-issues abiertas, deja el worktree y dice con qué comando empieza la siguiente en él.
    - Si no, dice cómo retomar. El comando repite cómo lanzaste `issue-flow`: si fue con `bun run issue:start:free 42`, ese mismo es el que te sugiere, y no `issue-flow issue start 42` (ver [Idioma y mensajes finales](#idioma-y-mensajes-finales)).
 
 **Permisos:** si el repo tiene [`claude-repo-guard`](https://github.com/ramon-sg/claude-repo-guard), Claude se abre en modo auto con su contexto (lo mismo que `claude:auto`). Con `--ask-permissions` se abre con tus settings, con `--free` sin sandbox ni preguntas (como `claude:free`), y con `--free --no-repo-deny` también sin los `deny` del `.claude/settings.json` del repo, que vuelven al salir ([qué quita cada modo](docs/flujos/terminal.md#opciones)). Sin `claude-repo-guard`, se abre con tus settings. `--plan` devuelve esos mismos argumentos en `claudeArgs`. El atajo es `npm run issue:start:free 42`. Con npm, las opciones van después de `--` (`npm run issue:start -- 42 --free`); con pnpm, bun o yarn no hace falta. La tabla de cada administrador está en [Flujos](docs/flujos.md#administradores). `issue-flow issue start --help` explica cada opción.
@@ -163,7 +165,7 @@ Lo propio de cada repo (instalar, armar la base, levantar Docker) son **pasos** 
 - **Puertos:** cada worktree recibe un bloque fijo. Sale de un hash de la máquina y la carpeta, salta los bloques donde algo escucha o que otro worktree de la máquina registró, y queda guardado. macOS usa la primera mitad del rango y el resto la segunda, así un worktree de la laptop no choca con uno del servidor que Orca reenvía.
 - **Docker:** el proyecto de Compose de cada worktree es `<prefijo>-$ISSUE_FLOW_DOCKER_SUFFIX`. `cleanup` borra contenedores, volúmenes y redes de los proyectos con un prefijo de `dockerProjects` cuya carpeta ya no es un checkout. Nunca toca uno sin sufijo, el del checkout principal.
 - **Apps:** el `teardown` detiene los procesos que escuchan en un puerto del bloque y corren dentro del worktree (TERM a su grupo y, a los 5 segundos, KILL). Nunca toca uno de afuera. Necesita `lsof`.
-- **`prune`** pregunta antes de borrar. Nunca toca un worktree con cambios, con commits sin pushear o bloqueado por una sesión de Claude, y revisa cada uno otra vez justo antes de borrarlo.
+- **`prune`** pregunta antes de borrar. Nunca toca un worktree con cambios, con commits sin pushear o bloqueado por una sesión de Claude, y revisa cada uno otra vez justo antes de borrarlo. Tampoco borra el de una sub-issue mientras su issue madre tenga otras abiertas, porque lo comparten, y dice por qué.
 
 Los nombres de Docker y los bloques de puertos salen iguales que los de Abastio.
 
