@@ -59,9 +59,11 @@ echo "${CLAUDE_CODE_REMOTE:-}"
   && echo "checkout principal" || echo "worktree"
 ```
 
-En la nube (`CLAUDE_CODE_REMOTE` es `true`), o sin `gh`, no se puede sacar
-de draft: en el Paso 5 le das al usuario el link del PR para que lo haga en
-GitHub, y los Pasos 6 y 7 siguen por REST.
+En la nube (`CLAUDE_CODE_REMOTE` es `true`) el Paso 5 saca de draft con la
+ruta REST del proxy de la nube, en vez de `gh pr ready`. Si no se puede
+sacar de draft (la ruta falla, o en local no hay `gh`), en el Paso 5 le das
+al usuario el link del PR para que lo haga en GitHub, y los Pasos 6 y 7
+siguen por REST.
 
 **¿Ya se auditó antes?** El cuerpo del PR puede traer la marca que deja el
 Paso 4, con el último SHA auditado:
@@ -160,19 +162,32 @@ github-rest pr view <n> | jq .isDraft
 
 Si es `false`, ya está listo: no hay nada que hacer, sigue al Paso 6.
 
-Si es `true`: sacar de draft solo existe en GraphQL, no tiene ruta REST.
-Se hace con `gh pr ready` solo si estás en local y hay `gh`:
+Si es `true`, GitHub solo deja sacar de draft por GraphQL. Cómo se hace
+depende de dónde corre la sesión:
 
-```bash
-[ "${CLAUDE_CODE_REMOTE:-}" != "true" ] && command -v gh >/dev/null && gh pr ready <n>
-```
+- **En local:** con `gh pr ready`, si hay `gh`:
+
+  ```bash
+  command -v gh >/dev/null && gh pr ready <n>
+  ```
+
+- **En la nube** (`CLAUDE_CODE_REMOTE` es `true`): el proxy de GitHub de la
+  nube de Claude responde 403 a todo GraphQL, con cualquier token, pero
+  sirve una ruta REST propia para esto. No es de GitHub: solo existe en la
+  nube. `<owner>/<repo>` sale del `origin`:
+
+  ```bash
+  gh api -X POST repos/<owner>/<repo>/pulls/<n>/ccr/ready_for_review
+  ```
+
+Después mira `isDraft` otra vez: salió de draft solo si ahora es `false`,
+diga lo que diga el comando.
 
 **Si no se puede, se pide a mano.** Pasa en tres casos:
 
-- **En la nube** (`CLAUDE_CODE_REMOTE` es `true`): no lo intentes. El proxy
-  de GitHub de la nube de Claude responde 403 a todo GraphQL, con cualquier
-  token.
-- **No hay `gh`** en el `PATH`.
+- **En la nube, la ruta falla** (404, 403, otro error) o `isDraft` sigue en
+  `true`.
+- **En local no hay `gh`** en el `PATH`.
 - **`gh pr ready` falla** por otra cosa (sin sesión, sin permisos, el
   sandbox lo bloquea).
 
@@ -188,8 +203,8 @@ Hazlo tú en un clic: <url> → botón "Ready for review", al final del PR.
 
 La `<razón>`, según el caso:
 
-- desde la nube de Claude no se puede (GitHub solo lo permite por GraphQL,
-  y la nube lo bloquea)
+- la ruta de la nube de Claude para sacar de draft falló: `<el error, en
+  una línea>`
 - no encontré `gh`, y sacar de draft solo se puede con `gh` o en GitHub
 - `gh pr ready` falló: `<el error, en una línea>`
 

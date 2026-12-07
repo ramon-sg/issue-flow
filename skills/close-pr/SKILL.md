@@ -38,13 +38,10 @@ revisión o de CI: esos siguen su propio OK en `pr-review-comments`.
 ## Paso 1: Terminar con `finish-pr`
 
 Corre `finish-pr` con el mismo PR. Hace todo hasta el chequeo de review,
-checks y base, y devuelve el estado. Se decide en este orden:
+checks y base, y devuelve el estado:
 
-1. **En la nube** (`CLAUDE_CODE_REMOTE` es `true`), aunque el estado sea
-   "listo": el merge necesita `gh` en local. Detente con el reporte de
-   `finish-pr` y di que el merge queda para una sesión local o para GitHub.
-2. **Falta algo:** detente y muestra su reporte tal cual. No mergees.
-3. **`Estado: listo para mergear`:** sigue al Paso 2.
+1. **Falta algo:** detente y muestra su reporte tal cual. No mergees.
+2. **`Estado: listo para mergear`:** sigue al Paso 2, en local y en la nube.
 
 ## Paso 2: Mergear y limpiar
 
@@ -52,6 +49,8 @@ checks y base, y devuelve el estado. Se decide en este orden:
 SHAs. Tampoco `gh pr merge --delete-branch`: intenta cambiarse a la base en
 local. El merge lo revisa el modo auto de Claude Code, así que puede pedir
 la aprobación del usuario: es lo esperado.
+
+**En local:**
 
 ```bash
 gh pr merge <n> --merge
@@ -63,12 +62,49 @@ después de mergear" en el Paso 8 de `finish-pr` (checkout principal o
 worktree). Si la sesión se abrió con `issue-flow issue start`, ofrece
 borrar el worktree al salir de Claude.
 
+**En la nube** (`CLAUDE_CODE_REMOTE` es `true`) `gh pr merge` no sirve: va
+por GraphQL, y el proxy lo bloquea. El merge y el borrado de la rama van
+por REST. `<owner>/<repo>` sale del `origin`, y `<sha>` es el `headRefOid`
+que `finish-pr` dejó listo (`github-rest pr view <n>`): con él, GitHub
+rechaza el merge si la rama cambió después del chequeo.
+
+```bash
+gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=merge -f sha=<sha>
+```
+
+Mergeó solo si la respuesta trae `"merged": true`; su `sha` es el commit
+del merge. Recién entonces se borra la rama:
+
+```bash
+gh api -X DELETE repos/<owner>/<repo>/git/refs/heads/<rama>
+```
+
+Un 422 con `Reference does not exist` quiere decir que GitHub ya la borró
+(el repo tiene "Automatically delete head branches"): no es un error. En la
+nube no hay worktree ni rama local que limpiar: el checkout se descarta con
+la sesión.
+
+**Si una ruta falla, detente y di qué hacer a mano.** No lo reintentes de
+otra forma (otro `merge_method`, GraphQL, otro token):
+
+- **El merge falla** (405 si GitHub no lo deja mergear, 409 si la rama
+  cambió, 403 o 404 si el proxy o los permisos no dejan): el PR queda
+  abierto y la rama no se toca. Muestra el reporte de `finish-pr` con el
+  error en una línea en `Pendiente:`, y dos caminos: el botón "Merge pull
+  request" en `<url>` (con "Create a merge commit"), o `close-pr` en una
+  sesión local. Con un 409, corre `finish-pr` de nuevo antes de mergear.
+- **El merge pasó y el borrado de la rama falla:** el PR está mergeado. El
+  reporte del Paso 3 lo dice en `Rama:`, con el error y el botón "Delete
+  branch" del PR.
+
 ## Paso 3: Reportar
 
 ```text
 PR:         #<n> mergeado (<url>)
 Commit:     <sha del merge>
 Rama:       <rama> borrada en origin; la local, con el worktree
+            (en la nube: borrada en origin, o "no se pudo borrar: <error>;
+            bórrala con Delete branch en el PR")
 Documentos: <plan o docs al día, o "no aplica">
 Pendiente:  <issues propuestas, checks que el usuario decidió ignorar, o "nada">
 Siguiente:  <solo si queda trabajo por delante>

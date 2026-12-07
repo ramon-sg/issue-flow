@@ -273,7 +273,7 @@ They live in `skills/` and `skills-catalog.json` lists them. They are installed 
 
 **What is specific to each repo goes in `project.md`**, which each skill (except `pr-worktree`) creates from its template when installed: the labels and the assignee, which flow each issue follows, what runs without asking on close, which bots review and what counts as an approved review. That file belongs to the repo: `check` does not flag it and updates keep it.
 
-**In the cloud** the skills do not use `gh pr` or `gh issue`, which go through GraphQL. Taking a PR out of draft and resolving a thread exist only in GraphQL, and the merge goes with `gh pr merge`, which Claude Code's auto mode reviews. Locally all three go with `gh`; in the cloud the skills stop and say so. If the sandbox blocks something, they do not retry another way: they show what to run in a terminal.
+**In the cloud** the skills do not use `gh pr` or `gh issue`: they go through GraphQL, and the cloud proxy blocks it. Locally, taking a PR out of draft, resolving a thread and merging go with `gh`. In the cloud they go through REST: `finish-pr` takes the PR out of draft and `pr-review-comments` lists and resolves threads with the `ccr/` routes of Claude's cloud proxy (`pulls/{n}/ccr/ready_for_review`, `ccr/review_threads` and `ccr/comments/{id}/resolve`, which are not GitHub's), and `close-pr` merges with a merge commit (`PUT pulls/{n}/merge`) and deletes the branch (`DELETE git/refs/heads/{branch}`). Claude Code's auto mode reviews the merge. If a route fails, or the sandbox blocks something, they do not retry another way: they stop and say what to do by hand.
 
 ## Config: `.agents/flow.json`
 
