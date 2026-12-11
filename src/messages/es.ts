@@ -52,7 +52,8 @@ que otra herramienta (Orca, Paseo) acaba de crear, sin preguntar ni abrir Claude
 worktree ejecuta los pasos de "worktrees" en .agents/flow.json: setup prepara este worktree,
 teardown lo limpia antes de que se vaya (pasos, puertos, Docker), ports imprime o mueve su
 bloque de puertos, cleanup borra el Docker de los worktrees borrados, y prune borra los
-worktrees cuyo PR se fusionó o se cerró, y luego adelanta la base local a la de origin (solo
+worktrees cuyo PR se fusionó o se cerró (no mientras la madre de la issue tenga otras
+sub-issues abiertas, que lo comparten), y luego adelanta la base local a la de origin (solo
 si no se pierde nada: ni con cambios donde está checked out, ni con commits que origin no
 tenga). session es el hook SessionStart de Claude Code.
 
@@ -79,6 +80,14 @@ descripción de las que difieren.`,
 Empieza la issue <n>: la rama (en un worktree, o en este checkout con --branch), el commit
 inicial vacío, el push, el PR en borrador y la asignación, después de confirmar; luego abre
 Claude ahí.
+
+Las sub-issues de una misma issue madre comparten un worktree, con el nombre de la madre,
+y también las tandas de una issue (-2, -3…). Si ese worktree existe, el inicio lo cambia a
+la rama de la issue (una nueva sale de origin/<base>) en vez de crear otro; no puede tener
+cambios sin commitear, y la rama que deja se borra solo si su PR se fusionó. Ejecutado
+dentro de él, cambia de rama aunque haya una sesión abierta, así la siguiente sub-issue
+empieza después de /clear. Desde otro lugar, un worktree que otra sesión está usando no
+se toca y la issue recibe el suyo.
 
 Flags:
   --dry-run            muestra lo que haría y no cambia nada
@@ -197,6 +206,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       create: (base: string) => `crear la rama desde origin/${base}`,
       createWorktree: "crear el worktree en la rama",
       checkout: "cambiar a la rama",
+      leave: (from: string) => `el worktree deja ${from}`,
+      dropBranch: (from: string) => `borrar la rama local ya fusionada ${from}`,
       emptyCommit: "commit vacío",
       push: "push",
       draftPr: (first: string) => `PR en borrador (${first})`,
@@ -221,6 +232,7 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       here: "esta sesión (--here)",
       cloud: "cloud (la sesión crea la rama y el PR)",
       worktree: (where: string) => `worktree en ${where}`,
+      shared: (where: string, head: number) => `worktree en ${where}, compartido por el trabajo de #${head}`,
       branch: "rama en el checkout principal",
     },
     session: {
@@ -275,6 +287,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       branchInWorktree: (branch: string, at: string) => `la rama ${branch} ya está en el worktree ${at}; ejecútalo sin --branch.`,
       dirtyMain: "el checkout principal tiene cambios sin commitear; haz commit o stash antes. No se hace stash.",
       dirExists: (dir: string, branch: string) => `${dir} ya existe y no es un worktree de ${branch}; revísalo a mano.`,
+      sharedDirty: (dir: string, from: string) =>
+        `la issue comparte el worktree ${dir}, que está en ${from} con cambios sin commitear; haz commit o stash primero. No se hace stash.`,
       worktreeFailed: (err: string, command: string) =>
         `no se pudo crear el worktree: ${err}. Si un sandbox lo detuvo, ejecuta en una terminal: ${command}`,
       mainNotOnBase: (base: string) => `el checkout principal no está en ${base}.`,
@@ -331,6 +345,9 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       noColor: "no se pudo colorear la sesión; se abre sin color.",
       lockTakeover: (reason: string) => `Se toma el lock de una sesión que ya no existe (${reason}).`,
       lockShared: "el worktree ya está bloqueado (¿hay otra sesión abierta?); se sigue sin bloquearlo.",
+      familyUnread: (number: number) =>
+        `no se pudo leer de GitHub si #${number} tiene issue madre o sub-issues; se empieza como una issue sin ellas.`,
+      dropFailed: (branch: string) => `no se pudo borrar la rama local ya fusionada ${branch}.`,
     },
     say: {
       ready: (number: number) => `Listo - issue #${number}`,
@@ -355,6 +372,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       keepShared: "Otra sesión usa el worktree: no se ofrece borrarlo.",
       keepDirty: (dir: string) => `${dir} tiene cambios sin commitear: no se borra nada.`,
       keepUnpushed: (branch: string) => `${branch} tiene commits que no están en origin: no se borra nada.`,
+      keepFamily: (head: number, open: string, command: string) =>
+        `#${head} todavía tiene sub-issues abiertas (${open}), que comparten este worktree: no se borra nada. La siguiente empieza en él con '${command}'.`,
       ignoredToo: (files: string) => `Sus archivos ignorados también se van: ${files}.`,
       deleteWorktree: "¿Borrar el worktree y la rama local?",
       backToBase: (base: string) => `¿Volver a ${base} y borrar la rama local?`,
@@ -463,6 +482,10 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
     notWorktree: (path: string): string => `${path} no es un worktree.`,
     dirty: (state: string, path: string): string => `PR ${stateWord(state)}, pero con cambios sin commitear, no se borra: ${path}`,
     unpushed: (state: string, path: string): string => `PR ${stateWord(state)}, pero con commits que no están en origin, no se borra: ${path}`,
+    family: (state: string, path: string, head: number, open: string): string =>
+      `PR ${stateWord(state)}, pero #${head} todavía tiene sub-issues abiertas (${open}) que lo comparten, no se borra: ${path}`,
+    familyUnread: (state: string, path: string): string =>
+      `PR ${stateWord(state)}, pero GitHub no dijo si su issue tiene sub-issues abiertas con las que compartirlo, no se borra: ${path}`,
     candidate: (state: string, path: string, branch: string): string => `PR ${stateWord(state)}: ${path} (${branch})`,
     unread: (branches: string): string => `no se pudieron leer de GitHub los PR de ${branches}; se dejaron como estaban.`,
     none: "No hay worktrees que borrar.",

@@ -75,8 +75,18 @@ git rev-parse --abbrev-ref HEAD
 |---|---|---|
 | `CLAUDE_CODE_REMOTE` es `true` | **Nube:** este mismo checkout | `--here` |
 | Worktree recién hecho por `claude --worktree`, Orca o Paseo (rama `worktree-…` u otra sin commits ni push) | **Adoptar:** renombra la rama de este worktree | `--adopt` |
-| Checkout principal, por defecto | **Worktree nuevo** en la carpeta de worktrees del repo | (ninguno) |
+| Worktree de otra sub-issue de la misma issue madre, o de una tanda anterior de esta issue | **Worktree compartido:** este worktree cambia a la rama de la issue; exige que no haya cambios sin commitear | (ninguno) |
+| Checkout principal, por defecto | **Worktree nuevo** en la carpeta de worktrees del repo, o el compartido si la familia de la issue ya tiene uno | (ninguno) |
 | Checkout principal y el usuario pidió quedarse ahí | **Esta carpeta** cambia a la rama; exige árbol limpio | `--branch` |
+
+**Worktree compartido.** Las sub-issues de una misma issue madre trabajan
+en un solo worktree, con el nombre de la madre, cada una en su rama y con
+su PR; también las tandas (`-2`, `-3`…) de una issue. `issue-flow` lo
+decide solo: si ese worktree existe, lo cambia a la rama de la issue (una
+rama nueva sale de `origin/<base>`, nunca de la rama anterior) en vez de
+crear otro. Por eso, tras mergear una sub-issue, la siguiente empieza en
+esta misma carpeta después de `/clear`. Si otra sesión lo está usando y se
+corre desde otro lugar, la issue recibe un worktree propio.
 
 En la nube **no se usa `gh pr` ni `gh issue`** (el proxy bloquea GraphQL):
 `issue-flow` ya va por REST, y cualquier otra consulta también
@@ -96,7 +106,8 @@ encontró, si la issue ya se empezó), modo y acciones. Si se crea el PR,
 suma a las acciones el resumen de la issue en su cuerpo (Paso 5).
 
 - **Sale con error:** muestra el mensaje y detente. Las guardas son: issue
-  cerrada o inexistente, árbol sucio con `--branch`, un worktree que no se
+  cerrada o inexistente, árbol sucio con `--branch`, un worktree compartido
+  con cambios sin commitear, un worktree que no se
   puede adoptar (ya tiene commits o está en origin) y un repo que no es el
   `origin` del checkout.
 - **Avisos** (sin label de tipo, un bloque de rama que no valida, varias
@@ -108,6 +119,10 @@ suma a las acciones el resumen de la issue en su cuerpo (Paso 5).
   si se continúa.
 - **La issue sigue abierta y su PR ya se mergeó:** propone una tanda nueva
   en otra rama (`-2`, `-3`…); la rama exacta es la del resumen.
+- **Worktree compartido:** `Mode:` (`Modo:`) dice `shared by the work of
+  #<madre>` y las acciones nombran la rama que el worktree deja; si su PR ya
+  se mergeó, también que se borra esa rama local. Va en el borrador a
+  confirmar como las demás acciones.
 
 ## Paso 3: Ejecutar (solo tras el OK)
 
@@ -144,6 +159,9 @@ Siguiente: <el primer paso del flujo del Paso 5>
   abre Claude en el worktree con el nombre de la rama.
 - **Esta carpeta o adoptar:** esta misma sesión ya está en la rama. Sugiere
   `/rename <rama>` y sigue acá.
+- **Worktree compartido:** si es la carpeta de esta sesión, ya quedó en la
+  rama nueva: sugiere `/rename <rama>` y sigue acá. Si es otra carpeta, la
+  sesión se abre desde una terminal, como con un worktree nuevo.
 
 Si se asignó la issue, dilo también.
 
@@ -191,7 +209,9 @@ sigue la misma tabla.
 Para dejar el PR listo sin mergearlo, `finish-pr`; para cerrarlo con merge,
 `close-pr`. Después del merge,
 `issue-flow worktree prune` borra el worktree con su Docker y sus puertos; si la sesión se abrió
-con `issue-flow issue start`, lo ofrece al salir de Claude.
+con `issue-flow issue start`, lo ofrece al salir de Claude. Ninguno de los
+dos lo borra mientras la issue madre tenga otras sub-issues abiertas: la
+siguiente empieza en él.
 
 ## Notas
 

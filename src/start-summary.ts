@@ -88,15 +88,19 @@ export function plannedActions(state: StartState): string {
 }
 
 /**
- * The first action, about the branch: rename the adopted one, create it, make the
- * worktree on it or check it out.
+ * The first actions, about the branch: rename the adopted one, create it, make the
+ * worktree on it or check it out; in the family's worktree, also the branch it leaves.
  * @param state - The start.
- * @returns None or one action.
+ * @returns The actions, maybe none.
  */
 function placeActions(state: StartState): string[] {
   const { adopted, branch } = state;
   const t = state.out.t.start.action;
   if (adopted !== null) return adopted.current === branch ? [] : [t.rename(adopted.current, branch)];
+  if (state.shared !== null) {
+    const { from, drop } = state.shared;
+    return [state.found === null ? t.create(state.base) : t.checkout, t.leave(from), ...(drop ? [t.dropBranch(from)] : [])];
+  }
   if (state.found === null) return [t.create(state.base)];
   if (state.mode === "worktree" && !existsSync(state.workDir)) return [t.createWorktree];
   if (state.mode !== "worktree" && currentBranch(state.workDir) !== branch) return [t.checkout];
@@ -191,7 +195,10 @@ function modeText(state: StartState): string {
   if (state.adopted !== null) return t.adopted(state.workDir);
   if (state.mode === "here") return t.here;
   if (state.mode === "cloud") return t.cloud;
-  return state.mode === "worktree" ? t.worktree(relative(state.mainRoot, state.workDir)) : t.branch;
+  if (state.mode !== "worktree") return t.branch;
+  const where = relative(state.mainRoot, state.workDir);
+  const family = state.shared !== null || (state.family !== null && state.family.mother !== null);
+  return family ? t.shared(where, state.family?.head ?? state.options.number) : t.worktree(where);
 }
 
 /**

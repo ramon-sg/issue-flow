@@ -13,6 +13,8 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { canonicalPath, dockerCleanup } from "../docker.js";
 import { checkoutRoot, git, isClean, locateRepo, safeToDelete, updateBase, type WorktreeEntry, worktrees } from "../git.js";
+import { openSiblings, readFamily } from "../family.js";
+import { issueOfBranch } from "../issue-text.js";
 import { forgetSession } from "../launch.js";
 import type { Messages } from "../messages/index.js";
 import { type Output, warn } from "../output.js";
@@ -176,9 +178,27 @@ function unchanged(mainRoot: string, doomed: Doomed): boolean {
 }
 
 /**
+ * Why a worktree stays after its PR: the mother of the branch's issue has other sub-issues
+ * open, and the next one starts in it. A branch of no issue, or of an issue with no family,
+ * holds nothing.
+ * @param repo - `owner/repo`.
+ * @param branch - The worktree's branch.
+ * @param mainRoot - The main checkout.
+ * @returns The mother and its open sub-issues, "unread" if GitHub did not say, or null.
+ */
+function heldByFamily(repo: string, branch: string, mainRoot: string): { head: number; open: number[] } | "unread" | null {
+  const issue = issueOfBranch(branch);
+  if (issue === null) return null;
+  const family = readFamily(repo, issue, mainRoot);
+  if (family === null) return "unread";
+  const open = openSiblings(family, issue);
+  return open.length === 0 ? null : { head: family.head, open };
+}
+
+/**
  * The worktrees `prune` may delete: linked, on a branch, not locked, with the last PR of
- * the branch merged or closed, clean and with nothing unpushed. It says why it skips the
- * others.
+ * the branch merged or closed, clean, with nothing unpushed and with no open sub-issue of
+ * the same mother left to start in it. It says why it skips the others.
  * @param options - The options.
  * @param mainRoot - The main checkout.
  * @param out - Where to write.
@@ -210,6 +230,11 @@ async function pruneCandidates(options: WorktreeOptions, mainRoot: string, out: 
       out.stdout(`${out.t.worktree.unpushed(pr.state, path)}\n`);
       continue;
     }
+    const held = options.repo === null ? null : heldByFamily(options.repo, branch, mainRoot);
+    if (held !== null) {
+      out.stdout(`${held === "unread" ? out.t.worktree.familyUnread(pr.state, path) : out.t.worktree.family(pr.state, path, held.head, held.open.map((sub) => `#${sub}`).join(", "))}\n`);
+      continue;
+    }
     out.stdout(`${out.t.worktree.candidate(pr.state, path, branch)}\n`);
     found.push({ path, branch, tip: git(mainRoot, ["rev-parse", `refs/heads/${branch}`]).out });
   }
@@ -221,7 +246,8 @@ async function pruneCandidates(options: WorktreeOptions, mainRoot: string, out: 
  * `worktree prune [--only <dir>] [--yes]`: deletes the worktrees whose PR was merged or
  * closed, after asking: their teardown, the folder, the local branch and the session id.
  * It never touches one with uncommitted changes, unpushed commits, or a lock (a live
- * session of `claude --worktree` or `issue start`, or by hand), and checks each again just
+ * session of `claude --worktree` or `issue start`, or by hand), nor one whose issue's mother
+ * has other sub-issues open (they share it), and checks each again just
  * before deleting it. If it deleted one, it moves the local base forward to origin's.
  * @param options - The options.
  * @param out - Where to write.

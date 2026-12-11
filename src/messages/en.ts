@@ -46,7 +46,8 @@ worktree another tool (Orca, Paseo) just made, without asking nor opening Claude
 worktree runs the steps of "worktrees" in .agents/flow.json: setup prepares this worktree,
 teardown cleans it before it goes (steps, ports, Docker), ports prints or moves its block
 of ports, cleanup deletes the Docker of deleted worktrees, and prune deletes the worktrees
-whose PR was merged or closed, then moves the local base forward to origin's (only if
+whose PR was merged or closed (not while the issue's mother has other sub-issues open,
+which share it), then moves the local base forward to origin's (only if
 nothing is lost: not with changes where it is checked out, nor with commits not in
 origin). session is the SessionStart hook of Claude Code.
 
@@ -72,6 +73,14 @@ renamed nor deleted; --update also fixes the color and description of those that
 Starts issue <n>: the branch (in a worktree, or in this checkout with --branch), the empty
 start commit, the push, the draft PR and the assignment, after confirming; then it opens
 Claude there.
+
+The sub-issues of one mother issue share a worktree, named after the mother, and so do
+the rounds of one issue (-2, -3…). If that worktree exists, the start changes it to the
+issue's branch (a new one comes from origin/<base>) instead of making another; it must
+have no uncommitted changes, and the branch it leaves is deleted only if its PR was
+merged. Run inside it, it changes branch even with a session open, so the next sub-issue
+can start after /clear. From elsewhere, a worktree another session is using is left alone
+and the issue gets its own.
 
 Flags:
   --dry-run            show what it would do and change nothing
@@ -190,6 +199,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       create: (base) => `create the branch from origin/${base}`,
       createWorktree: "create the worktree on the branch",
       checkout: "check out the branch",
+      leave: (from) => `the worktree leaves ${from}`,
+      dropBranch: (from) => `delete the merged local branch ${from}`,
       emptyCommit: "empty commit",
       push: "push",
       draftPr: (first) => `draft PR (${first})`,
@@ -214,6 +225,7 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       here: "this session (--here)",
       cloud: "cloud (the session makes the branch and the PR)",
       worktree: (where) => `worktree at ${where}`,
+      shared: (where, head) => `worktree at ${where}, shared by the work of #${head}`,
       branch: "branch in the main checkout",
     },
     session: {
@@ -267,6 +279,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       branchInWorktree: (branch, at) => `branch ${branch} is already in the worktree ${at}; run without --branch.`,
       dirtyMain: "the main checkout has uncommitted changes; commit or stash them first. No stash is made.",
       dirExists: (dir, branch) => `${dir} already exists and is not a worktree of ${branch}; check it by hand.`,
+      sharedDirty: (dir, from) =>
+        `the issue shares the worktree ${dir}, which is on ${from} with uncommitted changes; commit or stash them first. No stash is made.`,
       worktreeFailed: (err, command) =>
         `could not create the worktree: ${err}. If a sandbox stopped it, run in a terminal: ${command}`,
       mainNotOnBase: (base) => `the main checkout is not on ${base}.`,
@@ -322,6 +336,9 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       noColor: "could not color the session; it opens without a color.",
       lockTakeover: (reason) => `Taking over the lock of a session that is gone (${reason}).`,
       lockShared: "the worktree is already locked (is another session open?); going on without locking it.",
+      familyUnread: (number) =>
+        `could not read from GitHub whether #${number} has a mother issue or sub-issues; it starts as an issue without them.`,
+      dropFailed: (branch) => `could not delete the merged local branch ${branch}.`,
     },
     say: {
       ready: (number) => `Ready - issue #${number}`,
@@ -346,6 +363,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       keepShared: "Another session uses the worktree: not offering to delete it.",
       keepDirty: (dir) => `${dir} has uncommitted changes: deleting nothing.`,
       keepUnpushed: (branch) => `${branch} has commits that are not in origin: deleting nothing.`,
+      keepFamily: (head, open, command) =>
+        `#${head} still has open sub-issues (${open}), which share this worktree: deleting nothing. The next one starts in it with '${command}'.`,
       ignoredToo: (files) => `Its ignored files go too: ${files}.`,
       deleteWorktree: "Delete the worktree and the local branch?",
       backToBase: (base) => `Go back to ${base} and delete the local branch?`,
@@ -452,6 +471,10 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
     notWorktree: (path) => `${path} is not a worktree.`,
     dirty: (state, path) => `PR ${state}, but with uncommitted changes, not deleted: ${path}`,
     unpushed: (state, path) => `PR ${state}, but with commits that are not in origin, not deleted: ${path}`,
+    family: (state, path, head, open) =>
+      `PR ${state}, but #${head} still has open sub-issues (${open}) that share it, not deleted: ${path}`,
+    familyUnread: (state, path) =>
+      `PR ${state}, but GitHub did not say whether its issue has open sub-issues to share it with, not deleted: ${path}`,
     candidate: (state, path, branch) => `PR ${state}: ${path} (${branch})`,
     unread: (branches) => `could not read the PRs of ${branches} from GitHub; they were left alone.`,
     none: "No worktrees to delete.",

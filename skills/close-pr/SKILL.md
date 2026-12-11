@@ -60,7 +60,9 @@ git push origin --delete <rama>
 Después, la rama local y el worktree se limpian como dice "Cómo limpiar
 después de mergear" en el Paso 8 de `finish-pr` (checkout principal o
 worktree). Si la sesión se abrió con `issue-flow issue start`, ofrece
-borrar el worktree al salir de Claude.
+borrar el worktree al salir de Claude. El worktree de una sub-issue se
+queda mientras su issue madre tenga otras abiertas: la siguiente empieza en
+él.
 
 **En la nube** (`CLAUDE_CODE_REMOTE` es `true`) `gh pr merge` no sirve: va
 por GraphQL, y el proxy lo bloquea. El merge va por REST. `<owner>/<repo>`
