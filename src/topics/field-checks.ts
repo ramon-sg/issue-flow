@@ -47,6 +47,9 @@ const KNOWN_FIELDS = new Map(
 /** The mark that makes a line a list item. */
 const LIST_MARK = /^\s*[-*+]\s+/u;
 
+/** Every mark before the name of a line, with or without a space after it. */
+const MARKS = /^\s*(?:(?:[-*+>]|\d+[.)])\s*)*/u;
+
 /**
  * Finds the fields that are missing or empty.
  * @param fields - The fields read.
@@ -120,7 +123,7 @@ export function notFields(lines: string[]): string[] {
 export function strayFields(lines: string[], t: Texts): string[] {
   return lines.flatMap((line) => {
     const item = LIST_MARK.test(line);
-    const plain = line.replace(LIST_MARK, "").replaceAll(/[*_`]/gu, "");
+    const plain = line.replace(MARKS, "").replaceAll(/[*_`]/gu, "");
     const written = plain.slice(0, Math.max(plain.indexOf(":"), 0));
     const name = KNOWN_FIELDS.get(written.trim().toLowerCase());
     const lost = item || name === REPO || name === PHASE;

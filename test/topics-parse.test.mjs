@@ -511,6 +511,14 @@ test("a list item with a known name, and Repo or Fase in any form, are reported"
     ["Repo: acme/x", "Repo"],
     ["**Fase:** dos", "Fase"],
     ["  fase: dos", "Fase"],
+    ["-Repo: acme/x", "Repo"],
+    ["  -Repo:", "Repo"],
+    ["-Fase: x", "Fase"],
+    ["-**Repo:** acme/x", "Repo"],
+    ["+Repo: a/b", "Repo"],
+    ["1. Repo: a/b", "Repo"],
+    ["1) Repo: a/b", "Repo"],
+    ["> Repo: a/b", "Repo"],
   ])
     only(group({ [MAC]: `${TOPIC}${line}\n` }).problems, MAC, `«- ${name}:`);
 });
@@ -537,4 +545,11 @@ test("the message about the main repo reads well", () => {
   });
 
   only(problems, BOARD, "es del repo principal:");
+});
+
+test("a numbered item with another known name is prose", () => {
+  assert.deepEqual(
+    group({ [MAC]: `${TOPIC}1. Orden: el servidor\n` }).problems,
+    [],
+  );
 });
