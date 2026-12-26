@@ -772,6 +772,45 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
     noDetail: "no detail",
   },
   recipeDescription: (_name, fallback) => fallback,
+  topics: {
+    parse: {
+      noReadme:
+        'missing its README.md: create it with the title, "Objetivo", "Fuera", "Orden" and the "## Ante la duda" section.',
+      noTitle: 'missing the title: add a "# <title>" line.',
+      folderSlug:
+        "rename the folder to a slug: lowercase without accents, digits and hyphens.",
+      fileSlug:
+        "rename the file to a slug: lowercase without accents, digits and hyphens.",
+      missingField: (name) => `missing "${name}": write it as "- ${name}: …".`,
+      noSection: (title, fields) =>
+        `missing the "## ${title}" section, with ${fields.map((name) => `"- ${name}: …"`).join(", ")}.`,
+      noDescription: "missing the description: write it after the fields.",
+      extraPhase: 'remove "Fase": the README.md of its group already says it.',
+      badRepo: (value) =>
+        `"Repo" must be owner/name, not "${value}"; remove it for the main repo.`,
+      unknownField: (name, known) =>
+        `"${name}" is not a field that is read here. Use one of: ${known.join(", ")}; or write the line without the "- Name: value" shape.`,
+      repeatedField: (name) => `"${name}" is there twice: keep one.`,
+      strayField: (name) =>
+        `a line with "${name}:" is not read as a field: write it as "- ${name}: …", not indented, or reword it.`,
+      extraFolder:
+        "remove this folder: what is inside is not read. Move its files up one level.",
+      notMarkdown:
+        "not read: rename it to end in .md, or take it out of the folder.",
+      repeatedId: (id, other) =>
+        `the id "${id}" is repeated in ${other}: rename one.`,
+      sameAsGroup: (path) =>
+        `the topic is named like the group ${path}/: rename one.`,
+      sameAsTopic: (path) =>
+        `the group is named like the topic ${path}: rename one.`,
+      unknownTopic: (id) =>
+        `names the topic "${id}", which does not exist: fix the id or write "nada".`,
+      inventsOtherRepo: (id, repo) =>
+        `"Inventa" only names topics of the same repo, and "${id}" is in ${repo ?? "the main repo"}: put it in "Espera a" or add a topic that connects both.`,
+      waitingCycle: (cycle) =>
+        `they wait in a circle: ${cycle}. Remove one of those waits.`,
+    },
+  },
   lang: {
     invalid: (source, value) => `${source} expects es or en: ${value}`,
   },

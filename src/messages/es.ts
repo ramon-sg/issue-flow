@@ -868,6 +868,47 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       "staging-main":
         "El trabajo empieza desde staging y los PR van allá; main solo recibe los releases.",
     })[name] ?? fallback,
+  topics: {
+    parse: {
+      noReadme:
+        "falta su README.md: créalo con el título, «Objetivo», «Fuera», «Orden» y la sección «## Ante la duda».",
+      noTitle: "falta el título: agrega una línea «# <título>».",
+      folderSlug:
+        "cambia el nombre de la carpeta a un slug: minúsculas sin acentos, números y guiones.",
+      fileSlug:
+        "cambia el nombre del archivo a un slug: minúsculas sin acentos, números y guiones.",
+      missingField: (name: string): string =>
+        `falta «${name}»: escríbelo como «- ${name}: …».`,
+      noSection: (title: string, fields: string[]): string =>
+        `falta la sección «## ${title}», con ${fields.map((name) => `«- ${name}: …»`).join(", ")}.`,
+      noDescription: "falta la descripción: escríbela después de los campos.",
+      extraPhase: "sobra «Fase»: ya la dice el README.md de su grupo; bórrala.",
+      badRepo: (value: string): string =>
+        `«Repo» debe ser owner/name, no «${value}»; bórralo si es el repo principal.`,
+      unknownField: (name: string, known: string[]): string =>
+        `«${name}» no es un campo que se lea aquí. Usa uno de: ${known.join(", ")}; o escribe la línea sin la forma «- Nombre: valor».`,
+      repeatedField: (name: string): string =>
+        `«${name}» está dos veces: deja una sola.`,
+      strayField: (name: string): string =>
+        `una línea con «${name}:» no se lee como campo: escríbela como «- ${name}: …», sin sangría, o cambia la frase.`,
+      extraFolder:
+        "sobra esta carpeta: lo que tiene adentro no se lee. Sube sus archivos un nivel.",
+      notMarkdown:
+        "no se lee: cambia su nombre para que termine en .md, o sácalo de la carpeta.",
+      repeatedId: (id: string, other: string): string =>
+        `el id «${id}» se repite en ${other}: cambia el nombre de uno.`,
+      sameAsGroup: (path: string): string =>
+        `el tema se llama igual que el grupo ${path}/: cambia el nombre de uno.`,
+      sameAsTopic: (path: string): string =>
+        `el grupo se llama igual que el tema ${path}: cambia el nombre de uno.`,
+      unknownTopic: (id: string): string =>
+        `nombra el tema «${id}», que no existe: corrige el id o escribe «nada».`,
+      inventsOtherRepo: (id: string, repo: string | null): string =>
+        `«Inventa» solo nombra temas del mismo repo, y «${id}» es de ${repo ?? "el repo principal"}: ponlo en «Espera a» o agrega un tema que conecte los dos.`,
+      waitingCycle: (cycle: string): string =>
+        `se espera en círculo: ${cycle}. Quita una de esas esperas.`,
+    },
+  },
   lang: {
     invalid: (source: string, value: string): string =>
       `${source} espera es o en: ${value}`,
