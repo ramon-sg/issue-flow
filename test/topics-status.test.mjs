@@ -147,6 +147,12 @@ test("each PR says its state and its mark, if it is of the last commit", () => {
   ]);
 });
 
+test("a merged PR no longer waits for the person", () => {
+  const merged = pr({ state: "MERGED", body: withMark("", "ready", "abc") });
+
+  assert.equal(statusOfList([issue()], [merged]).prs[0].attention, null);
+});
+
 test("a completed issue is done, also without a reason, and another is discarded", () => {
   assert.equal(stateOfList([closed("completed")]), "done");
   assert.equal(stateOfList([closed("COMPLETED")]), "done");

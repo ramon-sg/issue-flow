@@ -37,6 +37,7 @@ export interface TopicPr {
   url: string;
   state: PrState;
   draft: boolean;
+  /** What it asks of the person; read only while the PR is open, null otherwise. */
   attention: Attention | null;
 }
 
@@ -115,9 +116,12 @@ export function topicStatuses(
   return new Map(
     topics.map(({ id, waitsFor }) => {
       const issue = chosen.get(id) ?? null;
-      const working = worked
-        .filter((entry) => entry.issues.includes(issue?.number ?? 0))
-        .map(({ pr }) => toTopicPr(pr));
+      const working =
+        issue === null
+          ? []
+          : worked
+              .filter((entry) => entry.issues.includes(issue.number))
+              .map(({ pr }) => toTopicPr(pr));
 
       const waitingFor = waitsFor.filter((awaited) => {
         const other = chosen.get(awaited) ?? null;
@@ -197,12 +201,14 @@ function endingOf(issue: TopicIssue): Ending | null {
 /**
  * Keeps what a topic shows of a PR.
  * @param pr - As GitHub gives it.
- * @returns It, with what it asks of the person about its last commit.
+ * @returns It, with what it asks of the person about its last commit while it is open.
  */
 function toTopicPr(pr: Pr): TopicPr {
   const { number, url, state, draft, body, head } = pr;
 
-  return { number, url, state, draft, attention: attentionOf(body, head) };
+  const attention = state === "OPEN" ? attentionOf(body, head) : null;
+
+  return { number, url, state, draft, attention };
 }
 
 /**
