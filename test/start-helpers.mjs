@@ -271,8 +271,16 @@ export function startSandbox() {
           out += chunk;
           if (!typed && out.includes(mark)) {
             typed = true;
-            child.stdin.end(`${answer}\r`);
+            child.stdin.write(`${answer}\r`);
           }
+          // Closing with the answer lets the end of input overtake it on a busy machine: wait
+          // until the terminal has echoed the answer's line.
+          if (
+            typed &&
+            !child.stdin.writableEnded &&
+            /\n/.test(out.slice(out.indexOf(mark)))
+          )
+            child.stdin.end();
         });
         child.on("error", reject);
         child.on("close", (status) => {
