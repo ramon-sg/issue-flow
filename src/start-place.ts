@@ -89,28 +89,39 @@ export function choosePlace(
   const at = checkedOutAt(mainRoot, branch);
   if (at !== null) {
     const mode = at === mainRoot ? "branch" : "worktree";
-    if (branchMode && mode === "worktree")
+    if (branchMode && mode === "worktree") {
       throw new StartError(t.start.error.branchInWorktree(branch, at));
+    }
+
     return { mode, workDir: at };
   }
+
   if (branchMode) {
     if (!isClean(mainRoot)) throw new StartError(t.start.error.dirtyMain);
+
     return { mode: "branch", workDir: mainRoot };
   }
+
   const shared = place === null ? null : sharedWorktree(mainRoot, place);
   if (shared !== null) {
-    if (!isClean(shared.path, false))
+    if (!isClean(shared.path, false)) {
       throw new StartError(t.start.error.sharedDirty(shared.path, shared.from));
+    }
+
     return { mode: "worktree", workDir: shared.path, from: shared.from };
   }
+
   const own = join(mainRoot, worktreesDir, dirName(branch));
   const named =
     place?.dir == null ? own : join(mainRoot, worktreesDir, place.dir);
+
   // NOTE: the mother's folder may be taken (another session works there, or it is not a
   // worktree): then the issue gets a folder of its own, as an issue without a mother does.
   const workDir = existsSync(named) ? own : named;
-  if (existsSync(workDir))
+  if (existsSync(workDir)) {
     throw new StartError(t.start.error.dirExists(workDir, branch));
+  }
+
   return { mode: "worktree", workDir };
 }
 
@@ -123,10 +134,11 @@ export function choosePlace(
  */
 function mustGit(cwd: string, args: string[], what: string): void {
   const result = git(cwd, args);
-  if (!result.ok)
+  if (!result.ok) {
     throw new StartError(
       `${what}${result.err === "" ? "" : `: ${result.err}`}`,
     );
+  }
 }
 
 /**
@@ -144,22 +156,28 @@ export function prepareBranch(state: StartState): void {
   if (state.mode === "worktree") {
     if (existsSync(state.workDir)) {
       if (currentBranch(state.workDir) === branch) return;
-      if (!isClean(state.workDir, false))
+      if (!isClean(state.workDir, false)) {
         throw new StartError(
           t.sharedDirty(state.workDir, state.shared?.from ?? ""),
         );
+      }
+
       const to =
         found === null
           ? ["--no-track", "-b", branch, `origin/${base}`]
           : hasLocal(mainRoot, branch)
             ? [branch]
             : ["--no-track", "-b", branch, `origin/${branch}`];
-      return mustGit(
+
+      mustGit(
         state.workDir,
         ["checkout", "-q", ...to],
         t.checkoutFailed(branch),
       );
+
+      return;
     }
+
     // NOTE: --no-track, since tracking writes .git/config, which Claude Code's sandbox
     // forbids; publish sets the branch's upstream when it can (see trackOrigin).
     const args =
@@ -168,6 +186,7 @@ export function prepareBranch(state: StartState): void {
         : hasLocal(mainRoot, branch)
           ? [branch]
           : ["--no-track", "-b", branch, `origin/${branch}`];
+
     const result = git(mainRoot, [
       "worktree",
       "add",
@@ -175,31 +194,39 @@ export function prepareBranch(state: StartState): void {
       state.workDir,
       ...args,
     ]);
-    if (!result.ok)
+
+    if (!result.ok) {
       throw new StartError(
         t.worktreeFailed(result.err, again(state.options, "--yes")),
       );
+    }
+
     return;
   }
+
   if (currentBranch(mainRoot) === branch) return;
   if (!isClean(mainRoot)) throw new StartError(t.dirtyMain);
   if (found !== null) {
     const args = hasLocal(mainRoot, branch)
       ? [branch]
       : ["--no-track", "-b", branch, `origin/${branch}`];
-    return mustGit(
-      mainRoot,
-      ["checkout", "-q", ...args],
-      t.checkoutFailed(branch),
-    );
+
+    mustGit(mainRoot, ["checkout", "-q", ...args], t.checkoutFailed(branch));
+
+    return;
   }
-  if (currentBranch(mainRoot) !== base)
+
+  if (currentBranch(mainRoot) !== base) {
     throw new StartError(t.mainNotOnBase(base));
+  }
+
   if (
     git(mainRoot, ["rev-list", "--count", `origin/${base}..${base}`]).out !==
     "0"
-  )
+  ) {
     throw new StartError(t.baseAhead(base));
+  }
+
   mustGit(
     mainRoot,
     ["merge", "-q", "--ff-only", `origin/${base}`],
@@ -245,12 +272,14 @@ export async function publish(state: StartState): Promise<number> {
     const message = fill(options.config.start.commitMessage, {
       number: String(options.number),
     });
+
     mustGit(
       workDir,
       ["commit", "-q", "--allow-empty", "--only", "-m", message],
       t.error.commitFailed,
     );
   }
+
   if (commit || !onOrigin(workDir, branch)) {
     const push = await fromOrigin(state.out, options.config, workDir, [
       "push",
@@ -258,13 +287,18 @@ export async function publish(state: StartState): Promise<number> {
       "origin",
       branch,
     ]);
-    if (!push.ok)
+
+    if (!push.ok) {
       throw new StartError(
         failure(t.error.pushFailed(branch), push, state.out.t),
       );
+    }
   }
-  if (!trackOrigin(workDir, branch))
+
+  if (!trackOrigin(workDir, branch)) {
     warn(state.out, untracked(branch, state.out.t));
+  }
+
   let number = state.pr?.number ?? null;
   if (number === null) {
     const created = await createPr(options.repo, {
@@ -279,12 +313,16 @@ export async function publish(state: StartState): Promise<number> {
       ),
       draft: true,
     });
+
     state.out.stdout(`${created.url}\n`);
     number = created.number;
     if (state.kind === "part") await markOthersPartOf(state);
   }
-  if (state.pr?.state === "CLOSED")
+
+  if (state.pr?.state === "CLOSED") {
     await updatePr(options.repo, number, { state: "open" });
+  }
+
   if (state.pr !== null && state.titleDrift !== null) {
     try {
       await updatePr(options.repo, number, {
@@ -294,6 +332,7 @@ export async function publish(state: StartState): Promise<number> {
       warn(state.out, t.warn.retitleFailed(number));
     }
   }
+
   if (state.issue.assignees.length === 0) {
     try {
       await assign(options.repo, options.number, ["@me"]);
@@ -301,6 +340,7 @@ export async function publish(state: StartState): Promise<number> {
       warn(state.out, t.warn.assignFailed(options.number));
     }
   }
+
   return number;
 }
 
@@ -321,14 +361,17 @@ function expand(root: string, pattern: string): string[] {
         .filter((path) => existsSync(join(root, path)));
       continue;
     }
+
     const source = segment
-      .replace(/[.+^${}()|\\]/g, "\\$&")
+      .replaceAll(/[.+^${}()|\\]/g, "\\$&")
       .replaceAll("*", ".*")
       .replaceAll("?", ".");
+
     const matcher = new RegExp(`^${source}$`);
     paths = paths.flatMap((path) => {
       const dir = join(root, path);
       if (!existsSync(dir)) return [];
+
       return readdirSync(dir)
         .filter(
           (name) =>
@@ -338,6 +381,7 @@ function expand(root: string, pattern: string): string[] {
         .map((name) => join(path, name));
     });
   }
+
   return paths.filter((path) => path !== "");
 }
 
@@ -368,12 +412,15 @@ export function copyWorktreeIncludes(
       warn(out, out.t.start.warn.badPattern(pattern, WORKTREE_INCLUDE));
       continue;
     }
+
     for (const file of files) {
       if (
         existsSync(join(to, file)) ||
         !git(from, ["check-ignore", "-q", file]).ok
-      )
+      ) {
         continue;
+      }
+
       try {
         mkdirSync(dirname(join(to, file)), { recursive: true });
         cpSync(join(from, file), join(to, file), { recursive: true });
@@ -419,8 +466,10 @@ function keepReason(
   const t = state.out.t.start.say;
   if (lock.shared) return t.keepShared;
   if (!isClean(state.workDir)) return t.keepDirty(state.workDir);
-  if (!safeToDelete(state.mainRoot, state.branch, head))
+  if (!safeToDelete(state.mainRoot, state.branch, head)) {
     return t.keepUnpushed(state.branch);
+  }
+
   if (state.mode !== "worktree") return null;
   const { number, repo } = state.options;
   // NOTE: read again: the merge closed this issue, and others may have closed meanwhile.
@@ -428,6 +477,7 @@ function keepReason(
   const open = family === null ? [] : openSiblings(family, number);
   const [next] = open;
   if (family === null || next === undefined) return null;
+
   return t.keepFamily(
     family.head,
     open.map((sub) => `#${sub}`).join(", "),
@@ -452,12 +502,14 @@ export async function afterSession(
   const { config, number } = state.options;
   const pr = await findPr(state.options.repo, branch).catch(() => null);
   if (pr?.state !== "MERGED") {
-    const rows: [string, string][] = [[t.say.branchLabel, branch]];
-    if (pr !== null)
+    const rows: Array<[string, string]> = [[t.say.branchLabel, branch]];
+    if (pr !== null) {
       rows.push([
         t.say.prLabel,
         pr.draft ? t.say.prDraftOf(pr.number) : `#${pr.number}`,
       ]);
+    }
+
     show(
       out,
       {
@@ -468,8 +520,10 @@ export async function afterSession(
       },
       config,
     );
+
     return;
   }
+
   if (!hasLocal(mainRoot, branch)) {
     forgetSession(commonDir, branch);
     show(
@@ -481,15 +535,21 @@ export async function afterSession(
       },
       config,
     );
+
     return;
   }
+
   const reason = keepReason(state, lock, pr.head);
-  if (reason !== null)
-    return show(
+  if (reason !== null) {
+    show(
       out,
       { mood: "ok", title: t.say.merged(number), lines: [reason] },
       config,
     );
+
+    return;
+  }
+
   if (state.mode === "worktree") {
     const where = relative(mainRoot, state.workDir);
     const lost = ignoredFiles(state.workDir);
@@ -501,6 +561,7 @@ export async function afterSession(
               `${lost.slice(0, MAX_LISTED).join(", ")}${lost.length > MAX_LISTED ? ", …" : ""}`,
             ),
           ];
+
     show(
       out,
       {
@@ -541,6 +602,7 @@ export async function afterSession(
       t.error.baseCheckoutFailed(base),
     );
   }
+
   mustGit(
     mainRoot,
     ["branch", "-q", "-D", branch],
@@ -550,5 +612,6 @@ export async function afterSession(
   const stale = await updateBase(mainRoot, base, out.t, (args) =>
     fromOrigin(out, config, mainRoot, args),
   );
+
   if (stale !== null) warn(out, stale);
 }

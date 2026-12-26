@@ -25,6 +25,7 @@ export interface Lock {
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
+
     return true;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EPERM";
@@ -40,6 +41,7 @@ function alive(pid: number): boolean {
 export function isStale(reason: string): boolean {
   if (!reason.startsWith(`${LOCK_REASON} `)) return false;
   const pid = reason.slice(LOCK_REASON.length + 1);
+
   return /^\d+$/.test(pid) && !alive(Number(pid));
 }
 
@@ -64,6 +66,7 @@ export function lockWorktree(
     say(t.start.warn.lockTakeover(reason));
     git(mainRoot, ["worktree", "unlock", workDir]);
   }
+
   if (
     git(mainRoot, [
       "worktree",
@@ -72,9 +75,12 @@ export function lockWorktree(
       `${LOCK_REASON} ${process.pid}`,
       workDir,
     ]).ok
-  )
+  ) {
     return { mine: true, shared: false };
+  }
+
   say(t.start.warn.lockShared);
+
   return { mine: false, shared: true };
 }
 

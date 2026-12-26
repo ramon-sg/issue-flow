@@ -14,7 +14,7 @@ export interface Block {
   mood: Mood;
   title: string;
   /** Label and value pairs, aligned in a column. */
-  rows?: [label: string, value: string][];
+  rows?: Array<[label: string, value: string]>;
   /** The command to copy, under its own label. */
   next?: { label: string; command: string };
   /** Free lines after the rows. */
@@ -39,6 +39,7 @@ const MARKS: Record<Mood, string> = {
   error: "[!]",
   question: "[?]",
 };
+
 const MOOD_COLOR: Record<Mood, number> = { ok: 32, error: 31, question: 33 };
 
 /**
@@ -67,20 +68,25 @@ export function banner(
   const text: string[] = [
     `${paint(MARKS[block.mood], MOOD_COLOR[block.mood], opts.color)} ${paint(block.title, MOOD_COLOR[block.mood], opts.color)}`,
   ];
+
   if (block.rows?.length) {
     const width =
       Math.max(...block.rows.map(([label]) => [...label].length)) + 2;
+
     text.push("");
-    for (const [label, value] of block.rows)
+    for (const [label, value] of block.rows) {
       text.push(label + " ".repeat(width - [...label].length) + value);
+    }
   }
+
   if (block.lines?.length) text.push("", ...block.lines);
-  if (block.next)
+  if (block.next) {
     text.push(
       "",
       block.next.label,
       `  ${paint(block.next.command, 1, opts.color)}`,
     );
+  }
 
   const out: string[] = [];
   if (opts.art) {
@@ -96,9 +102,11 @@ export function banner(
       );
     }
   } else {
-    for (const line of text)
+    for (const line of text) {
       out.push(line === "" ? "" : " ".repeat(INDENT) + line);
+    }
   }
+
   return `\n${out.map((line) => line.trimEnd()).join("\n")}\n\n`;
 }
 
@@ -133,6 +141,7 @@ export function blockOpts(
   config: FlowConfig | null,
 ): { art: boolean; color: boolean } {
   const terminal = out.terminal[stream];
+
   return {
     art: terminal && config?.art !== false,
     color: terminal && !process.env.NO_COLOR,

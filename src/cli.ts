@@ -61,17 +61,23 @@ export function repoOf(
   cwd: string,
   t: Messages,
 ): string {
-  if (flag !== undefined && !REPO.test(flag))
+  if (flag !== undefined && !REPO.test(flag)) {
     throw new UsageError(t.cli.repoFlag(flag));
+  }
+
   let repo: string | null;
   try {
     repo = resolveRepo(flag ?? config.repo ?? undefined, cwd);
   } catch (error) {
-    if (error instanceof InvalidRepoEnvError)
+    if (error instanceof InvalidRepoEnvError) {
       throw new UsageError(error.message);
+    }
+
     throw error;
   }
+
   if (repo === null) throw new GitHubError(t.cantTellRepo, 0);
+
   return repo;
 }
 
@@ -83,8 +89,10 @@ export function repoOf(
  * @throws UsageError if it is not claude or title.
  */
 function namerOf(value: string | undefined, t: Messages): Namer | undefined {
-  if (value === undefined || value === "claude" || value === "title")
+  if (value === undefined || value === "claude" || value === "title") {
     return value;
+  }
+
   throw new UsageError(t.cli.namer(value));
 }
 
@@ -101,13 +109,16 @@ export function ownFlags(command: string, flags: Flags, t: Messages): void {
     command === "branch" || command === "start"
       ? ["repo", "help", "lang", "namer"]
       : ["repo", "help", "lang"];
+
   const allowed = new Set<string>([
     ...shared,
     ...(COMMAND_FLAGS[command] ?? []),
   ]);
+
   const other = Object.keys(flags).find((flag) => !allowed.has(flag));
   const name =
     command === "branch" || command === "start" ? `issue ${command}` : command;
+
   if (other !== undefined) throw new UsageError(t.cli.flagNotWith(other, name));
 }
 
@@ -119,11 +130,16 @@ export function ownFlags(command: string, flags: Flags, t: Messages): void {
  * @throws UsageError if both were given.
  */
 function permissionsOf(flags: Flags, t: Messages): Permissions {
-  if (flags["ask-permissions"] && flags.free)
+  if (flags["ask-permissions"] && flags.free) {
     throw new UsageError(t.cli.askOrFree);
-  if (flags["no-repo-deny"] && !flags.free)
+  }
+
+  if (flags["no-repo-deny"] && !flags.free) {
     throw new UsageError(t.cli.noRepoDenyNeedsFree);
+  }
+
   if (flags.free) return flags["no-repo-deny"] ? "free-no-repo-deny" : "free";
+
   return flags["ask-permissions"] ? "ask" : "default";
 }
 
@@ -137,10 +153,14 @@ function permissionsOf(flags: Flags, t: Messages): Permissions {
  */
 function startArgs(flags: Flags, rest: string[], t: Messages): number {
   const [text, ...extra] = rest;
-  if (text === undefined || extra.length > 0 || !NUMBER.test(text))
+  if (text === undefined || extra.length > 0 || !NUMBER.test(text)) {
     throw new UsageError(t.cli.startNeedsNumber);
-  if (flags.resume !== undefined && flags.new)
+  }
+
+  if (flags.resume !== undefined && flags.new) {
     throw new UsageError(t.cli.resumeWithNew);
+  }
+
   const conflicting =
     flags.branch ||
     flags["dry-run"] ||
@@ -148,15 +168,17 @@ function startArgs(flags: Flags, rest: string[], t: Messages): number {
     flags.resume !== undefined ||
     flags.new ||
     flags["no-repo-deny"];
+
   if (flags.plan && conflicting) throw new UsageError(t.cli.planConflicts);
   cloudArgs(flags, t);
+
   return Number(text);
 }
 
 /** The flags that do not go together with each way of starting, besides each other. */
 const EXCLUSIVE: Record<
   "cloud" | "here" | "teleport" | "adopt",
-  (keyof Flags)[]
+  Array<keyof Flags>
 > = {
   cloud: ["branch", "plan", "ask-permissions", "free", "no-repo-deny"],
   here: ["branch", "plan", "ask-permissions", "free", "no-repo-deny"],
@@ -180,15 +202,17 @@ const EXCLUSIVE: Record<
  * @throws UsageError if they do not fit.
  */
 function cloudArgs(flags: Flags, t: Messages): void {
-  const ways = (Object.keys(EXCLUSIVE) as (keyof typeof EXCLUSIVE)[]).filter(
+  const ways = (Object.keys(EXCLUSIVE) as Array<keyof typeof EXCLUSIVE>).filter(
     (way) => flags[way] === true,
   );
+
   if (ways.length > 1) throw new UsageError(t.cli.oneWay(ways));
   const [way] = ways;
   if (way === undefined) return;
   const other = EXCLUSIVE[way].find(
     (flag) => flags[flag] !== undefined && flags[flag] !== false,
   );
+
   if (other !== undefined) throw new UsageError(t.cli.wayNotWith(way, other));
 }
 
@@ -226,10 +250,13 @@ export function splitArgs(argv: string[]): {
     dashes = args.indexOf("--")
   ) {
     const words = positionalsOf(args.slice(0, dashes));
-    if (words[0] === "pr" && words[1] === "worktree" && words.length > 2)
+    if (words[0] === "pr" && words[1] === "worktree" && words.length > 2) {
       return { args: args.slice(0, dashes), command: args.slice(dashes + 1) };
+    }
+
     args = args.filter((_, index) => index !== dashes);
   }
+
   return { args, command: null };
 }
 
@@ -269,6 +296,7 @@ export async function main(
       error instanceof Error ? error.message : String(error),
     );
   }
+
   const { values: flags, positionals } = parsed;
   if (flags.version) {
     const own = ownVersions();
@@ -278,18 +306,23 @@ export async function main(
         ? `${JSON.stringify({ version: own.issueFlow, githubRest: own.githubRest, runner: own.runner })}\n`
         : `${own.issueFlow}\n`,
     );
+
     return 0;
   }
+
   if (flags.help) {
     out.stdout(`${usageOf(positionals, out.t)}\n`);
+
     return 0;
   }
+
   const { t } = out;
   const [group, sub, ...rest] = positionals;
   if (group === "pr") return runPr(sub, rest, flags, { out, cwd, command });
   if (group === "labels") return runLabels(sub, rest, flags, { out, cwd });
   if (group !== undefined && SETUP_COMMANDS.includes(group)) {
     ownFlags(group, flags, t);
+
     return runSetupCommand(
       group,
       flags,
@@ -297,22 +330,29 @@ export async function main(
       { out, cwd },
     );
   }
+
   if (group === "adapter" || group === "hook") {
     const commands = group === "adapter" ? ADAPTER_COMMANDS : HOOK_COMMANDS;
-    if (sub === undefined || !commands.includes(sub))
+    if (sub === undefined || !commands.includes(sub)) {
       throw new UsageError(t.cli.groupExpects(group, commands));
+    }
+
     ownFlags(`${group} ${sub}`, flags, t);
     if (group === "hook") {
-      if (rest.length > 0)
+      if (rest.length > 0) {
         throw new UsageError(t.cli.takesNoArguments(`hook ${sub}`));
+      }
+
       return runHook(sub, { out, cwd });
     }
+
     return runAdapter(sub, flags, rest, {
       out,
       cwd,
       repo: () => repoOf(flags.repo, loadConfig(cwd, t), cwd, t),
     });
   }
+
   return runIssue(group, sub, rest, flags, { out, cwd });
 }
 
@@ -334,9 +374,12 @@ async function runPr(
   if (sub !== "worktree") throw new UsageError(run.out.t.cli.prExpects);
   ownFlags("pr worktree", flags, run.out.t);
   const [text, ...extra] = rest;
-  if (text === undefined || extra.length > 0 || !NUMBER.test(text))
+  if (text === undefined || extra.length > 0 || !NUMBER.test(text)) {
     throw new UsageError(run.out.t.cli.prNeedsNumber);
+  }
+
   const config = loadConfig(run.cwd, run.out.t);
+
   return prWorktree(
     {
       repo: repoOf(flags.repo, config, run.cwd, run.out.t),
@@ -367,9 +410,12 @@ async function runLabels(
 ): Promise<number> {
   if (sub !== "sync") throw new UsageError(run.out.t.cli.labelsExpects);
   ownFlags("labels sync", flags, run.out.t);
-  if (rest.length > 0)
+  if (rest.length > 0) {
     throw new UsageError(run.out.t.cli.takesNoArguments("labels sync"));
+  }
+
   const config = loadConfig(run.cwd, run.out.t);
+
   return labelsSync(
     {
       repo: repoOf(flags.repo, config, run.cwd, run.out.t),
@@ -404,19 +450,28 @@ async function runIssue(
   const positionals = [group, command, ...rest].filter(
     (item) => item !== undefined,
   );
+
   if (group === "session") {
     ownFlags("session", flags, t);
-    if (positionals.length > 1)
+    if (positionals.length > 1) {
       throw new UsageError(t.cli.takesNoArguments("session"));
+    }
+
     return runSession(out, cwd);
   }
+
   if (group === "worktree") {
-    if (command === undefined || !WORKTREE_COMMANDS.includes(command))
+    if (command === undefined || !WORKTREE_COMMANDS.includes(command)) {
       throw new UsageError(t.cli.groupExpects("worktree", WORKTREE_COMMANDS));
+    }
+
     ownFlags(`worktree ${command}`, flags, t);
-    if (rest.length > 0)
+    if (rest.length > 0) {
       throw new UsageError(t.cli.takesNoArguments(`worktree ${command}`));
+    }
+
     const config = loadConfig(cwd, t);
+
     return runWorktree(command, flags, {
       out,
       cwd,
@@ -424,12 +479,15 @@ async function runIssue(
       repo: () => repoOf(flags.repo, config, cwd, t),
     });
   }
-  if (group !== "issue" || (command !== "branch" && command !== "start"))
+
+  if (group !== "issue" || (command !== "branch" && command !== "start")) {
     throw new UsageError(
       group === undefined
         ? t.cli.missingCommand
         : t.cli.unknownCommand(positionals),
     );
+  }
+
   ownFlags(command, flags, t);
   if (flags.yes && flags["dry-run"]) throw new UsageError(t.cli.yesOrDryRun);
   const namer = namerOf(flags.namer, t);
@@ -437,6 +495,7 @@ async function runIssue(
     const number = startArgs(flags, rest, t);
     const permissions = permissionsOf(flags, t);
     const config = loadConfig(cwd, t);
+
     return issueStart(
       {
         repo: repoOf(flags.repo, config, cwd, t),
@@ -462,20 +521,29 @@ async function runIssue(
       out,
     );
   }
-  if (flags.limit !== undefined && !POSITIVE.test(flags.limit))
+
+  if (flags.limit !== undefined && !POSITIVE.test(flags.limit)) {
     throw new UsageError(t.cli.limit(flags.limit));
-  if (flags.missing && rest.length > 0)
+  }
+
+  if (flags.missing && rest.length > 0) {
     throw new UsageError(t.cli.missingNoNumbers);
+  }
+
   if (
     !flags.missing &&
     (rest.length === 0 || !rest.every((text) => NUMBER.test(text)))
-  )
+  ) {
     throw new UsageError(t.cli.branchNeeds);
+  }
+
   if (
     !flags.missing &&
     (flags.yes || flags["dry-run"] || flags.limit !== undefined)
-  )
+  ) {
     throw new UsageError(t.cli.missingFlags);
+  }
+
   const config = loadConfig(cwd, t);
   const options = {
     repo: repoOf(flags.repo, config, cwd, t),
@@ -487,6 +555,7 @@ async function runIssue(
     yes: flags.yes ?? false,
     dryRun: flags["dry-run"] ?? false,
   };
+
   return flags.missing
     ? branchMissing(options, out)
     : branchOf(rest.map(Number), options, out);
@@ -504,6 +573,7 @@ function langFlagOf(argv: string[]): string | undefined {
     allowPositionals: true,
     strict: false,
   });
+
   return typeof values.lang === "string" ? values.lang : undefined;
 }
 
@@ -533,17 +603,22 @@ function showError(error: unknown): void {
   } catch {
     // NOTE: an unreadable config only means the defaults.
   }
+
   if (error instanceof DeclinedError) {
     out.stderr(`${error.message}\n`);
+
     return;
   }
+
   const [first = "", ...rest] = (
     error instanceof Error ? error.message : String(error)
   ).split("\n");
+
   // NOTE: a message that opens with a branch or a path (`feat/7-x is checked out`) keeps its first letter.
   const title = /^\p{L}+(\s|$)/u.test(first)
     ? first.charAt(0).toUpperCase() + first.slice(1)
     : first;
+
   show(
     out,
     { mood: "error", title, ...(rest.length > 0 ? { lines: rest } : {}) },
@@ -563,6 +638,7 @@ try {
   );
   process.exit(2);
 }
+
 const out = processOutput(lang);
 main(argv, out, process.cwd()).then(
   (code) => {
@@ -574,8 +650,10 @@ main(argv, out, process.cwd()).then(
     if (!usage && !config && isStartCommand(commandWords(argv))) {
       showError(error);
       process.exitCode = 1;
+
       return;
     }
+
     out.stderr(
       `issue-flow: ${error instanceof Error ? error.message : String(error)}\n${usage ? `${usageOf(commandWords(argv), out.t)}\n` : ""}`,
     );

@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 const PAGE_SIZE = 100;
 
 /** What `gh api` prints when the route has nothing (`gh: Not Found (HTTP 404)`). */
-const NOT_FOUND = /HTTP 404/;
+const NOT_FOUND = "HTTP 404";
 
 /** The mother issue, with what is needed to name the family's worktree. */
 export interface Mother {
@@ -46,7 +46,11 @@ function read(
     cwd,
     encoding: "utf8",
   });
-  if (run.status !== 0) return { missing: NOT_FOUND.test(run.stderr ?? "") };
+
+  if (run.status !== 0) {
+    return { missing: (run.stderr ?? "").includes(NOT_FOUND) };
+  }
+
   try {
     return { data: JSON.parse(run.stdout) as unknown };
   } catch {
@@ -67,8 +71,10 @@ function toMother(raw: unknown): Mother | null {
     body?: unknown;
     labels?: unknown;
   };
+
   if (typeof issue.number !== "number") return null;
   const labels = Array.isArray(issue.labels) ? issue.labels : [];
+
   return {
     number: issue.number,
     title: typeof issue.title === "string" ? issue.title : "",
@@ -78,6 +84,7 @@ function toMother(raw: unknown): Mother | null {
         typeof label === "string"
           ? label
           : (label as { name?: unknown } | null)?.name;
+
       return typeof name === "string" ? [name] : [];
     }),
   };
@@ -105,15 +112,18 @@ export function readFamily(
     cwd,
     `repos/${repo}/issues/${head}/sub_issues?per_page=${PAGE_SIZE}`,
   );
+
   if ("missing" in subs && !subs.missing) return null;
   const list =
     "data" in subs && Array.isArray(subs.data)
-      ? (subs.data as { number?: unknown; state?: unknown }[])
+      ? (subs.data as Array<{ number?: unknown; state?: unknown }>)
       : [];
+
   const members = list.filter(
     (sub): sub is { number: number; state?: unknown } =>
       typeof sub?.number === "number",
   );
+
   return {
     head,
     mother,

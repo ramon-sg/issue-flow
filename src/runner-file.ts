@@ -68,6 +68,7 @@ export function githubRestCommand(root: string): string {
       config !== null && Object.hasOwn(config.tools, GITHUB_REST)
         ? config.tools[GITHUB_REST]
         : undefined;
+
     return config === null || version === undefined
       ? GITHUB_REST_FALLBACK
       : toolCommandText(effectiveRunner(config), GITHUB_REST, version);
@@ -110,6 +111,7 @@ export async function loadRunnerFile(
     if (found !== null) return { config: found, created: false, warning: null };
     const chosen = await chooseRunner({ ask });
     if (chosen === null) return null;
+
     return {
       config: { runner: chosen.runner, tools: {}, extra: {} },
       created: true,
@@ -145,6 +147,7 @@ export function withFlowTools(
     next = result.config;
     if (result.changed) changes.push(t.setup.toolPinned(name, from, version));
   };
+
   pin(PACKAGE, versions.issueFlow, false);
   pin(
     GITHUB_REST,
@@ -154,8 +157,10 @@ export function withFlowTools(
     true,
   );
   const rest = next.tools[GITHUB_REST];
-  if (rest !== undefined && isNewer(versions.githubRest, rest))
+  if (rest !== undefined && isNewer(versions.githubRest, rest)) {
     kept.push(t.setup.keptRest(GITHUB_REST, rest, versions.githubRest));
+  }
+
   return { config: next, changes, kept };
 }
 
@@ -172,6 +177,7 @@ export function flowScripts(
 ): Record<string, string> {
   const run = (...args: string[]): string =>
     toolCommandText(runner, PACKAGE, version, args);
+
   return {
     [START_SCRIPT]: run("issue", "start"),
     [FREE_SCRIPT]: run("issue", "start", "--free"),
@@ -190,6 +196,7 @@ function scriptsOf(
 ): Record<string, string> {
   const scripts = pkg?.scripts;
   if (typeof scripts !== "object" || scripts === null) return {};
+
   return Object.fromEntries(
     Object.entries(scripts).filter(
       (entry): entry is [string, string] => typeof entry[1] === "string",
@@ -217,21 +224,26 @@ export function withoutLegacy(
   let removedDependencies = false;
   for (const field of ["dependencies", "devDependencies"]) {
     const deps = next[field];
-    if (typeof deps !== "object" || deps === null || Array.isArray(deps))
+    if (typeof deps !== "object" || deps === null || Array.isArray(deps)) {
       continue;
+    }
+
     const rest: Record<string, unknown> = {
       ...(deps as Record<string, unknown>),
     };
+
     for (const name of [PACKAGE, GITHUB_REST]) {
       if (!Object.hasOwn(rest, name)) continue;
       delete rest[name];
       changes.push(t.setup.droppedDependency(field, name));
       removedDependencies = true;
     }
+
     if (Object.keys(rest).length === Object.keys(deps).length) continue;
     if (Object.keys(rest).length === 0) delete next[field];
     else next[field] = rest;
   }
+
   const scripts = next.scripts;
   if (
     typeof scripts === "object" &&
@@ -241,15 +253,17 @@ export function withoutLegacy(
     const left: Record<string, unknown> = {};
     const legacy = Object.values(LEGACY_SCRIPTS);
     for (const [name, command] of Object.entries(scripts)) {
-      if (typeof command === "string" && legacy.includes(command))
+      if (typeof command === "string" && legacy.includes(command)) {
         changes.push(t.setup.droppedScript(name));
-      else left[name] = command;
+      } else left[name] = command;
     }
+
     if (Object.keys(left).length !== Object.keys(scripts).length) {
       if (Object.keys(left).length === 0) delete next.scripts;
       else next.scripts = left;
     }
   }
+
   return { pkg: next, changes, removedDependencies };
 }
 
@@ -272,10 +286,11 @@ export function predictScripts(
   for (const [name, command] of Object.entries(scripts)) {
     const found = Object.hasOwn(current, name) ? current[name] : undefined;
     if (found === command) continue;
-    if (found === undefined || found.includes(FLOW_OWNED))
+    if (found === undefined || found.includes(FLOW_OWNED)) {
       changes.push(t.setup.scriptSet(name));
-    else clashes.push(name);
+    } else clashes.push(name);
   }
+
   return { changes, clashes };
 }
 
@@ -297,10 +312,14 @@ export function pickScripts(
     command !== undefined &&
     (command.includes(FLOW_OWNED) ||
       Object.values(LEGACY_SCRIPTS).includes(command));
+
   const start = current[START_SCRIPT];
-  if (start === undefined || flows(start))
+  if (start === undefined || flows(start)) {
     return { scripts: { ...scripts }, kept: [] };
+  }
+
   const { [FREE_SCRIPT]: _free, ...offered } = scripts;
+
   return {
     scripts: offered,
     kept: flows(current[FREE_SCRIPT])

@@ -46,7 +46,7 @@ export type Flags = ReturnType<
 >["values"];
 
 /** Flags each command takes, besides `--repo`, `--help`, `--lang` and `--namer`. */
-export const COMMAND_FLAGS: Record<string, (keyof Flags)[]> = {
+export const COMMAND_FLAGS: Record<string, Array<keyof Flags>> = {
   branch: ["json", "missing", "limit", "yes", "dry-run"],
   start: [
     "yes",

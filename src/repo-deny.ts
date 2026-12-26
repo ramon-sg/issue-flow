@@ -55,6 +55,7 @@ export function withoutDeny(text: string): string | null {
   const { permissions: _old, ...rest } = settings;
   const result =
     Object.keys(permissions).length === 0 ? rest : { ...rest, permissions };
+
   return `${JSON.stringify(result, null, 2)}\n`;
 }
 
@@ -72,7 +73,9 @@ export function withDeny(text: string, original: string): string {
   const now = Array.isArray(settings.permissions?.deny)
     ? settings.permissions.deny
     : [];
+
   const merged = [...deny, ...now.filter((rule) => !deny.includes(rule))];
+
   return `${JSON.stringify({ ...settings, permissions: { ...settings.permissions, deny: merged } }, null, 2)}\n`;
 }
 
@@ -94,8 +97,10 @@ export function liftRepoDeny(
   t: Messages,
 ): { message: string; saved: Lifted | null } {
   const file = join(workDir, REPO_SETTINGS);
-  if (!existsSync(file))
+  if (!existsSync(file)) {
     return { message: t.denyRepo.noFile(REPO_SETTINGS), saved: null };
+  }
+
   const original = readFileSync(file, "utf8");
   let lifted: string | null;
   try {
@@ -103,14 +108,18 @@ export function liftRepoDeny(
   } catch {
     return { message: t.denyRepo.invalidJson(REPO_SETTINGS), saved: null };
   }
-  if (lifted === null)
+
+  if (lifted === null) {
     return { message: t.denyRepo.noRules(REPO_SETTINGS), saved: null };
+  }
+
   const saved: Lifted = { original, lifted };
   const note = noteFile(commonDir, branch);
   mkdirSync(dirname(note), { recursive: true });
   writeFileSync(note, `${JSON.stringify(saved)}\n`);
   writeFileSync(file, lifted);
   git(workDir, ["update-index", "--skip-worktree", REPO_SETTINGS]);
+
   return { message: t.denyRepo.lifted(REPO_SETTINGS), saved };
 }
 
@@ -142,9 +151,11 @@ export function restoreRepoDeny(
       from = JSON.parse(readFileSync(note, "utf8")) as Lifted;
     } catch {
       rmSync(note, { force: true });
+
       return t.denyRepo.unreadable(note, REPO_SETTINGS);
     }
   }
+
   rmSync(note, { force: true });
   if (!existsSync(workDir)) return null;
   const file = join(workDir, REPO_SETTINGS);
@@ -152,12 +163,15 @@ export function restoreRepoDeny(
   const now = existsSync(file) ? readFileSync(file, "utf8") : null;
   if (now === from.lifted || now === null) {
     writeFileSync(file, from.original);
+
     return null;
   }
+
   try {
     writeFileSync(file, withDeny(now, from.original));
   } catch {
     return t.denyRepo.brokenByClaude(REPO_SETTINGS);
   }
+
   return t.denyRepo.changedByClaude(REPO_SETTINGS);
 }

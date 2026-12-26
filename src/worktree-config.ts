@@ -63,8 +63,10 @@ const PROJECT = /^[a-z0-9][a-z0-9_-]*$/;
  */
 function flag(value: unknown, where: string, t: Messages): boolean {
   if (value === undefined) return false;
-  if (typeof value !== "boolean")
+  if (typeof value !== "boolean") {
     throw configError(t.config.mustBeBoolean(where));
+  }
+
   return value;
 }
 
@@ -87,6 +89,7 @@ function steps(
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw configError(t.config.stepsList(where));
   const names = new Set<string>();
+
   return value.map((raw: unknown, index) => {
     const at = `${where}[${index}]`;
     if (!isObject(raw)) throw configError(t.config.stepObject(at));
@@ -97,12 +100,15 @@ function steps(
       t,
     );
     const name = text(raw.name, `${at}.name`, null, t);
-    if (name === null || !STEP_NAME.test(name))
+    if (name === null || !STEP_NAME.test(name)) {
       throw configError(t.config.stepName(at));
+    }
+
     if (names.has(name)) throw configError(t.config.stepTwice(where, name));
     names.add(name);
     const run = text(raw.run, `${at}.run`, null, t);
     if (run === null) throw configError(t.config.nonEmptyString(`${at}.run`));
+
     return {
       name,
       run,
@@ -122,8 +128,10 @@ function steps(
  */
 function count(value: unknown, key: keyof PortsConfig, t: Messages): number {
   if (value === undefined) return DEFAULT_PORTS[key];
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1)
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
     throw configError(t.config.portCount(key));
+  }
+
   return value;
 }
 
@@ -145,12 +153,15 @@ function ports(value: unknown, t: Messages): PortsConfig | null {
     blockSize: count(value.blockSize, "blockSize", t),
     blocks: count(value.blocks, "blocks", t),
   };
+
   if (range.blocks % 2 !== 0) throw configError(t.config.portsEven);
   if (
     range.start < MIN_PORT ||
     range.start + range.blockSize * range.blocks > PORT_LIMIT
-  )
+  ) {
     throw configError(t.config.portsRange(MIN_PORT, PORT_LIMIT - 1));
+  }
+
   return range;
 }
 
@@ -167,7 +178,9 @@ function dockerProjects(value: unknown, t: Messages): string[] {
   const valid =
     Array.isArray(value) &&
     value.every((item) => typeof item === "string" && PROJECT.test(item));
+
   if (!valid) throw configError(t.config.dockerProjects);
+
   return value as string[];
 }
 
@@ -193,6 +206,7 @@ export function worktreesSection(
     "worktrees",
     t,
   );
+
   return {
     dir: text(value.dir, "worktrees.dir", fallback.dir, t),
     setup: steps(value.setup, "worktrees.setup", false, t),

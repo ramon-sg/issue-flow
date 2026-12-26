@@ -26,6 +26,7 @@ interface Version {
 function parse(text: string): Version | null {
   const match = VERSION.exec(text);
   if (match === null) return null;
+
   return {
     parts: [Number(match[1]), Number(match[2]), Number(match[3])],
     pre: match[4] ?? null,
@@ -43,9 +44,11 @@ function compare(left: Version, right: Version): number {
     const diff = left.parts[index] - right.parts[index];
     if (diff !== 0) return diff;
   }
+
   if (left.pre === right.pre) return 0;
   if (left.pre === null) return 1;
   if (right.pre === null) return -1;
+
   return left.pre.localeCompare(right.pre, "en", { numeric: true });
 }
 
@@ -62,6 +65,7 @@ export function isNewer(version: string, than: string): boolean {
     parse(version.replace(/^[\^~=]/, "")),
     parse(than.replace(/^[\^~=]/, "")),
   ];
+
   return left !== null && right !== null && compare(left, right) > 0;
 }
 
@@ -76,6 +80,7 @@ function ceiling(sign: string, floor: Version): Version | null {
   if (sign === ">=") return null;
   if (sign === "~") return { parts: [major, minor + 1, 0], pre: null };
   if (major > 0) return { parts: [major + 1, 0, 0], pre: null };
+
   return minor > 0
     ? { parts: [0, minor + 1, 0], pre: null }
     : { parts: [0, 0, patch + 1], pre: null };
@@ -101,6 +106,7 @@ export function reaches(current: string, tested: string): boolean {
   if (range === null || floor === null) return true;
   if (range[1] === "=") return compare(floor, wanted) >= 0;
   const top = ceiling(range[1], floor);
+
   return top === null || compare(wanted, top) < 0;
 }
 
@@ -135,8 +141,10 @@ function dependencyOf(
       typeof deps === "object" && deps !== null
         ? (deps as Record<string, unknown>)[name]
         : undefined;
+
     if (typeof version === "string") return { field, version };
   }
+
   return null;
 }
 

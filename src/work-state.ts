@@ -42,10 +42,12 @@ export function workState(entry: IssueEntry): WorkState {
   const work = "work" in entry ? entry.work : { prs: [], branches: [] };
   const local =
     "local" in entry ? entry.local : { branches: [], worktrees: [] };
+
   const own = work.prs.filter((pr) => !pr.fork);
   const merged = work.branches
     .filter((branch) => branch.merged)
     .map((branch) => branch.name);
+
   return {
     prs: own.map(({ number, branch, state, head }) => ({
       number,
@@ -86,6 +88,7 @@ export function branchPr(
   const open = mine.find((pr) => pr.state === "OPEN");
   if (open !== undefined) return { number: open.number, state: "OPEN" };
   const closed = mine.find((pr) => pr.state === "CLOSED");
+
   return closed === undefined
     ? null
     : { number: closed.number, state: "CLOSED" };

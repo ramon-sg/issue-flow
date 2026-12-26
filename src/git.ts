@@ -33,7 +33,9 @@ export function git(cwd: string, args: string[]): GitResult {
     GIT_TERMINAL_PROMPT: "0",
     GCM_INTERACTIVE: "never",
   };
+
   const run = spawnSync("git", args, { cwd, encoding: "utf8", env });
+
   return {
     ok: run.status === 0,
     out: (run.stdout ?? "").trimEnd(),
@@ -64,6 +66,7 @@ export function failure(what: string, result: GitResult, t: Messages): string {
   const why = lacksCredentials(result)
     ? t.git.noCredentials
     : result.err || result.out;
+
   return why === "" ? what : `${what}: ${why}`;
 }
 
@@ -76,6 +79,7 @@ export function failure(what: string, result: GitResult, t: Messages): string {
  */
 export function gitLines(cwd: string, args: string[]): string[] {
   const result = git(cwd, args);
+
   return result.ok ? result.out.split("\n").filter((line) => line !== "") : [];
 }
 
@@ -106,8 +110,11 @@ export function trackOrigin(cwd: string, branch: string): boolean {
     "--symbolic-full-name",
     `${branch}@{u}`,
   ]);
-  if (upstream.ok && upstream.out === `refs/remotes/origin/${branch}`)
+
+  if (upstream.ok && upstream.out === `refs/remotes/origin/${branch}`) {
     return true;
+  }
+
   return git(cwd, [
     "branch",
     "-q",
@@ -157,6 +164,7 @@ export const onOrigin = (cwd: string, branch: string): boolean =>
 export function ownCommits(cwd: string, branch: string, base: string): number {
   const ref = hasLocal(cwd, branch) ? branch : `origin/${branch}`;
   const result = git(cwd, ["rev-list", "--count", `origin/${base}..${ref}`]);
+
   return result.ok ? Number(result.out) : 0;
 }
 
@@ -192,14 +200,17 @@ export function worktrees(cwd: string): WorktreeEntry[] {
   for (const line of git(cwd, ["worktree", "list", "--porcelain"]).out.split(
     "\n",
   )) {
-    if (line.startsWith("worktree "))
+    if (line.startsWith("worktree ")) {
       found.push({ path: real(line.slice(9)), branch: null, lock: null });
+    }
+
     const current = found.at(-1);
     if (current === undefined) continue;
     if (line.startsWith("branch refs/heads/")) current.branch = line.slice(18);
     if (line === "locked") current.lock = "";
     if (line.startsWith("locked ")) current.lock = line.slice(7);
   }
+
   return found;
 }
 
@@ -240,7 +251,9 @@ export function isClean(cwd: string, untracked = true): boolean {
     "--porcelain",
     ...(untracked ? [] : ["--untracked-files=no"]),
   ];
+
   const result = git(cwd, args);
+
   return result.ok && result.out === "";
 }
 
@@ -252,6 +265,7 @@ export function isClean(cwd: string, untracked = true): boolean {
  */
 export function currentBranch(cwd: string): string | null {
   const result = git(cwd, ["symbolic-ref", "-q", "--short", "HEAD"]);
+
   return result.ok ? result.out : null;
 }
 
@@ -271,8 +285,10 @@ export function locateRepo(
     "--path-format=absolute",
     "--git-common-dir",
   ]);
+
   if (!result.ok) return null;
   const commonDir = real(result.out);
+
   return { commonDir, mainRoot: worktrees(cwd)[0]?.path ?? dirname(commonDir) };
 }
 
@@ -285,6 +301,7 @@ export function locateRepo(
  */
 export function checkoutRoot(cwd: string): string | null {
   const result = git(cwd, ["rev-parse", "--show-toplevel"]);
+
   return result.ok ? real(result.out) : null;
 }
 
@@ -306,8 +323,10 @@ export function safeToDelete(
   if (
     git(cwd, ["rev-list", "--count", branch, "--not", "--remotes=origin"])
       .out === "0"
-  )
+  ) {
     return true;
+  }
+
   return (
     head !== "" && git(cwd, ["merge-base", "--is-ancestor", branch, head]).ok
   );
@@ -341,22 +360,30 @@ export async function updateBase(
     "origin",
     `+refs/heads/${base}:${remote}`,
   ]);
-  if (!fetched.ok)
+
+  if (!fetched.ok) {
     return lacksCredentials(fetched)
       ? `${t.git.updateFetch(base)} ${t.git.noCredentials}`
       : t.git.updateFetch(base);
+  }
+
   if (!hasRef(mainRoot, local)) return null;
   const from = git(mainRoot, ["rev-parse", local]).out;
   const to = git(mainRoot, ["rev-parse", remote]).out;
   if (from === to) return null;
-  if (!git(mainRoot, ["merge-base", "--is-ancestor", local, remote]).ok)
+  if (!git(mainRoot, ["merge-base", "--is-ancestor", local, remote]).ok) {
     return t.git.updateAhead(base);
+  }
+
   const at = checkedOutAt(mainRoot, base);
-  if (at === null)
+  if (at === null) {
     return git(mainRoot, ["update-ref", local, to, from]).ok
       ? null
       : t.git.updateMove(base);
+  }
+
   if (!isClean(at, false)) return t.git.updateDirty(base, at);
+
   return git(at, ["merge", "-q", "--ff-only", remote]).ok
     ? null
     : t.git.updateMerge(base, at);

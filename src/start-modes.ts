@@ -92,8 +92,10 @@ export function readAdopted(
 ): Adopted {
   if (startRoot === mainRoot) throw new StartError(t.start.error.adoptInMain);
   const current = currentBranch(startRoot);
-  if (current === null)
+  if (current === null) {
     throw new StartError(t.start.error.adoptDetached(startRoot));
+  }
+
   return {
     current,
     fresh:
@@ -112,6 +114,7 @@ export function readAdopted(
 export function withoutFresh(work: WorkState, adopted: Adopted): WorkState {
   if (!adopted.fresh) return work;
   const other = (name: string): boolean => name !== adopted.current;
+
   return {
     ...work,
     known: work.known.filter(other),
@@ -142,24 +145,31 @@ export function chooseAdopted(
   t: Messages,
 ): { found: string | null; named: string | null } {
   const { candidates } = work;
-  if (candidates.includes(adopted.current))
+  if (candidates.includes(adopted.current)) {
     return { found: adopted.current, named: null };
-  if (adopted.fresh && issueOfBranch(adopted.current) === options.number)
+  }
+
+  if (adopted.fresh && issueOfBranch(adopted.current) === options.number) {
     return { found: null, named: adopted.current };
+  }
+
   const [only] = candidates;
   if (only === undefined) return { found: null, named: null };
   const error = t.start.error;
-  if (candidates.length > 1)
+  if (candidates.length > 1) {
     throw new StartError(
       error.adoptMany(candidates.length, candidates.join(", "), again(options)),
     );
+  }
+
   const at = checkedOutAt(mainRoot, only);
   const where =
-    at !== null
-      ? error.adoptAt(at)
-      : hasLocal(mainRoot, only)
+    at === null
+      ? hasLocal(mainRoot, only)
         ? error.adoptLocal
-        : error.adoptOrigin;
+        : error.adoptOrigin
+      : error.adoptAt(at);
+
   throw new StartError(error.adoptOne(only, where, again(options)));
 }
 
@@ -182,10 +192,14 @@ export function placeAdopted(state: {
   const { branch, startRoot, adopted, t } = state;
   const place = { mode: "worktree" as const, workDir: startRoot };
   if (branch === adopted.current) return place;
-  if (!adopted.fresh)
+  if (!adopted.fresh) {
     throw new StartError(t.start.error.adoptNotFresh(adopted.current));
-  if (!isClean(startRoot, false))
+  }
+
+  if (!isClean(startRoot, false)) {
     throw new StartError(t.start.error.adoptDirty(startRoot));
+  }
+
   return place;
 }
 
@@ -200,10 +214,11 @@ export function placeAdopted(state: {
 export function renameAdopted(state: StartState): void {
   const current = state.adopted?.current;
   if (current === undefined) return;
-  if (!git(state.startRoot, ["branch", "-m", state.branch]).ok)
+  if (!git(state.startRoot, ["branch", "-m", state.branch]).ok) {
     throw new StartError(
       state.out.t.start.error.renameFailed(current, state.branch),
     );
+  }
 }
 
 /**
@@ -227,9 +242,12 @@ export function placeHere(
   t: Messages,
 ): { mode: StartMode; workDir: string } {
   const at = checkedOutAt(mainRoot, branch);
-  if (at !== null && at !== startRoot)
+  if (at !== null && at !== startRoot) {
     throw new StartError(t.start.error.hereTaken(branch, at, again(options)));
+  }
+
   if (!isClean(startRoot, false)) throw new StartError(t.start.error.hereDirty);
+
   return { mode: "here", workDir: startRoot };
 }
 
@@ -254,10 +272,14 @@ export function placeCloud(
   t: Messages,
 ): { mode: StartMode; workDir: string } {
   const at = checkedOutAt(mainRoot, branch);
-  if (at !== null)
+  if (at !== null) {
     throw new StartError(t.start.error.cloudTaken(branch, at, again(options)));
-  if (found !== null && !onOrigin(mainRoot, branch))
+  }
+
+  if (found !== null && !onOrigin(mainRoot, branch)) {
     throw new StartError(t.start.error.cloudLocal(branch));
+  }
+
   return { mode: "cloud", workDir: mainRoot };
 }
 
@@ -274,19 +296,29 @@ export function prepareHere(state: StartState): void {
   const { workDir, branch, base, mainRoot } = state;
   const error = state.out.t.start.error;
   const checkout = (args: string[]): void => {
-    if (!git(workDir, ["checkout", "-q", ...args]).ok)
+    if (!git(workDir, ["checkout", "-q", ...args]).ok) {
       throw new StartError(error.hereCheckout(branch));
+    }
   };
-  if (state.found === null)
-    return checkout(["--no-track", "-B", branch, `origin/${base}`]);
-  if (!onOrigin(mainRoot, branch))
+
+  if (state.found === null) {
+    checkout(["--no-track", "-B", branch, `origin/${base}`]);
+
+    return;
+  }
+
+  if (!onOrigin(mainRoot, branch)) {
     throw new StartError(error.hereLocalOnly(branch));
+  }
+
   if (
     hasLocal(mainRoot, branch) &&
     git(mainRoot, ["rev-list", "--count", branch, "--not", `origin/${branch}`])
       .out !== "0"
-  )
+  ) {
     throw new StartError(error.hereAhead(branch));
+  }
+
   // NOTE: --no-track: publish sets the upstream when it can (see trackOrigin).
   checkout(["--no-track", "-B", branch, `origin/${branch}`]);
 }
@@ -305,6 +337,7 @@ export async function readResumedPr(
 ): Promise<{ cloudSession: string | null; title: string | null }> {
   if (pr === null) return { cloudSession: null, title: null };
   const found = await getPr(repo, pr).catch(() => null);
+
   return found === null
     ? { cloudSession: null, title: null }
     : { cloudSession: cloudSessionOf(found.body), title: found.title };
@@ -324,10 +357,11 @@ export function readyHere(
 ): void {
   const { out, options, branch } = state;
   const say = out.t.start.say;
-  const rows: [string, string][] = [
+  const rows: Array<[string, string]> = [
     [say.branchLabel, branch],
     [say.prLabel, pr === null ? say.prDraft : say.prDraftOf(pr)],
   ];
+
   if (plan !== null) rows.push([say.planLabel, plan]);
   show(
     out,
@@ -363,6 +397,7 @@ export async function finishHere(
       warn(out, out.t.start.warn.noteSession(pr));
     }
   }
+
   readyHere(state, null, pr);
   out.stdout(`Prompt: ${prompt}\n`);
 }
@@ -382,10 +417,12 @@ export function cloudFlags(state: StartState): string {
   const { found, work } = state;
   if (found === null && work.candidates.length > 0) return " --new";
   if (work.candidates.length <= 1 || found === null) return "";
-  if (!PLAIN_BRANCH.test(found))
+  if (!PLAIN_BRANCH.test(found)) {
     throw new StartError(
       state.out.t.start.error.cloudBranchChars(JSON.stringify(found)),
     );
+  }
+
   return ` --resume ${found}`;
 }
 
@@ -412,22 +449,29 @@ export function launchCloud(state: StartState, out: Output): number {
       },
       options.config,
     );
+
     return 0;
   }
-  if (currentBranch(mainRoot) !== base)
+
+  if (currentBranch(mainRoot) !== base) {
     warn(out, out.t.start.warn.cloudBase(base));
+  }
+
   const prompt = fill(options.config.start.cloudPrompt, {
     number: String(options.number),
     flags: cloudFlags(state),
   });
+
   forgetTypedAhead();
   if (
     spawnSync("claude", ["--cloud", prompt], {
       cwd: mainRoot,
       stdio: "inherit",
     }).status !== 0
-  )
+  ) {
     throw new StartError(out.t.start.error.cloudOpenFailed);
+  }
+
   show(
     out,
     {
@@ -437,5 +481,6 @@ export function launchCloud(state: StartState, out: Output): number {
     },
     options.config,
   );
+
   return 0;
 }

@@ -24,21 +24,26 @@ function readLine(): Promise<string | null> {
       pending = end === -1 ? "" : pending.slice(end + 1);
       cleanUp();
       resolve(end === -1 && line === "" ? null : line.replace(/\r$/, ""));
+
       return true;
     };
+
     const onData = (chunk: string): void => {
       pending += chunk;
       take();
     };
+
     const onEnd = (): void => {
       ended = true;
       take();
     };
+
     const cleanUp = (): void => {
       process.stdin.off("data", onData);
       process.stdin.off("end", onEnd);
       process.stdin.pause();
     };
+
     if (take()) return;
     process.stdin.setEncoding("utf8");
     process.stdin.on("data", onData);
@@ -67,6 +72,7 @@ export async function ask(out: Output, question: string): Promise<string> {
   out.stderr(question);
   const answer = await readLine();
   if (answer === null) out.stderr("\n");
+
   return (answer ?? "").trim();
 }
 

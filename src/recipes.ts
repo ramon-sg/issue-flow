@@ -47,13 +47,16 @@ export function loadRecipes(): Recipe[] {
       const raw: unknown = JSON.parse(
         readFileSync(join(RECIPES_DIR, file), "utf8"),
       );
+
       if (
         !isObject(raw) ||
         typeof raw.description !== "string" ||
         !Array.isArray(raw.detect) ||
         !isObject(raw.config)
-      )
+      ) {
         throw new SetupError(`recipe ${file} is broken.`);
+      }
+
       return {
         name: basename(file, ".json"),
         description: raw.description,
@@ -88,8 +91,9 @@ export function detectedRecipes(root: string, recipes: Recipe[]): string[] {
 export function projectPrefix(root: string): string {
   const slug = basename(root)
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-+|-+$/g, "");
+
   return slug === "" ? "app" : slug;
 }
 
@@ -110,6 +114,7 @@ function mergeSteps(
   const taken = recipeSteps
     .filter((step) => names.has(step.name))
     .map((step) => String(step.name));
+
   return {
     steps: [...steps, ...fresh],
     names: fresh.map((step) => String(step.name)),
@@ -146,17 +151,21 @@ function mergeWorktrees(
           ...(Array.isArray(value) ? value : []),
         ]),
       ];
+
       if (
         projects.length !==
         (Array.isArray(merged[key]) ? merged[key].length : 0)
-      )
+      ) {
         changes.push(`worktrees.dockerProjects: ${projects.join(", ")}`);
+      }
+
       merged[key] = projects;
     } else if (merged[key] === undefined) {
       merged[key] = value;
       changes.push(`worktrees.${key}: ${JSON.stringify(value)}`);
     }
   }
+
   return merged;
 }
 
@@ -179,24 +188,27 @@ export function applyRecipe(
   const config = JSON.parse(
     JSON.stringify(recipe.config).split(PROJECT_PLACEHOLDER).join(prefix),
   ) as Record<string, unknown>;
+
   const next = { ...raw };
   const changes: string[] = [];
   const kept: string[] = [];
   for (const [key, value] of Object.entries(config)) {
-    if (key === "worktrees" && isObject(value))
+    if (key === "worktrees" && isObject(value)) {
       next.worktrees = mergeWorktrees(
         next.worktrees,
         value,
         { changes, kept },
         t,
       );
-    else if (next[key] === undefined) {
+    } else if (next[key] === undefined) {
       next[key] = value;
       changes.push(`${key}: ${JSON.stringify(value)}`);
-    } else if (JSON.stringify(next[key]) !== JSON.stringify(value))
+    } else if (JSON.stringify(next[key]) !== JSON.stringify(value)) {
       kept.push(
         t.apply.keptKey(key, JSON.stringify(next[key]), JSON.stringify(value)),
       );
+    }
   }
+
   return { raw: next, changes, kept };
 }

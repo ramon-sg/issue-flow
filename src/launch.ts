@@ -60,16 +60,20 @@ export function permissionArgs(
   mainRoot: string,
   t: Messages["start"]["permissions"],
 ): PermissionArgs {
-  if (permissions === "free")
+  if (permissions === "free") {
     return {
       args: ["--settings", NO_SANDBOX, "--dangerously-skip-permissions"],
       label: t.free,
     };
-  if (permissions === "free-no-repo-deny")
+  }
+
+  if (permissions === "free-no-repo-deny") {
     return {
       args: ["--settings", NO_SANDBOX, "--dangerously-skip-permissions"],
       label: t.freeNoRepoDeny,
     };
+  }
+
   if (permissions === "ask") return { args: [], label: t.ask };
   const file =
     workDir !== null && existsSync(join(workDir, AUTO_MODE_FILE))
@@ -77,7 +81,9 @@ export function permissionArgs(
       : existsSync(join(mainRoot, AUTO_MODE_FILE))
         ? join(mainRoot, AUTO_MODE_FILE)
         : null;
+
   if (file === null) return { args: [], label: t.noGuard };
+
   return {
     args: ["--settings", file, "--permission-mode", "auto"],
     label: t.auto,
@@ -118,7 +124,9 @@ export function sessionExists(id: string): boolean {
     process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
     "projects",
   );
+
   if (!existsSync(projects)) return false;
+
   return readdirSync(projects).some((project) =>
     existsSync(join(projects, project, `${id}.jsonl`)),
   );
@@ -135,6 +143,7 @@ export function savedSession(commonDir: string, branch: string): string | null {
   const file = sessionFile(commonDir, branch);
   if (!existsSync(file)) return null;
   const id = readFileSync(file, "utf8").trim();
+
   return id !== "" && sessionExists(id) ? id : null;
 }
 
@@ -203,8 +212,10 @@ export function launchSession(
       saved,
       plan.prompt,
     ]);
+
     return;
   }
+
   const id = randomUUID();
   const file = sessionFile(plan.commonDir, plan.branch);
   mkdirSync(dirname(file), { recursive: true });
@@ -219,11 +230,13 @@ export function launchSession(
         stdio: "ignore",
       },
     );
+
     if (colored.status !== 0) warn(t.start.warn.noColor);
   }
-  if (sessionExists(id))
+
+  if (sessionExists(id)) {
     runClaude(plan.workDir, [...plan.permissions, "--resume", id, plan.prompt]);
-  else
+  } else {
     runClaude(plan.workDir, [
       ...plan.permissions,
       "--session-id",
@@ -232,6 +245,7 @@ export function launchSession(
       name,
       plan.prompt,
     ]);
+  }
 }
 
 /**

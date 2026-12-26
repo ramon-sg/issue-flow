@@ -43,13 +43,16 @@ function cloudSession(
   const bin = process.env.AGENT_CLOUD_KIT_BIN ?? AGENT_CLOUD_KIT_BIN;
   if (!existsSync(bin)) {
     say(t.session.noCloudKit(bin, AGENT_CLOUD_KIT_PACKAGE));
+
     return;
   }
+
   if (
     spawnSync(bin, ["session"], { cwd: root, stdio: ["ignore", 2, 2] })
       .status !== 0
-  )
+  ) {
     say(t.session.cloudFailed(bin, root));
+  }
 }
 
 /**
@@ -62,6 +65,7 @@ function cloudSession(
 function unstartedIssue(root: string): number | null {
   const branch = currentBranch(root);
   if (branch === null || onOrigin(root, branch)) return null;
+
   return issueOfBranch(branch);
 }
 
@@ -85,17 +89,22 @@ function direnvExport(
     file === "" ||
     !existsSync(join(root, ".envrc")) ||
     !inPath("direnv")
-  )
+  ) {
     return;
+  }
+
   const result = spawnSync("direnv", ["export", "bash"], {
     cwd: root,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   });
+
   if (result.status !== 0) {
     say(t.session.direnvFailed);
+
     return;
   }
+
   appendFileSync(file, `${result.stdout}\n`);
 }
 
@@ -112,6 +121,7 @@ export async function session(
 ): Promise<number> {
   const say = (text: string): void =>
     out.stdout(`issue-flow session: ${text}\n`);
+
   const toClaude: Output = { ...out, stderr: (text) => out.stdout(text) };
   let place;
   try {
@@ -119,14 +129,18 @@ export async function session(
   } catch {
     return 0;
   }
+
   const { root, mainRoot, remote } = place;
   if (remote) cloudSession(root, say, out.t);
   if (root !== mainRoot || remote) await runSetup(place, null, true);
   const unstarted = !remote && root !== mainRoot ? unstartedIssue(root) : null;
   if (unstarted !== null) say(out.t.session.unstarted(unstarted));
   const docker = dockerCleanup(options.config.worktrees.dockerProjects, null);
-  if (docker.failed.length > 0)
+  if (docker.failed.length > 0) {
     say(out.t.session.dockerFailed(docker.failed.join(", ")));
+  }
+
   direnvExport(root, say, out.t);
+
   return 0;
 }

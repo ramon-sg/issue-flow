@@ -89,9 +89,12 @@ function configCheck(
     loadConfig(root, t);
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
+
     return { name: CONFIG_PATH, ok: false, detail: error.message };
   }
+
   const stale = isStaleSchema(readJson(root, CONFIG_PATH, t)?.$schema, version);
+
   return stale
     ? {
         name: CONFIG_PATH,
@@ -113,6 +116,7 @@ function readRunner(
     return { config: readRunnerFile(root) };
   } catch (error) {
     if (!(error instanceof SetupError)) throw error;
+
     return { error: error.message };
   }
 }
@@ -145,18 +149,21 @@ function toolChecks(
   t: Messages,
 ): Check[] {
   const read = readRunner(root);
-  if ("error" in read)
+  if ("error" in read) {
     return [PACKAGE, GITHUB_REST].map((name) => ({
       name,
       ok: false,
       detail: read.error,
     }));
+  }
+
   const tools = read.config?.tools ?? {};
   const runner = read.config === null ? null : effectiveRunner(read.config);
   const flow = Object.hasOwn(tools, PACKAGE) ? (tools[PACKAGE] ?? null) : null;
   const rest = Object.hasOwn(tools, GITHUB_REST)
     ? (tools[GITHUB_REST] ?? null)
     : null;
+
   const version = versions.issueFlow;
   const restDetail =
     rest === null
@@ -164,6 +171,7 @@ function toolChecks(
       : reaches(rest, versions.githubRest)
         ? rest
         : t.doctor.restOld(rest, versions.githubRest);
+
   return [
     {
       name: PACKAGE,
@@ -203,6 +211,7 @@ function pinChecks(
             typeof text === "string" && text.includes(FLOW_OWNED),
         )
       : [];
+
   return fromLibrary(
     checkToolPins(root, PACKAGE, [
       ...ourHookCommands(settings),
@@ -229,23 +238,28 @@ function adapterCommands(root: string): string[] {
           worktree?: { setup?: unknown; teardown?: unknown };
         } | null
       )?.worktree;
+
       const { setup, teardown } = worktree ?? {};
       for (const item of [
         ...(Array.isArray(setup) ? setup : [setup]),
         teardown,
-      ])
+      ]) {
         if (typeof item === "string") texts.push(item);
+      }
     } catch {
       // NOTE: a file that is not ours to parse is not ours to judge.
     }
   }
+
   const orca = join(root, "orca.yaml");
-  if (existsSync(orca))
+  if (existsSync(orca)) {
     texts.push(
       ...readFileSync(orca, "utf8")
         .split("\n")
         .filter((line) => line.includes(FLOW_OWNED)),
     );
+  }
+
   return texts;
 }
 
@@ -265,7 +279,9 @@ function scriptChecks(root: string, hint: string, t: Messages): Check[] {
   const pinned = Object.hasOwn(read.config.tools, PACKAGE)
     ? read.config.tools[PACKAGE]
     : undefined;
+
   if (pinned === undefined) return [];
+
   return Object.entries(flowScripts(runner, pinned)).flatMap(
     ([name, command]) => {
       const found = (scripts as Record<string, unknown>)[name];
@@ -273,9 +289,12 @@ function scriptChecks(root: string, hint: string, t: Messages): Check[] {
         typeof found !== "string" ||
         !found.includes(FLOW_OWNED) ||
         found === command
-      )
+      ) {
         return [];
+      }
+
       if (!found.includes(`${FLOW_OWNED}${pinned}`)) return [];
+
       return [
         {
           name: t.doctor.pinsName,
@@ -307,19 +326,26 @@ function hookChecks(
   const runner = effectiveRunner("config" in read ? read.config : null);
   const commands = ourHookCommands(settings);
   const versions = hookVersions(settings);
+
   return HOOK_EVENTS.map((event) => {
     const found = versions[event] ?? null;
     const name = t.doctor.hookName(event);
-    if (found === null)
+    if (found === null) {
       return {
         name,
         ok: false,
         detail: t.doctor.hookMissing(SETTINGS_FILE, hint),
       };
-    if (found !== version)
+    }
+
+    if (found !== version) {
       return { name, ok: false, detail: t.doctor.hookAt(found, version, hint) };
-    if (!commands.includes(hookCommand(event, runner, version)))
+    }
+
+    if (!commands.includes(hookCommand(event, runner, version))) {
       return { name, ok: false, detail: t.doctor.hookRunner(runner, hint) };
+    }
+
     return { name, ok: true, detail: version };
   });
 }
@@ -336,6 +362,7 @@ function legacyCheck(root: string, hint: string, t: Messages): Check {
   const left = [PACKAGE, GITHUB_REST].filter(
     (name) => dependencyVersion(pkg, name) !== null,
   );
+
   return {
     name: "devDependencies",
     ok: left.length === 0,
@@ -367,6 +394,7 @@ export function doctor(cwd: string, json: boolean, out: Output): number {
     const read = readRunner(root);
     const pinned =
       "config" in read ? (read.config?.tools[PACKAGE] ?? null) : null;
+
     const hint = fix(
       pinned,
       versions.issueFlow,
@@ -375,6 +403,7 @@ export function doctor(cwd: string, json: boolean, out: Output): number {
         : null,
       t,
     );
+
     const settings = readJson(root, SETTINGS_FILE, t);
     checks = [
       configCheck(root, hint, versions.issueFlow, t),
@@ -389,9 +418,13 @@ export function doctor(cwd: string, json: boolean, out: Output): number {
     if (!(error instanceof SetupError)) throw error;
     checks = [{ name: t.doctor.filesName, ok: false, detail: error.message }];
   }
+
   if (json) out.stdout(`${JSON.stringify(checks)}\n`);
-  else
-    for (const check of checks)
+  else {
+    for (const check of checks) {
       out.stdout(`${check.ok ? "✓" : "✗"} ${check.name}: ${check.detail}\n`);
+    }
+  }
+
   return checks.every((check) => check.ok) ? 0 : 1;
 }

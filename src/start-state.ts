@@ -101,6 +101,7 @@ function pinnedFlow(cwd: string): { runner: Runner; version: string } | null {
       config !== null && Object.hasOwn(config.tools, PACKAGE)
         ? config.tools[PACKAGE]
         : undefined;
+
     return config === null || version === undefined
       ? null
       : { runner: effectiveRunner(config), version };
@@ -129,10 +130,12 @@ export function again(
   const flags = cloud
     ? launched.filter((flag) => !CLOUD_DROPPED.includes(flag))
     : launched;
+
   const script =
     cloud && options.launchedAs.script === FREE_SCRIPT
       ? START_SCRIPT
       : options.launchedAs.script;
+
   const rest = [...flags, ...(extra === "" ? [] : [extra])];
   if (manager === null || script === null) {
     const flow = pinnedFlow(options.cwd);
@@ -140,20 +143,25 @@ export function again(
       String(options.number),
       ...rest.flatMap((flag) => flag.split(" ")),
     ];
+
     if (flow === null) return ["issue-flow issue start", ...words].join(" ");
+
     return toolCommandText(flow.runner, PACKAGE, flow.version, [
       "issue",
       "start",
       ...words,
     ]);
   }
+
   const args = [String(options.number), ...rest];
-  if (manager === "npm")
+  if (manager === "npm") {
     return [
       "npm run",
       script,
       ...(rest.length > 0 ? ["--"] : []),
       ...args,
     ].join(" ");
+  }
+
   return [manager === "bun" ? "bun run" : manager, script, ...args].join(" ");
 }

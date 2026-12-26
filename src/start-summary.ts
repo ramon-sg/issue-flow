@@ -31,6 +31,7 @@ const LABEL_WIDTH = 14;
  */
 function line(label: string, value: string): string {
   const pad = " ".repeat(LABEL_WIDTH);
+
   return `${label.padEnd(LABEL_WIDTH)}${value.split("\n").join(`\n${pad}`)}\n`;
 }
 
@@ -71,12 +72,15 @@ export function describeBranch(
     : remote
       ? t.where.origin
       : t.where.deleted;
+
   const text = t.branchText(
     branch,
     where,
     ownCommits(state.mainRoot, branch, state.base),
   );
+
   const pr = withPr ? branchPr(state.work.prs, branch) : null;
+
   return pr === null ? text : t.branchPr(text, pr.number, pr.state);
 }
 
@@ -102,25 +106,35 @@ export function plannedActions(state: StartState): string {
       state.kind,
       state.issue.url,
     ).split("\n")[0];
+
     actions.push(t.action.draftPr(first ?? ""));
     const others = openPrsElsewhere(state.work.prs, branch);
-    if (state.kind === "part" && others.length > 0)
+    if (state.kind === "part" && others.length > 0) {
       actions.push(
         t.action.partOf(number, others.map((pr) => `#${pr}`).join(", ")),
       );
+    }
   }
-  if (state.pr?.state === "CLOSED")
+
+  if (state.pr?.state === "CLOSED") {
     actions.push(t.action.reopen(state.pr.number));
-  if (state.pr !== null && state.titleDrift !== null)
+  }
+
+  if (state.pr !== null && state.titleDrift !== null) {
     actions.push(t.action.retitle(state.pr.number));
+  }
+
   if (state.issue.assignees.length === 0) actions.push(t.action.assign(number));
   if (
     state.mode === "here" &&
     remoteSession !== null &&
     !sameCloudSession(state.cloudSession, remoteSession)
-  )
+  ) {
     actions.push(t.action.noteSession);
+  }
+
   if (actions.length > 0) return actions.join(" + ");
+
   return state.adopted === null ? t.action.onlySession : t.action.allDone;
 }
 
@@ -133,23 +147,31 @@ export function plannedActions(state: StartState): string {
 function placeActions(state: StartState): string[] {
   const { adopted, branch } = state;
   const t = state.out.t.start.action;
-  if (adopted !== null)
+  if (adopted !== null) {
     return adopted.current === branch
       ? []
       : [t.rename(adopted.current, branch)];
+  }
+
   if (state.shared !== null) {
     const { from, drop } = state.shared;
+
     return [
       state.found === null ? t.create(state.base) : t.checkout,
       t.leave(from),
       ...(drop ? [t.dropBranch(from)] : []),
     ];
   }
+
   if (state.found === null) return [t.create(state.base)];
-  if (state.mode === "worktree" && !existsSync(state.workDir))
+  if (state.mode === "worktree" && !existsSync(state.workDir)) {
     return [t.createWorktree];
-  if (state.mode !== "worktree" && currentBranch(state.workDir) !== branch)
+  }
+
+  if (state.mode !== "worktree" && currentBranch(state.workDir) !== branch) {
     return [t.checkout];
+  }
+
   return [];
 }
 
@@ -173,6 +195,7 @@ function mergedLeftovers(state: StartState): string[] {
         (head) =>
           git(state.mainRoot, ["cat-file", "-e", `${head}^{commit}`]).ok,
       );
+
     const count = git(state.mainRoot, [
       "rev-list",
       "--count",
@@ -181,14 +204,17 @@ function mergedLeftovers(state: StartState): string[] {
       `origin/${state.base}`,
       ...heads,
     ]);
-    if (count.ok && count.out !== "0")
+
+    if (count.ok && count.out !== "0") {
       lines.push(
         line(
           state.out.t.start.label.note,
           state.out.t.start.leftover(merged, count.out, state.base),
         ),
       );
+    }
   }
+
   return lines;
 }
 
@@ -203,20 +229,27 @@ function branchLines(state: StartState): string[] {
   const t = state.out.t.start;
   if (state.found !== null) {
     const found = [t.found.branch(describeBranch(state, state.branch, false))];
-    if (state.pr !== null)
+    if (state.pr !== null) {
       found.push(t.found.pr(state.pr.number, state.pr.state));
-    if (state.titleDrift !== null)
+    }
+
+    if (state.titleDrift !== null) {
       found.push(
         t.found.prTitle(state.titleDrift.current, state.titleDrift.expected),
       );
-    if (state.mode === "worktree" && existsSync(state.workDir))
+    }
+
+    if (state.mode === "worktree" && existsSync(state.workDir)) {
       found.push(t.found.worktree(relative(state.mainRoot, state.workDir)));
+    }
+
     return [
       line(t.label.found, found.join("\n")),
       line(t.label.planned, state.plan ?? t.no),
     ];
   }
-  if (work.candidates.length > 0)
+
+  if (work.candidates.length > 0) {
     return [
       line(
         t.label.branches,
@@ -226,7 +259,10 @@ function branchLines(state: StartState): string[] {
       ),
       line(t.label.newBranch, state.branch),
     ];
+  }
+
   if (work.mergedPrs.length === 0) return [line(t.label.branch, state.branch)];
+
   return [
     line(
       t.label.round,
@@ -259,6 +295,7 @@ export function summary(
   const opensHere =
     state.adopted === null &&
     (state.mode === "worktree" || state.mode === "branch");
+
   return [
     line(t.label.issue, `#${issue.number} — ${issue.title}`),
     ...(header.length > 0 ? [line(t.label.summary, header.join("\n"))] : []),
@@ -291,6 +328,7 @@ function modeText(state: StartState): string {
   const family =
     state.shared !== null ||
     (state.family !== null && state.family.mother !== null);
+
   return family
     ? t.shared(where, state.family?.head ?? state.options.number)
     : t.worktree(where);
@@ -305,7 +343,7 @@ function modeText(state: StartState): string {
 function sessionLines(state: StartState): string[] {
   const { cloudSession, options } = state;
   const t = state.out.t.start;
-  if (options.teleport)
+  if (options.teleport) {
     return [
       line(
         t.label.session,
@@ -314,6 +352,8 @@ function sessionLines(state: StartState): string[] {
           : t.session.teleported(cloudSession),
       ),
     ];
+  }
+
   const saved = savedSession(state.commonDir, state.branch) !== null;
   const lines = [
     line(
@@ -321,7 +361,8 @@ function sessionLines(state: StartState): string[] {
       `${sessionName(state.branch, state.mode)}${saved ? t.session.resumed : ""}`,
     ),
   ];
-  if (cloudSession !== null)
+
+  if (cloudSession !== null) {
     lines.push(
       line(
         t.label.cloud,
@@ -331,6 +372,8 @@ function sessionLines(state: StartState): string[] {
         ),
       ),
     );
+  }
+
   return lines;
 }
 
@@ -342,6 +385,7 @@ function sessionLines(state: StartState): string[] {
  */
 export function stepPlaceOf(state: StartState): StepPlace {
   const { workDir, mainRoot, base, out, options } = state;
+
   return {
     root: workDir,
     mainRoot,

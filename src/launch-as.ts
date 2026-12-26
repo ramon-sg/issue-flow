@@ -34,6 +34,7 @@ export function launchOf(env: NodeJS.ProcessEnv, flags: Flags): Launch {
   const known =
     MANAGERS.includes(agent) &&
     (event === START_SCRIPT || event === FREE_SCRIPT);
+
   const manager = known ? (agent as Manager) : null;
   const script = known ? event : null;
   const repeated: string[] = [];
@@ -43,5 +44,6 @@ export function launchOf(env: NodeJS.ProcessEnv, flags: Flags): Launch {
   if (flags.namer !== undefined) repeated.push("--namer", flags.namer);
   if (flags.repo !== undefined) repeated.push("-R", flags.repo);
   if (flags.lang !== undefined) repeated.push("--lang", flags.lang);
+
   return { manager, script, flags: repeated };
 }

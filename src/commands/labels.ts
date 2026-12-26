@@ -72,12 +72,15 @@ export function planLabels(
   const byName = new Map(
     existing.map((label) => [label.name.toLowerCase(), label]),
   );
+
   return Object.entries(wanted).map(([name, spec]) => {
     const found = byName.get(name.toLowerCase());
     const base = { name, color: spec.color, description: spec.description };
     if (found === undefined) return { ...base, status: "created" };
-    if (matches(found, spec))
+    if (matches(found, spec)) {
       return { ...base, name: found.name, status: "ok" };
+    }
+
     return {
       ...base,
       name: found.name,
@@ -94,6 +97,7 @@ export function planLabels(
  */
 function words(t: Messages): Record<LabelStatus, string> {
   const { status } = t.labels;
+
   return {
     created: status.created,
     updated: status.updated,
@@ -120,6 +124,7 @@ function line(result: LabelResult, t: Messages): string {
   if (result.found === undefined) return head;
   const was = `${result.found.color} "${result.found.description}"`;
   const wanted = `${result.color} "${result.description}"`;
+
   return result.status === "differs"
     ? `${head}: ${t.labels.differs(was, wanted)}`
     : `${head}: ${was} → ${wanted}`;
@@ -145,11 +150,13 @@ async function write(
       description: result.description,
       force: result.status === "updated",
     });
+
     return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const appeared =
       result.status === "created" && message.includes("already exists");
+
     return {
       ...result,
       status: "failed",
@@ -175,26 +182,30 @@ export async function labelsSync(
   const { labels: existing, truncated } = await listLabels(options.repo);
   if (truncated) {
     out.stderr(`issue-flow: ${t.labels.truncated(options.repo)}\n`);
+
     return 1;
   }
+
   const results: LabelResult[] = [];
   for (const item of planLabels(options.labels, existing, options.update)) {
     const writes = item.status === "created" || item.status === "updated";
     // NOTE: one at a time, as GitHub asks of writes, to stay clear of its secondary rate limit.
     if (!writes) results.push(item);
-    else if (options.dryRun)
+    else if (options.dryRun) {
       results.push({
         ...item,
         status: item.status === "created" ? "to-create" : "to-update",
       });
-    else results.push(await write(options.repo, item, t));
+    } else results.push(await write(options.repo, item, t));
   }
-  if (options.json)
+
+  if (options.json) {
     emitJson(out, {
       repo: options.repo,
       dryRun: options.dryRun,
       labels: results,
     });
-  else out.stdout(`${results.map((result) => line(result, t)).join("\n")}\n`);
+  } else out.stdout(`${results.map((result) => line(result, t)).join("\n")}\n`);
+
   return results.some((result) => result.status === "failed") ? 1 : 0;
 }

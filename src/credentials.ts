@@ -46,8 +46,10 @@ async function offerSetup(
       config,
       "stderr",
     );
+
     return false;
   }
+
   if (run.status !== 0) {
     show(
       out,
@@ -59,9 +61,12 @@ async function offerSetup(
       config,
       "stderr",
     );
+
     return false;
   }
+
   show(out, { mood: "ok", title: t.done }, config, "stderr");
+
   return true;
 }
 
@@ -85,5 +90,6 @@ export async function fromOrigin(
   const result = git(cwd, args);
   if (result.ok || !lacksCredentials(result)) return result;
   if (await offerSetup(out, config)) return git(cwd, args);
+
   return { ...result, err: "" };
 }

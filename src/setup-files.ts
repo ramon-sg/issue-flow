@@ -72,10 +72,12 @@ export function ownVersions(): OwnVersions {
     "..",
     "package.json",
   );
+
   const pkg = JSON.parse(readFileSync(file, "utf8")) as {
     version?: string;
     devDependencies?: Record<string, string>;
   };
+
   const githubRest = pkg.devDependencies?.["@ramon-sg/github-rest"];
   const runner = pkg.devDependencies?.["@ramon-sg/runner"];
   const exact = /^\d+\.\d+\.\d+$/;
@@ -83,14 +85,18 @@ export function ownVersions(): OwnVersions {
     pkg.version === undefined ||
     githubRest === undefined ||
     runner === undefined
-  )
+  ) {
     throw new SetupError(
       `${file} lacks the version of issue-flow, github-rest or runner.`,
     );
-  if (!exact.test(githubRest) || !exact.test(runner))
+  }
+
+  if (!exact.test(githubRest) || !exact.test(runner)) {
     throw new SetupError(
       `${file} must pin github-rest and runner to exact versions (found ${githubRest} and ${runner}).`,
     );
+  }
+
   return { issueFlow: pkg.version, githubRest, runner };
 }
 
@@ -121,7 +127,9 @@ export function readJson(
       ),
     );
   }
+
   if (!isObject(value)) throw new SetupError(t.setup.notObject(path));
+
   return value;
 }
 
@@ -139,7 +147,7 @@ export function writeJson(root: string, path: string, value: unknown): void {
 }
 
 /** The lockfile of each package manager, in the order they are looked for. */
-const LOCKFILES: [string, string][] = [
+const LOCKFILES: Array<[string, string]> = [
   ["bun.lock", "bun"],
   ["bun.lockb", "bun"],
   ["pnpm-lock.yaml", "pnpm"],
@@ -162,6 +170,8 @@ export function packageManager(
     typeof pkg?.packageManager === "string"
       ? pkg.packageManager.split("@")[0]
       : undefined;
+
   if (field !== undefined && field !== "") return field;
+
   return LOCKFILES.find(([file]) => existsSync(join(root, file)))?.[1] ?? "npm";
 }

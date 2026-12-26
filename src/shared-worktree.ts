@@ -43,11 +43,12 @@ export interface FamilyPlace {
 function familyWorktrees(
   mainRoot: string,
   family: Family,
-): (WorktreeEntry & { branch: string })[] {
+): Array<WorktreeEntry & { branch: string }> {
   return worktrees(mainRoot)
     .slice(1)
     .filter((entry): entry is WorktreeEntry & { branch: string } => {
       const issue = entry.branch === null ? null : issueOfBranch(entry.branch);
+
       return (
         issue !== null &&
         family.numbers.includes(issue) &&
@@ -73,6 +74,7 @@ export function sharedWorktree(
   const chosen =
     found.find((entry) => entry.path === place.startRoot) ??
     found.find((entry) => entry.lock === null || isStale(entry.lock));
+
   return chosen === undefined
     ? null
     : { path: chosen.path, from: chosen.branch };
@@ -97,6 +99,7 @@ export function motherDir(
     cwd,
     namer: "title",
   }).proposals;
+
   return proposal === undefined ? null : dirName(proposal.branch);
 }
 
@@ -115,6 +118,7 @@ export async function canDrop(
   from: string,
 ): Promise<boolean> {
   const pr = await findPr(repo, from).catch(() => null);
+
   return pr?.state === "MERGED" && safeToDelete(mainRoot, from, pr.head);
 }
 
@@ -133,5 +137,6 @@ export function dropBranch(
 ): boolean {
   if (!git(mainRoot, ["branch", "-q", "-D", from]).ok) return false;
   forgetSession(commonDir, from);
+
   return true;
 }

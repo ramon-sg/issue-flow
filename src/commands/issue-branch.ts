@@ -40,7 +40,7 @@ function info(issue: {
   number: number;
   title: string;
   body: string;
-  labels: { name: string }[];
+  labels: Array<{ name: string }>;
 }): IssueInfo {
   return {
     number: issue.number,
@@ -57,9 +57,15 @@ function info(issue: {
  * @param json - Whether to print JSON.
  */
 function print(proposals: Proposal[], out: Output, json: boolean): void {
-  if (json) return emitJson(out, proposals);
-  for (const proposal of proposals)
+  if (json) {
+    emitJson(out, proposals);
+
+    return;
+  }
+
+  for (const proposal of proposals) {
     out.stdout(`#${proposal.number} ${proposal.branch} (${proposal.source})\n`);
+  }
 }
 
 /**
@@ -84,19 +90,25 @@ export async function branchOf(
       code = 1;
       continue;
     }
+
     issues.push(info(found));
   }
+
   const { proposals, warnings } = proposeBranches(issues, options.config, {
     cwd: options.cwd,
     t: options.json ? messages("en") : out.t,
     ...(options.namer === undefined ? {} : { namer: options.namer }),
   });
+
   for (const line of [
     ...warnings,
     ...proposals.flatMap((proposal) => proposal.warnings),
-  ])
+  ]) {
     warn(out, line);
+  }
+
   print(proposals, out, options.json);
+
   return code;
 }
 
@@ -117,8 +129,10 @@ async function mayWrite(
   if (options.yes) return true;
   if (!out.interactive) {
     warn(out, out.t.branch.nothingWritten);
+
     return false;
   }
+
   return confirm(out, out.t.branch.addBlock(count));
 }
 
@@ -137,6 +151,7 @@ async function addBlock(repo: string, proposal: Proposal): Promise<boolean> {
   await editIssue(repo, proposal.number, {
     body: withSlugBlock(fresh.body, proposal.slug),
   });
+
   return true;
 }
 
@@ -158,10 +173,13 @@ async function missingIssues(
     missingHeading: SLUG_HEADING,
     limit: Number.POSITIVE_INFINITY,
   });
+
   const limit = options.limit ?? MISSING_LIMIT;
   const issues = listed.issues.filter((issue) => !hasBranchBlock(issue.body));
-  if (listed.truncated || issues.length > limit)
+  if (listed.truncated || issues.length > limit) {
     warn(out, out.t.branch.moreIssues);
+  }
+
   return issues.slice(0, limit);
 }
 
@@ -180,8 +198,10 @@ export async function branchMissing(
   options: BranchOptions,
   out: Output,
 ): Promise<number> {
-  if (options.json && !options.dryRun && !options.yes)
+  if (options.json && !options.dryRun && !options.yes) {
     throw new UsageError(out.t.branch.jsonNeeds);
+  }
+
   const issues = await missingIssues(options, out);
   const { proposals, warnings } = proposeBranches(
     issues.map(info),
@@ -193,6 +213,7 @@ export async function branchMissing(
       ...(options.namer === undefined ? {} : { namer: options.namer }),
     },
   );
+
   const untyped = proposals
     .filter(
       (proposal) =>
@@ -200,18 +221,23 @@ export async function branchMissing(
         options.config.branch.template.includes("{type}"),
     )
     .map((proposal) => out.t.branch.noType(proposal.number));
+
   for (const line of [
     ...warnings,
     ...proposals.flatMap((proposal) => proposal.warnings),
     ...untyped,
-  ])
+  ]) {
     warn(out, line);
+  }
+
   print(proposals, out, options.json);
   if (
     proposals.length === 0 ||
     !(await mayWrite(options, proposals.length, out))
-  )
+  ) {
     return 0;
+  }
+
   let code = 0;
   for (const proposal of proposals) {
     try {
@@ -219,6 +245,7 @@ export async function branchMissing(
         warn(out, out.t.branch.leftAlone(proposal.number));
         continue;
       }
+
       if (!options.json) out.stdout(`${out.t.branch.added(proposal.number)}\n`);
     } catch (error) {
       warn(
@@ -228,5 +255,6 @@ export async function branchMissing(
       code = 1;
     }
   }
+
   return code;
 }

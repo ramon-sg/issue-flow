@@ -181,9 +181,11 @@ function typeMap(
   if (value === undefined) return fallback;
   if (!isObject(value)) throw configError(t.config.mustBeObject(where));
   for (const [key, type] of Object.entries(value)) {
-    if (typeof type !== "string" || !TYPE.test(type))
+    if (typeof type !== "string" || !TYPE.test(type)) {
       throw configError(t.config.branchType(`${where}.${key}`));
+    }
   }
+
   return value as Record<string, string>;
 }
 
@@ -205,18 +207,26 @@ function branchSection(value: unknown, t: Messages): FlowConfig["branch"] {
     fallback.template,
     t,
   );
+
   const missing = TEMPLATE_PLACEHOLDERS.filter(
     (part) => !template.includes(part),
   );
+
   if (missing.length > 0) throw configError(t.config.templateNeeds(missing));
   const namer = value.namer ?? fallback.namer;
-  if (namer !== "claude" && namer !== "title")
+  if (namer !== "claude" && namer !== "title") {
     throw configError(t.config.namerChoice);
+  }
+
   const types = value.types;
-  if (types !== undefined && !isObject(types))
+  if (types !== undefined && !isObject(types)) {
     throw configError(t.config.mustBeObject("branch.types"));
-  if (types !== undefined)
+  }
+
+  if (types !== undefined) {
     onlyKeys(types, ["labels", "titlePrefixes"], "branch.types", t);
+  }
+
   return {
     template,
     namer,
@@ -256,8 +266,10 @@ function startSection(value: unknown, t: Messages): FlowConfig["start"] {
   if (!isObject(value)) throw configError(t.config.mustBeObject("start"));
   onlyKeys(value, Object.keys(fallback), "start", t);
   const out: Record<string, string | null> = {};
-  for (const [key, standard] of Object.entries(fallback))
+  for (const [key, standard] of Object.entries(fallback)) {
     out[key] = text(value[key], `start.${key}`, standard, t);
+  }
+
   return out as FlowConfig["start"];
 }
 
@@ -281,7 +293,9 @@ function plansSection(value: unknown, t: Messages): FlowConfig["plans"] {
       (dir) =>
         typeof dir === "string" && dir.trim() !== "" && !dir.startsWith("/"),
     );
+
   if (!valid) throw configError(t.config.plansDirs);
+
   return { dirs: (dirs as string[]).map((dir) => dir.replace(/\/+$/, "")) };
 }
 
@@ -297,11 +311,13 @@ function colorsSection(value: unknown, t: Messages): Record<string, string> {
   if (value === undefined) return DEFAULT_CONFIG.colors;
   if (!isObject(value)) throw configError(t.config.mustBeObject("colors"));
   for (const [prefix, color] of Object.entries(value)) {
-    if (typeof color !== "string" || !SESSION_COLORS.includes(color))
+    if (typeof color !== "string" || !SESSION_COLORS.includes(color)) {
       throw configError(
         t.config.colorOne(`colors.${prefix}`, SESSION_COLORS.join(", ")),
       );
+    }
   }
+
   return value as Record<string, string>;
 }
 
@@ -333,28 +349,37 @@ function labelsSection(value: unknown, t: Messages): Record<string, LabelSpec> {
   const seen = new Set<string>();
   for (const [name, spec] of Object.entries(value)) {
     const where = `labels.${name}`;
-    if (!LABEL_NAME.test(name) || [...name].length > LABEL_NAME_MAX)
+    if (!LABEL_NAME.test(name) || [...name].length > LABEL_NAME_MAX) {
       throw configError(t.config.labelName(where, LABEL_NAME_MAX));
+    }
+
     const key = name.toLowerCase();
     if (seen.has(key)) throw configError(t.config.labelTwice(name));
     seen.add(key);
-    for (const known of [...labels.keys()])
+    for (const known of [...labels.keys()]) {
       if (known.toLowerCase() === key) labels.delete(known);
+    }
+
     if (spec === null) continue;
     if (!isObject(spec)) throw configError(t.config.labelObjectOrNull(where));
     onlyKeys(spec, ["color", "description"], where, t);
-    if (typeof spec.color !== "string" || !LABEL_COLOR.test(spec.color))
+    if (typeof spec.color !== "string" || !LABEL_COLOR.test(spec.color)) {
       throw configError(t.config.labelColor(where));
+    }
+
     const description = spec.description ?? "";
     if (
       typeof description !== "string" ||
       [...description].length > LABEL_DESCRIPTION_MAX
-    )
+    ) {
       throw configError(
         t.config.labelDescription(where, LABEL_DESCRIPTION_MAX),
       );
+    }
+
     labels.set(name, { color: spec.color, description });
   }
+
   return Object.fromEntries(labels);
 }
 
@@ -368,8 +393,10 @@ function labelsSection(value: unknown, t: Messages): Record<string, LabelSpec> {
  */
 function artSection(value: unknown, t: Messages): boolean {
   if (value === undefined) return DEFAULT_CONFIG.art;
-  if (typeof value !== "boolean")
+  if (typeof value !== "boolean") {
     throw configError(t.config.mustBeBoolean("art"));
+  }
+
   return value;
 }
 
@@ -385,8 +412,10 @@ export function parseConfig(
   raw: unknown,
   t: Messages = messages("en"),
 ): FlowConfig {
-  if (!isObject(raw))
+  if (!isObject(raw)) {
     throw new ConfigError(t.config.notJsonObject(CONFIG_PATH));
+  }
+
   onlyKeys(
     raw,
     [
@@ -405,6 +434,7 @@ export function parseConfig(
   );
   const repo = text(raw.repo, "repo", null, t);
   if (repo !== null && !REPO.test(repo)) throw configError(t.config.repoFormat);
+
   return {
     repo,
     baseBranch: text(raw.baseBranch, "baseBranch", null, t),
@@ -457,5 +487,6 @@ export function loadConfig(
       ),
     );
   }
+
   return parseConfig(raw, t);
 }

@@ -37,13 +37,15 @@ const PROJECT_LABEL = "com.docker.compose.project";
 export function sanitizeLabel(value: string): string {
   const clean = value
     .toLowerCase()
-    .replace(/[^a-z0-9-]/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replaceAll(/[^a-z0-9-]/g, "-")
+    .replaceAll(/-+/g, "-")
+    .replaceAll(/^-+|-+$/g, "");
+
   if (clean.length <= MAX_LABEL) return clean;
   const trimmed = clean
     .slice(0, MAX_LABEL - HASH_LENGTH - 1)
     .replace(/-+$/, "");
+
   return `${trimmed}-${sha256(clean).slice(0, HASH_LENGTH)}`;
 }
 
@@ -87,6 +89,7 @@ function docker(args: string[], timeout?: number): string | null {
     stdio: ["ignore", "pipe", "pipe"],
     ...(timeout === undefined ? {} : { timeout }),
   });
+
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
@@ -120,7 +123,9 @@ function removeProject(project: string): "none" | "removed" | "failed" {
     found = true;
     if (docker([...remove, ...ids.split("\n")]) === null) ok = false;
   }
+
   if (!ok) return "failed";
+
   return found ? "removed" : "none";
 }
 
@@ -169,6 +174,7 @@ export function dockerCleanup(
     removed: [],
     failed: [],
   };
+
   if (prefixes.length === 0) return { ...result, dockerRunning: true };
   if (docker(["info"], DOCKER_INFO_TIMEOUT_MS) === null) return result;
   result.dockerRunning = true;
@@ -182,18 +188,24 @@ export function dockerCleanup(
       "--format",
       `{{.Label "${PROJECT_LABEL}"}}\t{{.Label "${PROJECT_LABEL}.working_dir"}}`,
     ]) ?? "";
+
   const projects = new Set<string>();
   for (const line of listed.split("\n")) {
     const [project = "", dir = ""] = line.split("\t");
     if (!prefixes.some((prefix) => project.startsWith(`${prefix}-`))) continue;
-    if (forced !== null ? canonicalPath(dir) === forced : !projectAlive(dir))
+    if (forced === null ? !projectAlive(dir) : canonicalPath(dir) === forced) {
       projects.add(project);
+    }
   }
-  if (forced !== null)
+
+  if (forced !== null) {
     for (const prefix of prefixes) projects.add(dockerProject(prefix, forced));
+  }
+
   for (const project of projects) {
     const outcome = removeProject(project);
     if (outcome !== "none") result[outcome].push(project);
   }
+
   return result;
 }

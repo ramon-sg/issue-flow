@@ -42,13 +42,19 @@ export async function runSetupCommand(
   rest: string[],
   run: { out: Output; cwd: string },
 ): Promise<number> {
-  if (rest.length > 0)
+  if (rest.length > 0) {
     throw new UsageError(run.out.t.cli.takesNoArguments(command));
-  if (command === "doctor")
+  }
+
+  if (command === "doctor") {
     return doctor(run.cwd, flags.json ?? false, run.out);
-  if (command === "init" || command === "upgrade")
+  }
+
+  if (command === "init" || command === "upgrade") {
     warn(run.out, run.out.t.initNowApply(command));
-  if (command === "upgrade")
+  }
+
+  if (command === "upgrade") {
     return apply(
       {
         cwd: run.cwd,
@@ -59,6 +65,8 @@ export async function runSetupCommand(
       },
       run.out,
     );
+  }
+
   return apply(
     {
       cwd: run.cwd,

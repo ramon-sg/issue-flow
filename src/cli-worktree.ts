@@ -67,10 +67,12 @@ export async function runWorktree(
     path: flags.path ?? null,
     next: flags.next ?? false,
   };
+
   if (command === "setup") return worktreeSetup(options, run.out);
   if (command === "teardown") return worktreeTeardown(options, run.out);
   if (command === "ports") return worktreePorts(options, run.out);
   if (command === "cleanup") return worktreeCleanup(options, run.out);
+
   return worktreePrune(options, run.out);
 }
 
@@ -88,6 +90,7 @@ export function sessionDir(
   cwd: string,
 ): string {
   if (typeof input.cwd === "string" && input.cwd !== "") return input.cwd;
+
   return process.env.CLAUDE_PROJECT_DIR || cwd;
 }
 
@@ -105,6 +108,7 @@ export async function runSession(out: Output, cwd: string): Promise<number> {
     process.env.CLAUDE_PROJECT_DIR ? hookInput() : {},
     cwd,
   );
+
   let config = DEFAULT_CONFIG;
   try {
     config = loadConfig(dir, out.t);
@@ -113,6 +117,7 @@ export async function runSession(out: Output, cwd: string): Promise<number> {
       `issue-flow session: ${out.t.goingOn(error instanceof Error ? error.message : String(error))}\n`,
     );
   }
+
   return session({ config, cwd: dir }, out);
 }
 
@@ -137,8 +142,10 @@ export async function runAdapter(
   rest: string[],
   run: Omit<WorktreeRun, "config">,
 ): Promise<number> {
-  if (rest.length > (command === "issue" ? 1 : 0))
+  if (rest.length > (command === "issue" ? 1 : 0)) {
     throw new UsageError(run.out.t.cli.adapterArguments(command));
+  }
+
   let config = DEFAULT_CONFIG;
   try {
     config = loadConfig(run.cwd, run.out.t);
@@ -148,6 +155,7 @@ export async function runAdapter(
       `issue-flow: ${run.out.t.goingOn(error instanceof Error ? error.message : String(error))}\n`,
     );
   }
+
   const options: AdapterOptions = {
     config,
     cwd: run.cwd,
@@ -155,8 +163,10 @@ export async function runAdapter(
     url: rest[0] ?? null,
     repo: run.repo,
   };
+
   if (command === "setup") return adapterSetup(options, run.out);
   if (command === "issue") return adapterIssue(options, run.out);
+
   return adapterArchive(options, run.out);
 }
 
@@ -178,7 +188,9 @@ export async function runHook(
   const input = hookInput();
   const dir = sessionDir(input, run.cwd);
   const config = loadConfig(dir, run.out.t);
-  if (command === "worktree-create")
+  if (command === "worktree-create") {
     return worktreeCreate(input, config, dir, run.out);
+  }
+
   return worktreeRemove(input, config, dir, run.out);
 }

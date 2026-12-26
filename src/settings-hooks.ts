@@ -46,6 +46,7 @@ export function hookCommand(
 ): string {
   const hook = HOOK_COMMANDS[event];
   if (hook === undefined) throw new SetupError(`unknown hook event ${event}.`);
+
   return (
     toolCommandText(runner, PACKAGE, version, hook.sub.split(" ")) + hook.note
   );
@@ -68,6 +69,7 @@ function ourVersion(command: unknown, event: string): string | null {
   const match = new RegExp(
     `${PACKAGE.replace("/", "\\/")}@(\\S+) ${sub}(?:\\s|$)`,
   ).exec(command);
+
   return match?.[1] ?? null;
 }
 
@@ -83,10 +85,12 @@ function entriesOf(
   hooks: Record<string, unknown>,
   event: string,
   t: Messages,
-): Record<string, unknown>[] {
+): Array<Record<string, unknown>> {
   const entries = hooks[event] ?? [];
-  if (!Array.isArray(entries) || !entries.every(isObject))
+  if (!Array.isArray(entries) || !entries.every(isObject)) {
     throw new SetupError(t.setup.hooksNotList(SETTINGS_FILE, event));
+  }
+
   return entries;
 }
 
@@ -96,9 +100,7 @@ function entriesOf(
  * @returns Its hooks, or an empty list.
  */
 function hooksOf(entry: Record<string, unknown>): Hook[] {
-  return Array.isArray(entry.hooks)
-    ? (entry.hooks.filter(isObject) as Hook[])
-    : [];
+  return Array.isArray(entry.hooks) ? entry.hooks.filter(isObject) : [];
 }
 
 /**
@@ -119,10 +121,12 @@ export function registerHooks(
   version: string,
   t: Messages,
 ): { settings: Record<string, unknown>; changes: string[] } {
-  const next = { ...(settings ?? {}) };
+  const next = { ...settings };
   const hooks = next.hooks ?? {};
-  if (!isObject(hooks))
+  if (!isObject(hooks)) {
     throw new SetupError(t.setup.hooksNotObject(SETTINGS_FILE));
+  }
+
   next.hooks = { ...hooks };
   const changes: string[] = [];
   for (const event of HOOK_EVENTS) {
@@ -141,29 +145,37 @@ export function registerHooks(
                 ? t.setup.rewroteHook(event, runner)
                 : t.setup.movedHook(event, current, version),
             );
+
             return [{ ...hook, command }];
           }
+
           if (
             event === "SessionStart" &&
             typeof hook.command === "string" &&
             hook.command.includes(CLOUD_MARKER)
           ) {
             changes.push(t.setup.droppedCloud(CLOUD_MARKER));
+
             return [];
           }
+
           return [hook];
         });
+
         return Array.isArray(entry.hooks) ? { ...entry, hooks: inner } : entry;
       })
       .filter((entry) => !Array.isArray(entry.hooks) || entry.hooks.length > 0);
+
     if (!found) {
       kept.push({
         hooks: [{ type: "command", command, timeout: HOOK_TIMEOUT_SECONDS }],
       });
       changes.push(t.setup.addedHook(event));
     }
+
     (next.hooks as Record<string, unknown>)[event] = kept;
   }
+
   return { settings: next, changes };
 }
 
@@ -182,14 +194,17 @@ export function hookVersions(
     const entries = Array.isArray(hooks[event])
       ? (hooks[event] as unknown[]).filter(isObject)
       : [];
+
     const commands = entries.flatMap((entry) =>
       hooksOf(entry).map((hook) => hook.command),
     );
+
     versions[event] =
       commands
         .map((command) => ourVersion(command, event))
         .find((found) => found !== null) ?? null;
   }
+
   return versions;
 }
 
@@ -203,10 +218,12 @@ export function ourHookCommands(
   settings: Record<string, unknown> | null,
 ): string[] {
   const hooks = isObject(settings?.hooks) ? settings.hooks : {};
+
   return HOOK_EVENTS.flatMap((event) => {
     const entries = Array.isArray(hooks[event])
       ? (hooks[event] as unknown[]).filter(isObject)
       : [];
+
     return entries
       .flatMap((entry) => hooksOf(entry).map((hook) => hook.command))
       .filter(

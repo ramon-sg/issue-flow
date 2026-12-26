@@ -64,10 +64,12 @@ export function machineName(): string {
     platform() === "darwin"
       ? spawnSync("scutil", ["--get", "LocalHostName"], { encoding: "utf8" })
       : null;
+
   const name =
     local?.status === 0 && local.stdout.trim() !== ""
       ? local.stdout.trim()
       : hostname();
+
   return name.split(".")[0] ?? name;
 }
 
@@ -101,7 +103,9 @@ export function defaultPortBase(
     sha256(`${machine}:${root}`).slice(0, HASH_DIGITS),
     16,
   );
+
   const half = ports.blocks / 2;
+
   return (
     ports.start + (firstBlock(ports, system) + (hash % half)) * ports.blockSize
   );
@@ -120,6 +124,7 @@ export function nextPortBase(ports: PortsConfig, base: number): number {
   const block = (base - ports.start) / ports.blockSize;
   const first = Math.floor(block / half) * half;
   const next = block + 1 < first + half ? block + 1 : first;
+
   return ports.start + next * ports.blockSize;
 }
 
@@ -132,6 +137,7 @@ export function nextPortBase(ports: PortsConfig, base: number): number {
  */
 export function isPortBase(ports: PortsConfig, value: number): boolean {
   const end = ports.start + ports.blocks * ports.blockSize;
+
   return (
     Number.isInteger(value) &&
     value >= ports.start &&
@@ -147,6 +153,7 @@ export function isPortBase(ports: PortsConfig, value: number): boolean {
  */
 function baseFile(root: string): string | null {
   const dir = git(root, ["rev-parse", "--path-format=absolute", "--git-dir"]);
+
   return dir.ok ? join(dir.out, PORT_BASE_FILE) : null;
 }
 
@@ -160,6 +167,7 @@ function savedBase(ports: PortsConfig, root: string): number | null {
   const file = baseFile(root);
   if (file === null || !existsSync(file)) return null;
   const value = Number(readFileSync(file, "utf8").trim());
+
   return isPortBase(ports, value) ? value : null;
 }
 
@@ -211,6 +219,7 @@ function takenByOther(root: string, base: number): boolean {
   const file = join(claimDir(base), "path");
   if (!existsSync(file)) return false;
   const owner = readFileSync(file, "utf8").trim();
+
   return owner !== "" && owner !== root && isCheckoutRoot(owner);
 }
 
@@ -227,10 +236,12 @@ async function listening(port: number): Promise<boolean> {
         socket.destroy();
         resolve(open);
       };
+
       socket.setTimeout(CONNECT_TIMEOUT_MS, () => done(false));
       socket.once("connect", () => done(true));
       socket.once("error", () => done(false));
     });
+
   return (await tryHost("127.0.0.1")) || (await tryHost("::1"));
 }
 
@@ -244,6 +255,7 @@ async function blockBusy(ports: PortsConfig, base: number): Promise<boolean> {
   const checks = Array.from({ length: ports.blockSize }, (_, offset) =>
     listening(base + offset),
   );
+
   return (await Promise.all(checks)).some(Boolean);
 }
 
@@ -257,6 +269,7 @@ function takeClaim(root: string, base: number): boolean {
   if (takenByOther(root, base)) return false;
   mkdirSync(claimDir(base), { recursive: true });
   writeFileSync(join(claimDir(base), "path"), `${root}\n`);
+
   return true;
 }
 
@@ -273,8 +286,9 @@ export function releasePortClaims(root: string, keep: number | null): void {
   for (const name of readdirSync(dir)) {
     const file = join(dir, name, "path");
     if (name === String(keep) || !existsSync(file)) continue;
-    if (readFileSync(file, "utf8").trim() === root)
+    if (readFileSync(file, "utf8").trim() === root) {
       rmSync(join(dir, name), { recursive: true, force: true });
+    }
   }
 }
 
@@ -297,12 +311,15 @@ export async function claimPortBase(
   const saved = savedBase(ports, root);
   if (start === null && saved !== null) {
     takeClaim(root, saved);
+
     return saved;
   }
+
   const file = baseFile(root);
   if (file === null) return null;
   let candidate =
     start ?? defaultPortBase(ports, machineName(), root, platform());
+
   for (let tries = 0; tries < ports.blocks / 2; tries += 1) {
     if (
       !takenByOther(root, candidate) &&
@@ -311,9 +328,12 @@ export async function claimPortBase(
     ) {
       writeFileSync(file, `${candidate}\n`);
       releasePortClaims(root, candidate);
+
       return candidate;
     }
+
     candidate = nextPortBase(ports, candidate);
   }
+
   return null;
 }

@@ -60,7 +60,9 @@ export function issueOfUrl(url: string, repo: string): number | null {
     /^https:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)(?:[/?#].*)?$/.exec(
       url,
     );
+
   if (found?.[1] === undefined || found[2] === undefined) return null;
+
   return found[1].toLowerCase() === repo.toLowerCase()
     ? Number(found[2])
     : null;
@@ -89,6 +91,7 @@ function orcaIssue(
     : inPath(bin)
       ? run(bin, root)
       : null;
+
   let worktree: OrcaWorktree | undefined;
   try {
     worktree =
@@ -99,13 +102,18 @@ function orcaIssue(
   } catch {
     worktree = undefined;
   }
+
   if (worktree === undefined) {
     warn(out, out.t.adapter.orcaFailed(root));
+
     return undefined;
   }
+
   const item = worktree.linkedWorkItem;
-  if (item !== undefined && item !== null)
+  if (item !== undefined && item !== null) {
     return typeof item.url === "string" ? issueOfUrl(item.url, repo) : null;
+  }
+
   return typeof worktree.linkedIssue === "number" &&
     Number.isInteger(worktree.linkedIssue)
     ? worktree.linkedIssue
@@ -124,6 +132,7 @@ function run(bin: string, root: string): string | null {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   });
+
   return result.status === 0 ? result.stdout : null;
 }
 
@@ -189,11 +198,14 @@ async function linkedIssue(
         error instanceof Error ? error.message : String(error),
       ),
     );
+
     return;
   }
+
   const number = paseo
     ? issueOfBranch(currentBranch(root) ?? "")
     : orcaIssue(root, repo, out);
+
   if (number === null || number === undefined) return;
   const retry = out.t.adapter.retry(repo, number, root);
   try {
@@ -223,6 +235,7 @@ function linkedPlace(
   out: Output,
 ): ReturnType<typeof stepPlace> | null {
   const place = stepPlace(options, out);
+
   return place.root === place.mainRoot ? null : place;
 }
 
@@ -244,6 +257,7 @@ export async function adapterSetup(
   copyWorktreeIncludes(place.mainRoot, place.root, out);
   await runSetup(place, options.only);
   if (options.only === null) await linkedIssue(options, place.root, out);
+
   return 0;
 }
 
@@ -262,12 +276,17 @@ export async function adapterIssue(
   const place = linkedPlace(options, out);
   if (options.url === null) {
     if (place !== null) await linkedIssue(options, place.root, out);
+
     return 0;
   }
+
   const number = issueOfUrl(options.url, options.repo());
-  if (number === null)
+  if (number === null) {
     throw new StartError(out.t.adapter.notIssue(options.url, options.repo()));
+  }
+
   if (place === null) throw new StartError(out.t.adapter.mainCheckout);
+
   return adopt(options, number, out);
 }
 
@@ -288,26 +307,33 @@ export async function adapterArchive(
   if (checkoutRoot(options.cwd) !== null) {
     const place = linkedPlace(options, out);
     if (place !== null) await teardownWorktree(place);
+
     return 0;
   }
+
   const path = canonicalPath(
     process.env.ORCA_WORKTREE_PATH ||
       process.env.PASEO_WORKTREE_PATH ||
       options.cwd,
   );
+
   const main =
     process.env.ORCA_ROOT_PATH ||
     process.env.PASEO_SOURCE_CHECKOUT_PATH ||
     null;
+
   let config = DEFAULT_CONFIG;
   try {
-    if (main !== null && locateRepo(main) !== null)
+    if (main !== null && locateRepo(main) !== null) {
       config = loadConfig(main, out.t);
+    }
   } catch {
     warn(out, out.t.adapter.badConfig);
   }
+
   releasePortClaims(path, null);
   const docker = dockerCleanup(config.worktrees.dockerProjects, path);
   if (docker.failed.length > 0) warn(out, out.t.adapter.dockerFailed(path));
+
   return 0;
 }
