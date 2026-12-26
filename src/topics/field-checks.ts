@@ -1,9 +1,9 @@
 /**
  * @file The field names of topics and groups, and the checks that keep what is written
- * in them from being silently lost.
+ * in a file of topics from being silently lost.
  */
 import type { Messages } from "../messages/index.js";
-import { readFields } from "./fields.js";
+import { readFields, withoutFences } from "./fields.js";
 
 /** The messages about what is badly written. */
 export type Texts = Messages["topics"]["parse"];
@@ -43,6 +43,22 @@ const KNOWN_FIELDS = new Map(
     ...Object.values(GUIDELINE_FIELDS),
   ].map((name) => [name.toLowerCase(), name]),
 );
+
+/** The fields a kind of file has, to find them written where they are not read. */
+export interface FieldNames {
+  /** Each name by itself in lower case. */
+  known: ReadonlyMap<string, string>;
+  /** Those that nothing would miss if they were not read. */
+  optional: ReadonlySet<string>;
+}
+
+const TOPIC_NAMES: FieldNames = {
+  known: KNOWN_FIELDS,
+  optional: new Set([REPO, PHASE]),
+};
+
+/** A line of a frontmatter that is read, or a comment or a blank one. */
+const HEAD_LINE = /^(?:[^\s:#][^:]*:.*|\s*(?:#.*)?)$/u;
 
 /** The mark that makes a line a list item. */
 const LIST_MARK = /^\s*[-*+]\s+/u;
@@ -118,16 +134,64 @@ export function notFields(lines: string[]): string[] {
  * of those would go unnoticed.
  * @param lines - Lines that are no field.
  * @param t - The messages.
+ * @param names - The fields to look for; the ones of topics and groups by default.
  * @returns One problem per line.
  */
-export function strayFields(lines: string[], t: Texts): string[] {
+export function strayFields(
+  lines: string[],
+  t: Pick<Texts, "strayField">,
+  names: FieldNames = TOPIC_NAMES,
+): string[] {
   return lines.flatMap((line) => {
     const item = LIST_MARK.test(line);
     const plain = line.replace(MARKS, "").replaceAll(/[*_`]/gu, "");
     const written = plain.slice(0, Math.max(plain.indexOf(":"), 0));
-    const name = KNOWN_FIELDS.get(written.trim().toLowerCase());
-    const lost = item || name === REPO || name === PHASE;
+    const name = names.known.get(written.trim().toLowerCase());
+    const lost = name !== undefined && (item || names.optional.has(name));
 
-    return name === undefined || !lost ? [] : [t.strayField(name)];
+    return lost ? [t.strayField(name)] : [];
   });
+}
+
+/**
+ * Finds what would be lost in a frontmatter: lines that are no `key: value`, unknown
+ * keys and repeated ones.
+ * @param head - The lines of the frontmatter.
+ * @param known - The keys that are read.
+ * @param t - The messages.
+ * @returns One problem per line and per key.
+ */
+export function frontmatterProblems(
+  head: string[],
+  known: string[],
+  t: Texts,
+): string[] {
+  const keys = head.flatMap((line) =>
+    /^[^\s:#][^:]*:/u.test(line)
+      ? [line.slice(0, line.indexOf(":")).trim()]
+      : [],
+  );
+
+  const repeated = keys.filter((key, index) => keys.indexOf(key) !== index);
+  const unknown = keys.filter((key) => !known.includes(key));
+
+  return [
+    ...head
+      .filter((line) => !HEAD_LINE.test(line))
+      .map((line) => t.unreadEntry(line.trim())),
+    ...[...new Set(unknown)].map((key) => t.unknownKey(key, known)),
+    ...[...new Set(repeated)].map((key) => t.repeatedField(key)),
+  ];
+}
+
+/**
+ * Reports a code block that is never closed: nothing after it would be read.
+ * @param lines - The lines of a text.
+ * @param t - The messages.
+ * @returns The problem, or nothing.
+ */
+export function unclosedFence(lines: string[], t: Texts): string[] {
+  return withoutFences([...lines, "after"]).at(-1) === ""
+    ? [t.unclosedFence]
+    : [];
 }

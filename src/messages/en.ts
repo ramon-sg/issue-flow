@@ -774,6 +774,12 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
   recipeDescription: (_name, fallback) => fallback,
   topics: {
     parse: {
+      unclosedFence:
+        "there is a code block that is never closed: nothing after it is read.",
+      unreadEntry: (line: string): string =>
+        `the frontmatter line "${line}" is not read: write it as "key: value", without indentation.`,
+      unknownKey: (key: string, known: string[]): string =>
+        `"${key}" is not read in this frontmatter. Use one of: ${known.join(", ")}.`,
       noReadme:
         'missing its README.md: create it with the title, "Objetivo", "Fuera", "Orden" and the "## Ante la duda" section.',
       noTitle: 'missing the title: add a "# <title>" line.',
@@ -811,6 +817,51 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `"Inventa" only names topics of the same repo, and "${id}" is in ${repo ?? "the main repo"}: put it in "Espera a" or add a topic that connects both.${repo === null || own === null ? ' If it is in fact the same repo, remove "Repo" from the one that has it.' : ""}`,
       waitingCycle: (cycle) =>
         `they wait in a circle: ${cycle}. Remove one of those waits.`,
+    },
+    decisions: {
+      noTopic: (id: string): string =>
+        `there is no topic "${id}": the file is named like its topic.`,
+      headTopic: (id: string): string =>
+        `"topic: ${id}" is missing from the frontmatter.`,
+      headIssue: '"issue: <number>" is missing from the frontmatter.',
+      headPrs: '"prs: [<number>]" is missing from the frontmatter.',
+      wrongIssue: (issue: number): string =>
+        `the frontmatter must say "issue: ${issue}".`,
+      missingPr: (pr: number): string => `add PR #${pr} to "prs".`,
+      noSection: (title: string): string =>
+        `the "## ${title}" section is missing.`,
+      noEntries: (title: string): string =>
+        `"${title}" has no entries: if there were none, write only "Ninguna." or "Ninguno.".`,
+      badHeading: (line: string): string =>
+        `each entry starts with "### <number>. <what>", not with "${line}".`,
+      entryOutside: (line: string): string =>
+        `"${line}" is outside "## Decisiones" and "## Cambios": move it into one of them.`,
+      inEntry: (title: string, entry: number, problem: string): string =>
+        `"${title}" ${entry}: ${problem}`,
+      wrongNumber: (expected: number): string =>
+        `it should be number ${expected}.`,
+      unknownSource: (sources: string[]): string =>
+        `the source starts with one of these: ${sources.join(", ")}.`,
+      noDetail: (source: string): string =>
+        `after "${source}" goes " — " and where it came from or why.`,
+      noCitation: (source: string): string =>
+        `the source "${source}" has to cite a file, a link or an issue.`,
+      strayField: (name: string): string =>
+        `a line with "${name}:" is not read as a field: fields go right after the "### …" of their entry, as "- ${name}: …" and without indentation. If it is part of the text, reword it.`,
+    },
+    concessions: {
+      headTopic: '"topic: <id>" is missing from the frontmatter.',
+      headIssue: '"issue: <number>" is missing from the frontmatter.',
+      headPr: '"pr: <number>" is missing from the frontmatter.',
+      badStatus: 'the frontmatter must say "status: open" or "status: paid".',
+      badCode:
+        '"code" is only written as "code: none", when there is nothing to mark in the code.',
+      noTopic: (id: string): string =>
+        `it names the topic "${id}", which does not exist: fix the id.`,
+      badRevisit: (value: string): string =>
+        `"Se retoma" cannot be "${value}": write "tema <id>", "fecha YYYY-MM-DD" or "señal: <something noticeable>", optionally followed by " — " and the reason.`,
+      strayField: (name: string): string =>
+        `a line with "${name}:" is not read as a field: fields go right after the title, as "- ${name}: …" and without indentation. If it is part of the text, reword it.`,
     },
   },
   lang: {

@@ -870,6 +870,12 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
     })[name] ?? fallback,
   topics: {
     parse: {
+      unclosedFence:
+        "hay un bloque de código sin cerrar: nada de lo que sigue se lee.",
+      unreadEntry: (line: string): string =>
+        `la línea «${line}» del frontmatter no se lee: escríbela como «clave: valor», sin sangría.`,
+      unknownKey: (key: string, known: string[]): string =>
+        `«${key}» no se lee en este frontmatter. Usa una de: ${known.join(", ")}.`,
       noReadme:
         "falta su README.md: créalo con el título, «Objetivo», «Fuera», «Orden» y la sección «## Ante la duda».",
       noTitle: "falta el título: agrega una línea «# <título>».",
@@ -913,6 +919,51 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `«Inventa» solo nombra temas del mismo repo, y «${id}» es ${repo === null ? "del repo principal" : `de ${repo}`}: ponlo en «Espera a» o agrega un tema que conecte los dos.${repo === null || own === null ? " Si en realidad es el mismo repo, quita «Repo» del que lo tiene." : ""}`,
       waitingCycle: (cycle: string): string =>
         `se espera en círculo: ${cycle}. Quita una de esas esperas.`,
+    },
+    decisions: {
+      noTopic: (id: string): string =>
+        `no existe el tema «${id}»: el archivo se llama como su tema.`,
+      headTopic: (id: string): string =>
+        `falta «topic: ${id}» en el frontmatter.`,
+      headIssue: "falta «issue: <número>» en el frontmatter.",
+      headPrs: "falta «prs: [<número>]» en el frontmatter.",
+      wrongIssue: (issue: number): string =>
+        `el frontmatter tiene que decir «issue: ${issue}».`,
+      missingPr: (pr: number): string => `falta sumar el PR #${pr} a «prs».`,
+      noSection: (title: string): string => `falta la sección «## ${title}».`,
+      noEntries: (title: string): string =>
+        `«${title}» no tiene entradas: si no hubo, escribe solo «Ninguna.» o «Ninguno.».`,
+      badHeading: (line: string): string =>
+        `cada entrada empieza con «### <número>. <qué>», no con «${line}».`,
+      entryOutside: (line: string): string =>
+        `«${line}» está fuera de «## Decisiones» y «## Cambios»: muévela a una de las dos.`,
+      inEntry: (title: string, entry: number, problem: string): string =>
+        `«${title}» ${entry}: ${problem}`,
+      wrongNumber: (expected: number): string =>
+        `le toca el número ${expected}.`,
+      unknownSource: (sources: string[]): string =>
+        `la fuente empieza con una de estas: ${sources.join(", ")}.`,
+      noDetail: (source: string): string =>
+        `después de «${source}» va « — » y de dónde salió o por qué.`,
+      noCitation: (source: string): string =>
+        `la fuente «${source}» tiene que citar un archivo, un enlace o una issue.`,
+      strayField: (name: string): string =>
+        `una línea con «${name}:» no se lee como campo: los campos van justo después del «### …» de su entrada, como «- ${name}: …» y sin sangría. Si es parte del texto, cambia la frase.`,
+    },
+    concessions: {
+      headTopic: "falta «topic: <id>» en el frontmatter.",
+      headIssue: "falta «issue: <número>» en el frontmatter.",
+      headPr: "falta «pr: <número>» en el frontmatter.",
+      badStatus:
+        "el frontmatter tiene que decir «status: open» o «status: paid».",
+      badCode:
+        "«code» solo se escribe como «code: none», si no hay nada que marcar en el código.",
+      noTopic: (id: string): string =>
+        `nombra el tema «${id}», que no existe: corrige el id.`,
+      badRevisit: (value: string): string =>
+        `«Se retoma» no puede ser «${value}»: escribe «tema <id>», «fecha AAAA-MM-DD» o «señal: <algo que se note>», y si quieres, « — » y el motivo.`,
+      strayField: (name: string): string =>
+        `una línea con «${name}:» no se lee como campo: los campos van justo después del título, como «- ${name}: …» y sin sangría. Si es parte del texto, cambia la frase.`,
     },
   },
   lang: {

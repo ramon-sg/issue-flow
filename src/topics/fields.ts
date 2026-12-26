@@ -165,19 +165,34 @@ export function sectionLines(text: string, title: string): string[] | null {
 }
 
 /**
+ * Separates the frontmatter of a file from the rest.
+ * @param text - The content of a file.
+ * @returns The lines between its two `---`, and the ones after them; without a closed
+ * frontmatter, none and all of them.
+ * @example splitFrontmatter("---\npr: 1\n---\n# Key").head // ["pr: 1"]
+ */
+export function splitFrontmatter(text: string): {
+  head: string[];
+  body: string[];
+} {
+  const lines = toLines(text);
+  const [first, ...others] = lines;
+  const end = others.findIndex((line) => line.trimEnd() === FENCE);
+
+  return first?.trimEnd() !== FENCE || end === -1
+    ? { head: [], body: lines }
+    : { head: others.slice(0, end), body: others.slice(end + 1) };
+}
+
+/**
  * The `key: value` lines between the `---` that opens a file and the next one.
  * @param text - The content of a file.
  * @returns Each key with its value as written; empty without a closed frontmatter.
  * @example frontmatter("---\ntopic: connect-mac\n---").get("topic")
  */
 export function frontmatter(text: string): Map<string, string> {
-  const [first, ...lines] = toLines(text);
-  const end = lines.findIndex((line) => line.trimEnd() === FENCE);
-
-  if (first?.trimEnd() !== FENCE || end === -1) return new Map();
-
   return new Map(
-    lines.slice(0, end).flatMap((line): Array<[string, string]> => {
+    splitFrontmatter(text).head.flatMap((line): Array<[string, string]> => {
       const [, key, value] = ENTRY.exec(line) ?? [];
 
       return key === undefined || value === undefined

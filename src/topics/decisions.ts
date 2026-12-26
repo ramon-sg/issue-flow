@@ -1,0 +1,317 @@
+/**
+ * @file The shape of the decisions file of each topic
+ * (`docs/topics/decisions/<id>.md`): a frontmatter with its topic, issue and PRs, and the
+ * sections "Decisiones" and "Cambios" with numbered entries. It does not touch the disk.
+ * Section and field names are Spanish in both languages.
+ */
+import type { Messages } from "../messages/index.js";
+import {
+  fieldBlockEnd,
+  frontmatter,
+  readFields,
+  sectionLines,
+  splitFrontmatter,
+  withoutFences,
+} from "./fields.js";
+import {
+  frontmatterProblems,
+  ignoredFields,
+  missingFields,
+  notFields,
+  strayFields,
+  unclosedFence,
+} from "./field-checks.js";
+import type { FieldNames } from "./field-checks.js";
+import { DECISIONS_DIR } from "./parse.js";
+import type { Problem } from "./parse.js";
+
+/** A required section and the fields of each of its entries. */
+interface SectionRule {
+  title: string;
+  required: string[];
+  optional: string[];
+}
+
+const SOURCE_FIELD = "Fuente";
+
+const SECTIONS: SectionRule[] = [
+  {
+    title: "Decisiones",
+    required: [SOURCE_FIELD, "Decidió"],
+    optional: ["Riesgo", "Se descartó"],
+  },
+  {
+    title: "Cambios",
+    required: ["Pidió", "Antes", "Ahora"],
+    optional: ["Por qué"],
+  },
+];
+
+const NAMES: FieldNames = {
+  known: new Map(
+    SECTIONS.flatMap(({ required, optional }) => [
+      ...required,
+      ...optional,
+    ]).map((name) => [name.toLowerCase(), name]),
+  ),
+  optional: new Set(SECTIONS.flatMap(({ optional }) => optional)),
+};
+
+/** Where a decision comes from. */
+const SOURCES = [
+  "pedido",
+  "issue",
+  "grupo",
+  "decidido",
+  "plan",
+  "diseño",
+  "código",
+  "propia",
+];
+
+/** Sources that are a document or a file: it has to be named. */
+const CITED_SOURCES = new Set(["decidido", "plan", "diseño", "código"]);
+
+/** Something that can be opened: a file, a link, an issue or a section. */
+const CITATION = /`[^`]+`|\]\([^)]+\)|#\d+|§/u;
+
+const SOURCE = /^(\S+)(?:\s+—\s+(\S.*))?$/u;
+const ENTRY_HEADING = /^### (\d+)\. \S/u;
+
+/** A line meant to head an entry, well written or not. */
+const HEADING_LIKE = /^\s*(?:###(?!#)|#{2,6}\s*\d+[.)])/u;
+
+const NO_ENTRIES = /^Ningun[ao]\.$/u;
+const NUMBER = /^\d+$/u;
+const PRS = /^\[\d+(?:, ?\d+)*\]$/u;
+
+/**
+ * Where the decisions of a topic are written.
+ * @param id - The id of the topic.
+ * @returns The path from the repo's root.
+ * @example decisionsPath("connect-mac") // "docs/topics/decisions/connect-mac.md"
+ */
+export function decisionsPath(id: string): string {
+  return `${DECISIONS_DIR}/${id}.md`;
+}
+
+/**
+ * Checks the shape of the decisions file of a topic.
+ * @param id - The id of the topic, from the name of the file.
+ * @param text - The content of the file.
+ * @param topicIds - The ids of the topics that exist.
+ * @param t - The messages of the topics.
+ * @returns What is wrong; nothing if it is fine.
+ * @example decisionProblems("connect-mac", text, ids, messages("es").topics)
+ */
+export function decisionProblems(
+  id: string,
+  text: string,
+  topicIds: ReadonlySet<string>,
+  t: Messages["topics"],
+): Problem[] {
+  const { head, body } = splitFrontmatter(text);
+  const content = body.join("\n");
+
+  return inFile(id, [
+    ...(topicIds.has(id) ? [] : [t.decisions.noTopic(id)]),
+    ...headProblems(id, frontmatter(text), t),
+    ...frontmatterProblems(head, ["topic", "issue", "prs"], t.parse),
+    ...unclosedFence(body, t.parse),
+    ...SECTIONS.flatMap((rule) => sectionProblems(content, rule, t)),
+    ...outsideProblems(withoutFences(body), t),
+  ]);
+}
+
+/**
+ * The file must name the issue and, if given, the PR.
+ * @param id - The id of the topic.
+ * @param text - The content of its decisions file.
+ * @param issue - The issue of the branch.
+ * @param pr - The PR of the branch, or null if it is not known.
+ * @param t - The messages of the topics.
+ * @returns What is wrong; nothing if both are named.
+ * @example referenceProblems("connect-mac", text, 12, 20, messages("es").topics)
+ */
+// oxlint-disable-next-line eslint/max-params -- the signature the check calls, with the messages last as everywhere here
+export function referenceProblems(
+  id: string,
+  text: string,
+  issue: number,
+  pr: number | null,
+  t: Messages["topics"],
+): Problem[] {
+  const head = frontmatter(text);
+  const prs = head.get("prs")?.match(/\d+/gu) ?? [];
+
+  return inFile(id, [
+    ...(Number(head.get("issue")) === issue
+      ? []
+      : [t.decisions.wrongIssue(issue)]),
+    ...(pr === null || prs.some((written) => Number(written) === pr)
+      ? []
+      : [t.decisions.missingPr(pr)]),
+  ]);
+}
+
+/**
+ * Places the problems in the decisions file of a topic.
+ * @param id - The id of the topic.
+ * @param texts - What is wrong.
+ * @returns The problems.
+ */
+function inFile(id: string, texts: string[]): Problem[] {
+  return texts.map((text) => ({ place: decisionsPath(id), text }));
+}
+
+/**
+ * Checks the values of the frontmatter.
+ * @param id - The id of the topic.
+ * @param head - What the frontmatter says.
+ * @param t - The messages.
+ * @returns What is missing or badly written.
+ */
+function headProblems(
+  id: string,
+  head: ReadonlyMap<string, string>,
+  t: Messages["topics"],
+): string[] {
+  return [
+    ...(head.get("topic") === id ? [] : [t.decisions.headTopic(id)]),
+    ...(NUMBER.test(head.get("issue") ?? "") ? [] : [t.decisions.headIssue]),
+    ...(PRS.test(head.get("prs") ?? "") ? [] : [t.decisions.headPrs]),
+  ];
+}
+
+/**
+ * Checks a section: that it is there once, says something and has complete entries in
+ * order.
+ * @param content - The file without its frontmatter.
+ * @param rule - The section expected.
+ * @param t - The messages.
+ * @returns What is wrong.
+ */
+function sectionProblems(
+  content: string,
+  rule: SectionRule,
+  t: Messages["topics"],
+): string[] {
+  const lines = sectionLines(content, rule.title);
+
+  if (lines === null) return [t.decisions.noSection(rule.title)];
+
+  const times = withoutFences(content.split("\n")).filter(
+    (line) => line.trimEnd() === `## ${rule.title}`,
+  ).length;
+
+  const visible = withoutFences(lines);
+  const headings = visible.flatMap((line, index) =>
+    HEADING_LIKE.test(line) ? [index] : [],
+  );
+
+  const empty =
+    headings.length === 0 && !NO_ENTRIES.test(lines.join("").trim());
+
+  return [
+    ...(times > 1 ? [t.parse.repeatedSection(rule.title)] : []),
+    ...(empty ? [t.decisions.noEntries(rule.title)] : []),
+    ...strayFields(visible.slice(0, headings[0]), t.decisions, NAMES),
+    ...headings.flatMap((start, position) =>
+      entryProblems(
+        visible.slice(start, headings[position + 1]),
+        position + 1,
+        rule,
+        t,
+      ),
+    ),
+  ];
+}
+
+/**
+ * Checks an entry: its heading, its number, its fields and, if it has one, its source.
+ * @param lines - Its lines without code blocks, from its heading.
+ * @param expected - The number it should have.
+ * @param rule - The section it is in.
+ * @param t - The messages.
+ * @returns What is wrong.
+ */
+function entryProblems(
+  lines: string[],
+  expected: number,
+  rule: SectionRule,
+  t: Messages["topics"],
+): string[] {
+  const [heading = "", ...rest] = lines;
+  const written = ENTRY_HEADING.exec(heading)?.[1];
+  const end = fieldBlockEnd(rest, 0);
+  const block = rest.slice(0, end);
+  const { fields } = readFields(block);
+  const source = fields.get(SOURCE_FIELD) ?? "";
+  const names = [...rule.required, ...rule.optional];
+
+  const problems = [
+    ...(written === undefined || Number(written) === expected
+      ? []
+      : [t.decisions.wrongNumber(expected)]),
+    ...missingFields(fields, rule.required, t.parse),
+    ...ignoredFields(block, names, t.parse),
+    ...strayFields(
+      [...notFields(block), ...rest.slice(end)],
+      t.decisions,
+      NAMES,
+    ),
+    ...(source === "" || !rule.required.includes(SOURCE_FIELD)
+      ? []
+      : sourceProblems(source, t)),
+  ];
+
+  return [
+    ...(written === undefined ? [t.decisions.badHeading(heading.trim())] : []),
+    ...problems.map((problem) =>
+      t.decisions.inEntry(rule.title, expected, problem),
+    ),
+  ];
+}
+
+/**
+ * Checks where a decision says it comes from.
+ * @param value - The value of "Fuente".
+ * @param t - The messages.
+ * @returns What is wrong.
+ */
+function sourceProblems(value: string, t: Messages["topics"]): string[] {
+  const [, source = "", detail] = SOURCE.exec(value) ?? [];
+
+  if (!SOURCES.includes(source)) return [t.decisions.unknownSource(SOURCES)];
+
+  if (detail === undefined) return [t.decisions.noDetail(source)];
+
+  return CITED_SOURCES.has(source) && !CITATION.test(detail)
+    ? [t.decisions.noCitation(source)]
+    : [];
+}
+
+/**
+ * Finds the entries and fields written outside the two sections, where nothing reads
+ * them.
+ * @param lines - The file without its frontmatter nor code blocks.
+ * @param t - The messages.
+ * @returns One problem per line.
+ */
+function outsideProblems(lines: string[], t: Messages["topics"]): string[] {
+  const titles = new Set(SECTIONS.map(({ title }) => `## ${title}`));
+  let inside = false;
+
+  const outside = lines.filter((line) => {
+    if (/^##? /u.test(line)) inside = titles.has(line.trimEnd());
+
+    return !inside;
+  });
+
+  return [
+    ...outside
+      .filter((line) => HEADING_LIKE.test(line))
+      .map((line) => t.decisions.entryOutside(line.trim())),
+    ...strayFields(outside, t.decisions, NAMES),
+  ];
+}
