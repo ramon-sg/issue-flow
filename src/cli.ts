@@ -640,11 +640,11 @@ try {
 }
 
 const out = processOutput(lang);
-main(argv, out, process.cwd()).then(
-  (code) => {
+main(argv, out, process.cwd())
+  .then((code) => {
     process.exitCode = code;
-  },
-  (error: unknown) => {
+  })
+  .catch((error: unknown) => {
     const usage = error instanceof UsageError;
     const config = error instanceof ConfigError;
     if (!usage && !config && isStartCommand(commandWords(argv))) {
@@ -658,5 +658,4 @@ main(argv, out, process.cwd()).then(
       `issue-flow: ${error instanceof Error ? error.message : String(error)}\n${usage ? `${usageOf(commandWords(argv), out.t)}\n` : ""}`,
     );
     process.exitCode = usage || config ? 2 : 1;
-  },
-);
+  });

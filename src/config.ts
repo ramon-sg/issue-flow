@@ -349,14 +349,14 @@ function labelsSection(value: unknown, t: Messages): Record<string, LabelSpec> {
   const seen = new Set<string>();
   for (const [name, spec] of Object.entries(value)) {
     const where = `labels.${name}`;
-    if (!LABEL_NAME.test(name) || [...name].length > LABEL_NAME_MAX) {
+    if (!LABEL_NAME.test(name) || Array.from(name).length > LABEL_NAME_MAX) {
       throw configError(t.config.labelName(where, LABEL_NAME_MAX));
     }
 
     const key = name.toLowerCase();
     if (seen.has(key)) throw configError(t.config.labelTwice(name));
     seen.add(key);
-    for (const known of [...labels.keys()]) {
+    for (const known of labels.keys()) {
       if (known.toLowerCase() === key) labels.delete(known);
     }
 
@@ -370,7 +370,7 @@ function labelsSection(value: unknown, t: Messages): Record<string, LabelSpec> {
     const description = spec.description ?? "";
     if (
       typeof description !== "string" ||
-      [...description].length > LABEL_DESCRIPTION_MAX
+      Array.from(description).length > LABEL_DESCRIPTION_MAX
     ) {
       throw configError(
         t.config.labelDescription(where, LABEL_DESCRIPTION_MAX),

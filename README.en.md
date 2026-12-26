@@ -379,6 +379,8 @@ The first three are GitHub's, with their colors and texts. Unlike `branch.types`
 npm install && npm test
 ```
 
+`npm run lint` runs Oxlint (type-aware) and `npm run format:check` checks Prettier's formatting; `npm run format` applies it. CI runs the first two. What already broke a rule is listed in the `overrides` of `.oxlintrc.json`, a list that only shrinks: a new file meets every rule.
+
 It uses [`github-rest`](https://github.com/ramon-sg/github-rest) to talk to GitHub through REST only (GraphQL is blocked in the cloud) and [`skills-manager`](https://github.com/ramon-sg/skills-manager) to install the skills. The skills' tests check that the catalog and the folders match, that none names the project it came from, that every `issue-flow` command they name exists, `github-issues`' script and a full install with `skills-manager`. The general skills (`planning`, `code-audit`, ...) are in [`agent-skills`](https://github.com/ramon-sg/agent-skills).
 
 ## Publishing a version

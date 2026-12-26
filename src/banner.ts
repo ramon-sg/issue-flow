@@ -71,11 +71,11 @@ export function banner(
 
   if (block.rows?.length) {
     const width =
-      Math.max(...block.rows.map(([label]) => [...label].length)) + 2;
+      Math.max(...block.rows.map(([label]) => Array.from(label).length)) + 2;
 
     text.push("");
     for (const [label, value] of block.rows) {
-      text.push(label + " ".repeat(width - [...label].length) + value);
+      text.push(label + " ".repeat(width - Array.from(label).length) + value);
     }
   }
 
@@ -98,7 +98,7 @@ export function banner(
       out.push(
         right === undefined
           ? left
-          : left + " ".repeat(TEXT_COLUMN - [...left].length) + right,
+          : left + " ".repeat(TEXT_COLUMN - Array.from(left).length) + right,
       );
     }
   } else {

@@ -379,6 +379,8 @@ Los tres primeros son los de GitHub, con sus colores y textos. A diferencia de `
 npm install && npm test
 ```
 
+`npm run lint` corre Oxlint (con tipos) y `npm run format:check` comprueba el formato de Prettier; `npm run format` lo aplica. El CI corre los dos primeros. Los incumplimientos que ya había están en los `overrides` de `.oxlintrc.json`, una lista que solo se achica: un archivo nuevo cumple todas las reglas.
+
 Usa [`github-rest`](https://github.com/ramon-sg/github-rest) para hablar con GitHub solo por REST (en la nube GraphQL está bloqueado) y [`skills-manager`](https://github.com/ramon-sg/skills-manager) para instalar las skills. Los tests de las skills comprueban que el catálogo y las carpetas coincidan, que ninguna nombre el proyecto del que salió, que cada comando de `issue-flow` que nombran exista, el script de `github-issues` y una instalación completa con `skills-manager`. Las skills generales (`planning`, `code-audit`, …) están en [`agent-skills`](https://github.com/ramon-sg/agent-skills).
 
 ## Publicar una versión
