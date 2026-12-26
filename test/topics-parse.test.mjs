@@ -379,7 +379,7 @@ test("I1: an indented line written as a known field is reported", () => {
     ["  - Repo: acme/x", "Repo"],
     ["  Fase: dos", "Fase"],
     ["  - espera a: board", "Espera a"],
-    ["  Fuentes: el plan", "Fuentes"],
+    ["  - Fuentes: el plan", "Fuentes"],
   ])
     only(group({ [MAC]: withFields(line) }).problems, MAC, `«- ${name}:`);
 
@@ -476,4 +476,65 @@ test("M4: inventing across repos says what to do if one has no Repo", () => {
     BOARD,
     'remove "Repo"',
   );
+});
+
+const PROSE = [
+  "Fuera: la nube y el teléfono.",
+  "Orden: primero el servidor, después el panel.",
+  "Fuentes: ver `docs/api.md`.",
+  "Objetivo: que no se corte.",
+  "Priorizar: no hace falta.",
+  "**Fuentes:** las de siempre.",
+  "El panel lee todas las",
+  "fuentes: el servidor y el panel.",
+].join("\n");
+
+test("prose with a colon is not a field", () => {
+  const described = group({
+    [MAC]: TOPIC.replace("Reutiliza el servidor.", PROSE),
+  });
+
+  assert.deepEqual(described.problems, []);
+  assert.equal(described.topics[0].description, PROSE);
+  assert.deepEqual(group({ [MAC]: withFields("  " + PROSE) }).problems, []);
+  assert.deepEqual(
+    parse({ [README]: `${GROUP}\n## Notas\n\n${PROSE}\n` }).problems,
+    [],
+  );
+});
+
+test("a list item with a known name, and Repo or Fase in any form, are reported", () => {
+  for (const [line, name] of [
+    ["- Fuera: la nube", "Fuera"],
+    ["+ orden: a", "Orden"],
+    ["  * **Fuentes**: a", "Fuentes"],
+    ["Repo: acme/x", "Repo"],
+    ["**Fase:** dos", "Fase"],
+    ["  fase: dos", "Fase"],
+  ])
+    only(group({ [MAC]: `${TOPIC}${line}\n` }).problems, MAC, `«- ${name}:`);
+});
+
+test("inline triple backticks do not open a code block", () => {
+  const text = "```npm test``` runs all\n# Real\n";
+
+  assert.equal(titleOf(text), "Real");
+  only(
+    group({ [MAC]: `${TOPIC}\`\`\`npm test\`\`\` runs all\n- Repo: a/b\n` })
+      .problems,
+    MAC,
+    "«- Repo:",
+  );
+});
+
+test("the message about the main repo reads well", () => {
+  const { problems } = group({
+    [MAC]: TOPIC,
+    [BOARD]: withFields("- Repo: acme/widgets").replace(
+      "Inventa: nada",
+      "Inventa: connect-mac",
+    ),
+  });
+
+  only(problems, BOARD, "es del repo principal:");
 });

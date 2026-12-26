@@ -14,7 +14,7 @@ const CONTINUATION = /^\s+\S/u;
 const TITLE = /^# (\S.*)$/u;
 
 /** The line that opens or closes a code block, with its marks. */
-const CODE_FENCE = /^\s*(`{3,}|~{3,})(.*)$/u;
+const CODE_FENCE = /^\s*(`{3,}(?=[^`]*$)|~{3,})(.*)$/u;
 
 /** A heading that ends a `##` section. */
 const SECTION_END = /^##? /u;

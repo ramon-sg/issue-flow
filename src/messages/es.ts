@@ -910,7 +910,7 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         repo: string | null,
         own: string | null,
       ): string =>
-        `«Inventa» solo nombra temas del mismo repo, y «${id}» es de ${repo ?? "el repo principal"}: ponlo en «Espera a» o agrega un tema que conecte los dos.${repo === null || own === null ? " Si en realidad es el mismo repo, quita «Repo» del que lo tiene." : ""}`,
+        `«Inventa» solo nombra temas del mismo repo, y «${id}» es ${repo === null ? "del repo principal" : `de ${repo}`}: ponlo en «Espera a» o agrega un tema que conecte los dos.${repo === null || own === null ? " Si en realidad es el mismo repo, quita «Repo» del que lo tiene." : ""}`,
       waitingCycle: (cycle: string): string =>
         `se espera en círculo: ${cycle}. Quita una de esas esperas.`,
     },

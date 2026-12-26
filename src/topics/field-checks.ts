@@ -44,6 +44,9 @@ const KNOWN_FIELDS = new Map(
   ].map((name) => [name.toLowerCase(), name]),
 );
 
+/** The mark that makes a line a list item. */
+const LIST_MARK = /^\s*[-*+]\s+/u;
+
 /**
  * Finds the fields that are missing or empty.
  * @param fields - The fields read.
@@ -107,20 +110,21 @@ export function notFields(lines: string[]): string[] {
 
 /**
  * Finds the lines written as a known field where they are not read as one: indented,
- * after the block of fields, in bold or without the dash.
+ * after the block of fields, in bold or without the dash. Prose may start with a name
+ * and a colon, so only a list item counts, except for the optional fields: losing one
+ * of those would go unnoticed.
  * @param lines - Lines that are no field.
  * @param t - The messages.
  * @returns One problem per line.
  */
 export function strayFields(lines: string[], t: Texts): string[] {
   return lines.flatMap((line) => {
-    const plain = line
-      .replaceAll(/[*_`]/gu, "")
-      .replace(/^\s*(?:[+-]\s*)?/u, "");
-
+    const item = LIST_MARK.test(line);
+    const plain = line.replace(LIST_MARK, "").replaceAll(/[*_`]/gu, "");
     const written = plain.slice(0, Math.max(plain.indexOf(":"), 0));
     const name = KNOWN_FIELDS.get(written.trim().toLowerCase());
+    const lost = item || name === REPO || name === PHASE;
 
-    return name === undefined ? [] : [t.strayField(name)];
+    return name === undefined || !lost ? [] : [t.strayField(name)];
   });
 }
