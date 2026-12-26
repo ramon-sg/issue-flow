@@ -6,7 +6,7 @@
  * Claude with the repo's permission mode. The sub-issues of one mother, and the rounds of
  * one issue, share a worktree (`shared-worktree.ts`). With `--plan` it only prints the branch and the
  * prompt as one line of JSON. `--adopt`, `--here`, `--cloud` and `--teleport` are in
- * `start-modes.ts`. Ported from Abastio's `scripts/start-issue.sh`.
+ * `start-modes.ts`.
  */
 import { existsSync } from "node:fs";
 import { readWork, resolveRepo, viewIssue } from "@ramon-sg/github-rest";

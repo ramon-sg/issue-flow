@@ -33,7 +33,8 @@ export interface WorktreesConfig {
 
 /**
  * The ports with `"ports": true`: 1000 blocks of 10 from 20000, far from the usual ones
- * (3000, 9000), from Docker's ephemeral ones (from 32768) and the same as Abastio's.
+ * (3000, 9000), from Docker's ephemeral ones (from 32768) and the same as older
+ * repos already use.
  */
 export const DEFAULT_PORTS: PortsConfig = {
   start: 20000,

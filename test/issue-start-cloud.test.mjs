@@ -1,6 +1,5 @@
-// Tests of `issue-flow issue start` with --adopt, --cloud, --teleport and --here, with the
-// cases of Abastio's scripts/start-issue.test.sh: a real bare origin, the GitHub of
-// fake-github.mjs and the fake claude.
+// Tests of `issue-flow issue start` with --adopt, --cloud, --teleport and --here:
+// a real bare origin, the GitHub of fake-github.mjs and the fake claude.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";

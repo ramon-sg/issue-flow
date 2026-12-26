@@ -8,7 +8,7 @@
  * changes; a `once` step leaves a mark when it works and is not repeated. Two setups of one
  * worktree at a time (the tool's and the session hook's) take turns with a lock. Each step
  * gets the worktree, the main checkout, its block of ports and its Docker suffix in the
- * environment. Ported from Abastio's `scripts/worktree-setup.sh` and `worktree-cleanup.sh`.
+ * environment.
  */
 import { spawnSync } from "node:child_process";
 import {

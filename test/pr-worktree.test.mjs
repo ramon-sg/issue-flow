@@ -1,6 +1,5 @@
-// Tests of `issue-flow pr worktree` and of the WorktreeCreate and WorktreeRemove hooks, with
-// the cases of Clean Queen's scripts/pr-worktree.sh and .claude/hooks/worktree-*.sh: a real
-// bare origin, the GitHub of fake-github.mjs, the fake claude and the fake docker.
+// Tests of `issue-flow pr worktree` and of the WorktreeCreate and WorktreeRemove hooks:
+// a real bare origin, the GitHub of fake-github.mjs, the fake claude and the fake docker.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

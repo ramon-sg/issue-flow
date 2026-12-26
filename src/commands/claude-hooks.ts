@@ -6,7 +6,6 @@
  * default one), with `.worktreeinclude` and the setup steps, and cleaned when Claude
  * deletes them (steps, apps, ports, Docker). Claude only calls `WorktreeRemove` for the
  * worktrees a `WorktreeCreate` hook made, and then the hook deletes the folder itself.
- * Ported from Clean Queen's `.claude/hooks/worktree-create.sh` and `worktree-remove.sh`.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";

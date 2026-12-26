@@ -13,7 +13,7 @@
  * exits 0, because a failed archive cannot block the deletion.
  *
  * The issue comes from the branch under Paseo (`<n>-` at the start or after a `/`) and
- * from Orca's CLI otherwise. Ported from Abastio's `scripts/orca-hooks.sh`.
+ * from Orca's CLI otherwise.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";

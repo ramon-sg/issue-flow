@@ -2,8 +2,7 @@
  * @file `issue-flow worktree …`: the life of a worktree after `issue start` made it.
  * `setup` and `teardown` run the steps of the config, `ports` shows or moves its block of
  * ports, `cleanup` deletes the Docker of worktrees that are gone, and `prune` deletes the
- * worktrees whose PR was merged or closed. Ported from Abastio's `scripts/worktree.sh`,
- * `worktree-prune.sh` and `worktree-cleanup.sh`.
+ * worktrees whose PR was merged or closed.
  */
 import { findPr } from "@ramon-sg/github-rest";
 import { confirm } from "../ask.js";

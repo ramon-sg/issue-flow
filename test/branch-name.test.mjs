@@ -1,4 +1,4 @@
-// Tests of the pure branch-name functions, with Abastio's cases from scripts/issue.test.sh.
+// Tests of the pure branch-name functions.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

@@ -2,9 +2,7 @@
  * @file The ways of `issue start` that do not open Claude in a worktree of their own:
  * `--adopt` (a worktree another tool made, like Orca or Paseo), `--here` (the checkout of a
  * cloud session), `--cloud` (opens a cloud session that starts the issue with `--here`)
- * and the cloud session noted in the PR, which `--teleport` brings back. Ported from
- * `choose_adopted`, `adopt_place`, `place_here`, `place_cloud`, `prepare_branch_here`,
- * `note_session_in_pr` and `launch_cloud_session` in Abastio's `scripts/start-issue.sh`.
+ * and the cloud session noted in the PR, which `--teleport` brings back.
  */
 import { spawnSync } from "node:child_process";
 import { getPr, updatePr } from "@ramon-sg/github-rest";

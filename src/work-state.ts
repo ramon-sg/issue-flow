@@ -1,7 +1,6 @@
 /**
  * @file What an issue already has, from github-rest's `readWork`: its PRs, the branches it
- * used and the live ones that can be resumed. Ported from `detect_existing` and
- * `branch_pr` in Abastio's `scripts/start-issue.sh`.
+ * used and the live ones that can be resumed.
  */
 import type { IssueEntry, PrState } from "@ramon-sg/github-rest";
 

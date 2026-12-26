@@ -1,8 +1,6 @@
 /**
  * @file The summary `issue start` shows before asking: the issue, what it already has,
- * the branch, the place, the session and the actions it will take. Ported from
- * `plan_actions`, `describe_branch` and `print_summary` in Abastio's
- * `scripts/start-issue.sh`.
+ * the branch, the place, the session and the actions it will take.
  */
 import { existsSync } from "node:fs";
 import { relative } from "node:path";

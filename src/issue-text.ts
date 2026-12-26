@@ -1,7 +1,7 @@
 /**
  * @file Text about an issue for starting it, with no git, GitHub nor Claude: its header for
  * the summary, the session's color and name, the next free branch, the PR body and the
- * prompt Claude opens with. Ported from Abastio's `scripts/lib/issue.sh`.
+ * prompt Claude opens with.
  */
 import { BRANCH_HEADING, SLUG_HEADING } from "./branch-name.js";
 
@@ -23,7 +23,7 @@ export type StartMode = "worktree" | "branch" | "here" | "cloud";
 /** Label of the PR body's line with the link of its cloud session. */
 export const CLOUD_SESSION_LABEL = "Cloud session:";
 
-/** Labels of that line that are still read (Abastio's), never written. */
+/** Labels of that line that are still read (the older format), never written. */
 const LEGACY_CLOUD_SESSION_LABELS = ["Sesión en la nube:"];
 
 /** A cloud session id: `session_…`, or `cse_…` as the session sees itself. */

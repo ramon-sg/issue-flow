@@ -6,8 +6,7 @@
  * local worktree whose issue branch is not published, a warning to run `start-issue`; the
  * cleanup of the Docker of deleted worktrees (Claude Code does not call `WorktreeRemove`
  * for worktrees made with git); and the environment of `direnv` in `CLAUDE_ENV_FILE`,
- * which Claude Code reads before each command. It never makes the session fail. Ported
- * from Abastio's `scripts/claude-session-env.sh`.
+ * which Claude Code reads before each command. It never makes the session fail.
  */
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync } from "node:fs";

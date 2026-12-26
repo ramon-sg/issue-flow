@@ -5,8 +5,7 @@
  * steps, but a `trusted` step (an install) is skipped, because the PR's code is not in the
  * base branch yet: it says what to run once you checked it. It never touches the main
  * checkout, and a PR from a fork is refused, since its branch is not in origin. Cleaning up
- * is `worktree prune`, like every other worktree. Ported from Clean Queen's
- * `scripts/pr-worktree.sh`.
+ * is `worktree prune`, like every other worktree.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";

@@ -1,8 +1,7 @@
 /**
  * @file Finds the plan of an issue, so a resumed session picks up from it: a plan the
  * branch's own commits touched, or a plan in the base branch whose `prs:` names one of the
- * issue's PRs. Ported from `find_plan` and `find_open_plan` in Abastio's
- * `scripts/start-issue.sh`.
+ * issue's PRs.
  */
 import { gitLines, hasLocal, onOrigin } from "./git.js";
 

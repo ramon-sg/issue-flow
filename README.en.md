@@ -173,7 +173,7 @@ What is specific to each repo (installing, building the database, starting Docke
 - **Apps:** `teardown` stops the processes that listen on a port of the block and run inside the worktree (TERM to their group and, after 5 seconds, KILL). It never touches one from outside. It needs `lsof`.
 - **`prune`** asks before deleting. It never touches a worktree with changes, with unpushed commits or locked by a Claude session, and checks each one again right before deleting it. Nor does it delete a sub-issue's while its mother issue has others open, because they share it, and it says why.
 
-Docker names and port blocks come out the same as Abastio's.
+Docker names and port blocks come out the same as in older repos that already use these names.
 
 ## Reviewing a PR: `issue-flow pr worktree`
 

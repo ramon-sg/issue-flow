@@ -2,8 +2,7 @@
  * @file Proposes the branch of each issue, in this order: its "Slug de rama" block, its
  * older "Rama sugerida" block if it fits the issue, a slug from Claude (one call for every
  * issue that needs one), or the title's slug. Except for the older block, the branch is
- * always the repo's template. Ported from `propose_branch` in Abastio's
- * `scripts/start-issue.sh`, with the slug block and Claude as new steps.
+ * always the repo's template.
  */
 import {
   branchProblem,

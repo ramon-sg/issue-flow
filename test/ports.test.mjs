@@ -1,5 +1,5 @@
-// Tests of the ports and Docker names of worktrees. The expected values come from running
-// Abastio's scripts/lib/worktree.sh, so its existing worktrees keep their names and blocks.
+// Tests of the ports and Docker names of worktrees. The expected values are fixed, so
+// existing worktrees of older repos keep their names and blocks.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -33,19 +33,19 @@ const WT = "/repo/.claude/worktrees/feat+214-odoo-refund-notice";
 const defaultPortBaseOf = (root) =>
   defaultPortBase(SMALL, machineName(), root, process.platform);
 
-test("sanitizeLabel and dockerProject give Abastio's names", () => {
+test("sanitizeLabel and dockerProject give the older repos' names", () => {
   assert.equal(sanitizeLabel("feat+214_Odoo--Refund-"), "feat-214-odoo-refund");
   assert.equal(
     sanitizeLabel(`${"a".repeat(70)}-tail`),
     `${"a".repeat(56)}-d94dc4`,
   );
   assert.equal(
-    dockerProject("abastio-dev", WT),
-    "abastio-dev-feat-214-odoo-refund-notice-7b615d",
+    dockerProject("acme-dev", WT),
+    "acme-dev-feat-214-odoo-refund-notice-7b615d",
   );
 });
 
-test("defaultPortBase: Abastio's block, in the first half on macOS and the second elsewhere", () => {
+test("defaultPortBase: the older repos' block, in the first half on macOS and the second elsewhere", () => {
   assert.equal(defaultPortBase(DEFAULT_PORTS, "mbp", WT, "darwin"), 23480);
   assert.equal(defaultPortBase(DEFAULT_PORTS, "srv", WT, "linux"), 26470);
 });

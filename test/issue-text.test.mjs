@@ -1,4 +1,4 @@
-// Tests of the pure text of starting an issue, with Abastio's cases from scripts/issue.test.sh.
+// Tests of the pure text of starting an issue.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

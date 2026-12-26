@@ -1,9 +1,7 @@
 /**
  * @file Where the work of an issue happens and what `issue start` changes: the worktree or
  * the main checkout on the branch, the start commit, the push, the draft PR, the
- * assignment, the files of `.worktreeinclude`, and the cleanup after a merged PR. Ported
- * from `choose_place`, `prepare_branch`, `publish` and `after_session` in Abastio's
- * `scripts/start-issue.sh`.
+ * assignment, the files of `.worktreeinclude`, and the cleanup after a merged PR.
  */
 import {
   cpSync,

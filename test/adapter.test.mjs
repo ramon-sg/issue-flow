@@ -1,4 +1,4 @@
-// Tests of `issue-flow adapter …`, with the cases of Abastio's scripts/orca-hooks.test.sh:
+// Tests of `issue-flow adapter …`:
 // a real bare origin, the GitHub of fake-github.mjs, a fake Orca CLI, and real processes
 // for the apps the archive stops.
 import { test } from "node:test";

@@ -1,6 +1,5 @@
-// Tests of `issue-flow worktree …` and `issue-flow session`, with the cases of Abastio's
-// worktree-setup, worktree-prune, worktree-cleanup and claude-session-env tests: a real
-// bare origin, the GitHub of fake-github.mjs and the Docker of fake-docker.mjs.
+// Tests of `issue-flow worktree …` and `issue-flow session`:
+// a real bare origin, the GitHub of fake-github.mjs and the Docker of fake-docker.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

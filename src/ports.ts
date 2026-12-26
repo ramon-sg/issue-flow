@@ -4,8 +4,7 @@
  * always gets the same block), moves on if something listens in it or another worktree of
  * the machine registered it, and once chosen is saved in the worktree's git dir. macOS uses
  * the first half of the range and the rest the second, so a laptop worktree and a server's
- * never share a block when Orca forwards the server's ports with the same numbers. Ported
- * from `wt_claim_port_base` and its helpers in Abastio's `scripts/lib/worktree.sh`.
+ * never share a block when Orca forwards the server's ports with the same numbers.
  */
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";

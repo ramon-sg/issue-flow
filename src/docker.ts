@@ -4,10 +4,9 @@
  * registry of its own: each Compose container carries its project and its folder
  * (`com.docker.compose.project.working_dir`), and a project whose folder is no longer the
  * root of a checkout is an orphan. Only projects with a prefix of the config are ever
- * deleted, and never one without a suffix (the main checkout's). Ported from
- * `wt_project_name` in Abastio's `scripts/lib/worktree.sh` and its
- * `scripts/worktree-cleanup.sh`; the names come out the same, so its existing projects
- * are found.
+ * deleted, and never one without a suffix (the main checkout's). The names
+ * come out the same as in older repos that already use them, so their existing projects are
+ * found.
  */
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
@@ -52,7 +51,7 @@ export function sanitizeLabel(value: string): string {
 /**
  * The Compose project of a worktree: the prefix, the folder's name and a hash of its path,
  * so two clones with a worktree of the same name never share containers.
- * @param prefix - The project prefix (`abastio-dev`).
+ * @param prefix - The project prefix (`acme-dev`).
  * @param root - The worktree.
  * @returns The project name.
  * @example dockerProject("acme-dev", "/repo/.claude/worktrees/feat+42-x") // "acme-dev-feat-42-x-1a2b3c"

@@ -6,8 +6,8 @@
  * group is signalled only if its leader also runs in the worktree: an app started without
  * its own group shares that of whoever launched it (a terminal, Claude, Orca), and then
  * only the app gets the signal. A process outside the worktree is never touched, even on
- * one of its ports, and neither is the group `issue-flow` runs in. Needs `lsof`; without it nothing is stopped. Ported from
- * `stop_apps` in Abastio's `scripts/orca-hooks.sh`.
+ * one of its ports, and neither is the group `issue-flow` runs in.
+ * Needs `lsof`; without it nothing is stopped.
  */
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";

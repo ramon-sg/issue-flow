@@ -2,7 +2,7 @@
  * @file Branch names of issues, with no git, GitHub nor Claude: read the "Slug de rama"
  * block (or the older "Rama sugerida" one, with the whole branch), check that a name fits
  * the issue, find the issue's type, make a slug from the title and render the repo's
- * template. Ported from Abastio's `scripts/lib/issue.sh` and `scripts/lib/project.sh`.
+ * template.
  */
 import type { TypeRules } from "./config.js";
 
@@ -18,8 +18,8 @@ export const SLUG_HEADING = "**Slug de rama";
 export const SLUG_BLOCK_TITLE = "**Slug de rama**";
 
 /**
- * Start of the older block, with the whole branch (`fix/42-cart`), that Abastio and Clean
- * Queen issues still have. It is read, never written.
+ * Start of the older block, with the whole branch (`fix/42-cart`), that issues in the older
+ * format still have. It is read, never written.
  */
 export const BRANCH_HEADING = "**Rama sugerida";
 

@@ -2,8 +2,7 @@
  * @file Locks the worktree while Claude runs (`git worktree lock`), so cleaning worktrees
  * from another terminal does not delete one in use. The reason starts like the one of
  * `claude --worktree`, so tools that respect it respect this one too, and ends with the
- * pid: a lock left by a process that died is taken over. Ported from `lock_worktree` in
- * Abastio's `scripts/start-issue.sh`.
+ * pid: a lock left by a process that died is taken over.
  */
 import { git, worktreeLock } from "./git.js";
 import type { Messages } from "./messages/index.js";

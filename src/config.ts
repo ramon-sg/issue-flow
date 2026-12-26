@@ -63,7 +63,7 @@ export interface FlowConfig {
   art: boolean;
 }
 
-/** The defaults, the same rules Abastio uses. */
+/** The defaults, the same rules older repos already follow. */
 export const DEFAULT_CONFIG: FlowConfig = {
   repo: null,
   baseBranch: null,

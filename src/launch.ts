@@ -3,7 +3,6 @@
  * `claude-repo-guard` when the repo has it: auto mode with its classifier context by
  * default, plain `claude` with `--ask-permissions`, no sandbox nor questions with `--free`,
  * and also without the repo's deny rules with `--free --no-repo-deny`. Each branch keeps its session id, so starting the issue again resumes it.
- * Ported from `launch_session` and `run_claude` in Abastio's `scripts/start-issue.sh`.
  */
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";

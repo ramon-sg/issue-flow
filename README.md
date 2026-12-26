@@ -173,7 +173,7 @@ Lo propio de cada repo (instalar, armar la base, levantar Docker) son **pasos** 
 - **Apps:** el `teardown` detiene los procesos que escuchan en un puerto del bloque y corren dentro del worktree (TERM a su grupo y, a los 5 segundos, KILL). Nunca toca uno de afuera. Necesita `lsof`.
 - **`prune`** pregunta antes de borrar. Nunca toca un worktree con cambios, con commits sin pushear o bloqueado por una sesión de Claude, y revisa cada uno otra vez justo antes de borrarlo. Tampoco borra el de una sub-issue mientras su issue madre tenga otras abiertas, porque lo comparten, y dice por qué.
 
-Los nombres de Docker y los bloques de puertos salen iguales que los de Abastio.
+Los nombres de Docker y los bloques de puertos salen iguales que en los repos anteriores que ya usan estos nombres.
 
 ## Revisar un PR: `issue-flow pr worktree`
 

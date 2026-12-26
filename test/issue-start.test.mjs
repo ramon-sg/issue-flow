@@ -1,6 +1,5 @@
-// Tests of `issue-flow issue start`, with the cases of Abastio's scripts/start-issue.test.sh
-// that do not need the cloud: a real bare origin, the GitHub of fake-github.mjs and the fake
-// claude.
+// Tests of the cases of `issue-flow issue start` that do not need the cloud: a real bare
+// origin, the GitHub of fake-github.mjs and the fake claude.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
