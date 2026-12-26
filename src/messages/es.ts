@@ -890,7 +890,9 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       repeatedField: (name: string): string =>
         `«${name}» está dos veces: deja una sola.`,
       strayField: (name: string): string =>
-        `una línea con «${name}:» no se lee como campo: escríbela como «- ${name}: …», sin sangría, o cambia la frase.`,
+        `una línea con «${name}:» no se lee como campo: los campos van justo después del título, como «- ${name}: …» y sin sangría. Si es parte del texto, cambia la frase.`,
+      repeatedSection: (title: string): string =>
+        `la sección «## ${title}» está dos veces: deja una sola.`,
       extraFolder:
         "sobra esta carpeta: lo que tiene adentro no se lee. Sube sus archivos un nivel.",
       notMarkdown:
@@ -903,8 +905,12 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `el grupo se llama igual que el tema ${path}: cambia el nombre de uno.`,
       unknownTopic: (id: string): string =>
         `nombra el tema «${id}», que no existe: corrige el id o escribe «nada».`,
-      inventsOtherRepo: (id: string, repo: string | null): string =>
-        `«Inventa» solo nombra temas del mismo repo, y «${id}» es de ${repo ?? "el repo principal"}: ponlo en «Espera a» o agrega un tema que conecte los dos.`,
+      inventsOtherRepo: (
+        id: string,
+        repo: string | null,
+        own: string | null,
+      ): string =>
+        `«Inventa» solo nombra temas del mismo repo, y «${id}» es de ${repo ?? "el repo principal"}: ponlo en «Espera a» o agrega un tema que conecte los dos.${repo === null || own === null ? " Si en realidad es el mismo repo, quita «Repo» del que lo tiene." : ""}`,
       waitingCycle: (cycle: string): string =>
         `se espera en círculo: ${cycle}. Quita una de esas esperas.`,
     },

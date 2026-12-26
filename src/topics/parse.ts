@@ -5,8 +5,29 @@
  * both languages.
  */
 import type { Messages } from "../messages/index.js";
-import type { MarkdownFields } from "./fields.js";
-import { readFields, sectionLines, titleOf, toLines } from "./fields.js";
+import {
+  fieldBlockEnd,
+  readFields,
+  sectionLines,
+  titleIndex,
+  titleOf,
+  toLines,
+  withoutFences,
+} from "./fields.js";
+import type { Texts } from "./field-checks.js";
+import {
+  GROUP_FIELDS,
+  GUIDELINE_FIELDS,
+  GUIDELINES_TITLE,
+  PHASE,
+  REPO,
+  TOPIC_FIELDS,
+  emptyPhase,
+  ignoredFields,
+  missingFields,
+  notFields,
+  strayFields,
+} from "./field-checks.js";
 
 /** The folder with one file per topic. */
 export const TOPICS_DIR = "docs/topics";
@@ -68,9 +89,6 @@ export interface ParsedTopics {
   problems: Problem[];
 }
 
-/** The messages of this module. */
-type Texts = Messages["topics"]["parse"];
-
 /** An item read from a file and what is wrong in it. */
 interface Parsed<Item> {
   item: Item;
@@ -84,31 +102,6 @@ interface Located {
   folders: string[];
 }
 
-const PHASE = "Fase";
-const REPO = "Repo";
-
-const TOPIC_FIELDS = {
-  summary: "En simple",
-  waitsFor: "Espera a",
-  invents: "Inventa",
-  doneWhen: "Hecho cuando",
-} as const;
-
-const GROUP_FIELDS = {
-  goal: "Objetivo",
-  outOfScope: "Fuera",
-  order: "Orden",
-} as const;
-
-const GUIDELINES_TITLE = "Ante la duda";
-
-const GUIDELINE_FIELDS = {
-  prioritize: "Priorizar",
-  sources: "Fuentes",
-  neverConcede: "No se concede",
-  stopAndAsk: "Parar y preguntar",
-} as const;
-
 /** The file that explains a folder; never a topic. */
 const README = "README.md";
 
@@ -118,9 +111,6 @@ const EXTENSION = ".md";
 const NONE = "nada";
 
 const REPO_NAME = /^[\w-]+\/(?!\.{1,2}$)[\w.-]+$/u;
-
-/** A line that means to be an optional field but is not written as one. */
-const STRAY = /^\s*(?:[*+-]\s*)?(Repo|Fase)\s*:/iu;
 
 /**
  * Reads every topic and group, and checks each one and how they are chained.
@@ -222,7 +212,9 @@ function parseGroup(
   text: string | undefined,
   t: Texts,
 ): Parsed<TopicGroup> {
-  const { head, fields, rest } = readHead(text ?? "");
+  const lines = toLines(text ?? "");
+  const { block, other } = splitAtFields(lines);
+  const { fields } = readFields(block);
   const section = sectionLines(text ?? "", GUIDELINES_TITLE);
   const title = titleOf(text ?? "");
 
@@ -234,8 +226,16 @@ function parseGroup(
     ...(title === "" ? [t.noTitle] : []),
     ...missingFields(fields, Object.values(GROUP_FIELDS), t),
     ...emptyPhase(fields, t),
-    ...ignoredFields(head, [...Object.values(GROUP_FIELDS), PHASE], t),
-    ...strayFields(rest, t),
+    ...ignoredFields(block, [...Object.values(GROUP_FIELDS), PHASE], t),
+    ...strayFields(
+      [...notFields(block), ...outsideGuidelines(withoutFences(other))],
+      t,
+    ),
+    ...(withoutFences(lines).filter(
+      (line) => line.trimEnd() === `## ${GUIDELINES_TITLE}`,
+    ).length > 1
+      ? [t.repeatedSection(GUIDELINES_TITLE)]
+      : []),
     ...guidelineProblems(section, t),
   ];
 
@@ -263,16 +263,36 @@ function parseGroup(
 }
 
 /**
- * Reads what is before the first `##` of a group, where its fields are.
- * @param text - The content of its `README.md`.
- * @returns Those lines, their fields and the other lines.
+ * Splits a document at the fields right after its title.
+ * @param lines - The whole file.
+ * @returns The lines of that block, and all the others in their order.
  */
-function readHead(text: string): MarkdownFields & { head: string[] } {
-  const lines = toLines(text);
-  const end = lines.findIndex((line) => line.startsWith("## "));
-  const head = end === -1 ? lines : lines.slice(0, end);
+function splitAtFields(lines: string[]): { block: string[]; other: string[] } {
+  const title = titleIndex(lines);
+  const start = title + 1;
+  const end = fieldBlockEnd(lines, start);
 
-  return { head, ...readFields(head) };
+  return {
+    block: lines.slice(start, end),
+    other: [...lines.slice(0, Math.max(title, 0)), ...lines.slice(end)],
+  };
+}
+
+/**
+ * Leaves out the guidelines sections, whose fields are checked on their own.
+ * @param lines - Lines without code blocks.
+ * @returns The lines of the other sections.
+ */
+function outsideGuidelines(lines: string[]): string[] {
+  let inside = false;
+
+  return lines.filter((line) => {
+    if (/^##? /u.test(line)) {
+      inside = line.trimEnd() === `## ${GUIDELINES_TITLE}`;
+    }
+
+    return !inside;
+  });
 }
 
 /**
@@ -305,6 +325,7 @@ function guidelineProblems(section: string[] | null, t: Texts): string[] {
   return [
     ...missingFields(readFields(section).fields, names, t),
     ...ignoredFields(section, names, t),
+    ...strayFields(notFields(withoutFences(section)), t),
   ];
 }
 
@@ -324,11 +345,10 @@ function parseTopic(
   const group = folders[0] ?? null;
   const id = file.slice(file.lastIndexOf("/") + 1, -EXTENSION.length);
   const lines = toLines(text);
-  const { fields, rest } = readFields(lines);
+  const { block, other } = splitAtFields(lines);
+  const { fields } = readFields(block);
   const title = titleOf(text);
-  const titleLine = rest.findIndex((line) => line.startsWith("# "));
-  const body = rest.filter((_line, index) => index !== titleLine);
-  const described = body.some(
+  const described = other.some(
     (line) => line.trim() !== "" && !line.startsWith("#"),
   );
 
@@ -338,9 +358,9 @@ function parseTopic(
   const problems = [
     ...(SLUG.test(id) ? [] : [t.fileSlug]),
     ...(title === "" ? [t.noTitle] : []),
-    ...fieldProblems(lines, fields, groupPhase, t),
+    ...fieldProblems(block, fields, groupPhase, t),
     ...(repo === null || validRepo ? [] : [t.badRepo(repo)]),
-    ...strayFields(body, t),
+    ...strayFields([...notFields(block), ...withoutFences(other)], t),
     ...(described ? [] : [t.noDescription]),
   ];
 
@@ -353,7 +373,10 @@ function parseTopic(
       phase: groupPhase ?? (fields.get(PHASE) || null),
       repo: validRepo ? repo : null,
       ...readValues(fields),
-      description: body.join("\n").trim(),
+      description: other
+        .join("\n")
+        .replace(/^(?:[ \t]*\n)+/u, "")
+        .trimEnd(),
     },
     problems: problems.map((problem) => ({ place: file, text: problem })),
   };
@@ -377,7 +400,7 @@ function readValues(
 
 /**
  * Checks the fields of a topic.
- * @param lines - The whole file.
+ * @param lines - Its block of fields.
  * @param fields - What was read from them.
  * @param groupPhase - The phase its group says, or null.
  * @param t - The messages.
@@ -397,65 +420,6 @@ function fieldProblems(
     ...(groupPhase !== null && fields.has(PHASE) ? [t.extraPhase] : []),
     ...ignoredFields(lines, [...required, REPO, PHASE], t),
   ];
-}
-
-/**
- * Finds the fields that are missing or empty.
- * @param fields - The fields read.
- * @param names - The ones that have to be there.
- * @param t - The messages.
- * @returns One problem per field.
- */
-function missingFields(
-  fields: ReadonlyMap<string, string>,
-  names: string[],
-  t: Texts,
-): string[] {
-  return names
-    .filter((name) => (fields.get(name) ?? "") === "")
-    .map((name) => t.missingField(name));
-}
-
-/**
- * Reports an optional phase written without a value.
- * @param fields - The fields read.
- * @param t - The messages.
- * @returns The problem, or nothing.
- */
-function emptyPhase(fields: ReadonlyMap<string, string>, t: Texts): string[] {
-  return fields.get(PHASE) === "" ? [t.missingField(PHASE)] : [];
-}
-
-/**
- * Finds the fields whose value would be lost: unknown names and repeated ones.
- * @param lines - The lines of a block.
- * @param known - The names that are read in it.
- * @param t - The messages.
- * @returns One problem per name.
- */
-function ignoredFields(lines: string[], known: string[], t: Texts): string[] {
-  const names = lines.flatMap((line) => [...readFields([line]).fields.keys()]);
-  const repeated = names.filter((name, index) => names.indexOf(name) !== index);
-  const unknown = names.filter((name) => !known.includes(name));
-
-  return [
-    ...[...new Set(unknown)].map((name) => t.unknownField(name, known)),
-    ...[...new Set(repeated)].map((name) => t.repeatedField(name)),
-  ];
-}
-
-/**
- * Finds the optional fields written without the shape of a field.
- * @param lines - The lines that are part of no field.
- * @param t - The messages.
- * @returns One problem per line.
- */
-function strayFields(lines: string[], t: Texts): string[] {
-  return lines.flatMap((line) => {
-    const name = STRAY.exec(line)?.[1];
-
-    return name === undefined ? [] : [t.strayField(name)];
-  });
 }
 
 /**
@@ -548,6 +512,7 @@ function badReferences(topics: Topic[], t: Texts): Problem[] {
         t.inventsOtherRepo(
           id,
           topics.find((other) => other.id === id)?.repo ?? null,
+          repo,
         ),
       );
 

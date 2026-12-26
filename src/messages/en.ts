@@ -792,7 +792,9 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `"${name}" is not a field that is read here. Use one of: ${known.join(", ")}; or write the line without the "- Name: value" shape.`,
       repeatedField: (name) => `"${name}" is there twice: keep one.`,
       strayField: (name) =>
-        `a line with "${name}:" is not read as a field: write it as "- ${name}: …", not indented, or reword it.`,
+        `a line with "${name}:" is not read as a field: fields go right after the title, as "- ${name}: …" and not indented. If it is part of the text, reword it.`,
+      repeatedSection: (title) =>
+        `the "## ${title}" section is there twice: keep one.`,
       extraFolder:
         "remove this folder: what is inside is not read. Move its files up one level.",
       notMarkdown:
@@ -805,8 +807,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `the group is named like the topic ${path}: rename one.`,
       unknownTopic: (id) =>
         `names the topic "${id}", which does not exist: fix the id or write "nada".`,
-      inventsOtherRepo: (id, repo) =>
-        `"Inventa" only names topics of the same repo, and "${id}" is in ${repo ?? "the main repo"}: put it in "Espera a" or add a topic that connects both.`,
+      inventsOtherRepo: (id, repo, own) =>
+        `"Inventa" only names topics of the same repo, and "${id}" is in ${repo ?? "the main repo"}: put it in "Espera a" or add a topic that connects both.${repo === null || own === null ? ' If it is in fact the same repo, remove "Repo" from the one that has it.' : ""}`,
       waitingCycle: (cycle) =>
         `they wait in a circle: ${cycle}. Remove one of those waits.`,
     },

@@ -13,6 +13,9 @@ const CONTINUATION = /^\s+\S/u;
 /** The title of a document. */
 const TITLE = /^# (\S.*)$/u;
 
+/** The line that opens or closes a code block, with its marks. */
+const CODE_FENCE = /^\s*(`{3,}|~{3,})(.*)$/u;
+
 /** A heading that ends a `##` section. */
 const SECTION_END = /^##? /u;
 
@@ -36,6 +39,64 @@ export interface MarkdownFields {
  */
 export function toLines(text: string): string[] {
   return text.replace(/^\uFEFF/u, "").split(/\r?\n/u);
+}
+
+/**
+ * The lines with the code blocks blanked, so what is inside them is not read as a title,
+ * a heading or a field. Each line keeps its position.
+ * @param lines - The lines of a text.
+ * @returns As many lines, empty from each opening fence to its closing one.
+ * @example withoutFences(["```", "# no", "```"]) // ["", "", ""]
+ */
+export function withoutFences(lines: string[]): string[] {
+  let open = "";
+
+  return lines.map((line) => {
+    const [, marks, after] = CODE_FENCE.exec(line) ?? [];
+
+    if (open === "") {
+      open = marks ?? "";
+
+      return open === "" ? line : "";
+    }
+
+    if (marks?.startsWith(open) && after?.trim() === "") open = "";
+
+    return "";
+  });
+}
+
+/**
+ * Where the title is.
+ * @param lines - The lines of a text.
+ * @returns The position of the first `# ` heading outside code blocks; -1 without one.
+ * @example titleIndex(["", "# Agents"]) // 1
+ */
+export function titleIndex(lines: string[]): number {
+  return withoutFences(lines).findIndex((line) => TITLE.test(line));
+}
+
+/**
+ * Where the block of fields that starts at a line ends: it holds field lines, their
+ * indented continuations and blank lines, and any other line ends it.
+ * @param lines - The lines of a text.
+ * @param start - The first line of the block.
+ * @returns The position of the first line after it.
+ * @example fieldBlockEnd(["- Orden: a", "", "Prose."], 0) // 2
+ */
+export function fieldBlockEnd(lines: string[], start: number): number {
+  let open = false;
+  let end = start;
+
+  for (const line of lines.slice(start)) {
+    if (FIELD.test(line)) open = true;
+    else if (line.trim() === "") open = false;
+    else if (!open || !CONTINUATION.test(line)) break;
+
+    end += 1;
+  }
+
+  return end;
 }
 
 /**
@@ -75,7 +136,8 @@ export function readFields(lines: string[]): MarkdownFields {
  * @example titleOf("# Agents") // "Agents"
  */
 export function titleOf(text: string): string {
-  const line = toLines(text).find((candidate) => TITLE.test(candidate)) ?? "";
+  const lines = toLines(text);
+  const line = lines[titleIndex(lines)] ?? "";
 
   return TITLE.exec(line)?.[1]?.trim() ?? "";
 }
@@ -89,12 +151,15 @@ export function titleOf(text: string): string {
  */
 export function sectionLines(text: string, title: string): string[] | null {
   const lines = toLines(text);
-  const start = lines.findIndex((line) => line.trimEnd() === `## ${title}`);
+  const visible = withoutFences(lines);
+  const start = visible.findIndex((line) => line.trimEnd() === `## ${title}`);
 
   if (start === -1) return null;
 
   const body = lines.slice(start + 1);
-  const end = body.findIndex((line) => SECTION_END.test(line));
+  const end = visible
+    .slice(start + 1)
+    .findIndex((line) => SECTION_END.test(line));
 
   return end === -1 ? body : body.slice(0, end);
 }

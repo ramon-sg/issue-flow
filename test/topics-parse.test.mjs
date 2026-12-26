@@ -373,3 +373,107 @@ test("readFields, titleOf, sectionLines and frontmatter accept CRLF", () => {
   assert.equal(frontmatter("# T\ntopic: a").size, 0);
   assert.equal(frontmatter("---\ntopic: a").size, 0);
 });
+
+test("I1: an indented line written as a known field is reported", () => {
+  for (const [line, name] of [
+    ["  - Repo: acme/x", "Repo"],
+    ["  Fase: dos", "Fase"],
+    ["  - espera a: board", "Espera a"],
+    ["  Fuentes: el plan", "Fuentes"],
+  ])
+    only(group({ [MAC]: withFields(line) }).problems, MAC, `«- ${name}:`);
+
+  only(
+    parse({ [README]: GROUP.replace("servidor", "servidor\n  Fase: uno") })
+      .problems,
+    "docs/topics/agents",
+    "«- Fase:",
+  );
+  only(
+    parse({
+      [README]: GROUP.replace("deshacer", "deshacer\n  - Fuentes: el plan"),
+    }).problems,
+    "docs/topics/agents",
+    "«- Fuentes:",
+  );
+});
+
+test("I2: fields are only the block after the title; the rest is the description", () => {
+  const description = [
+    "Reutiliza el servidor.",
+    "- See https://example.com/x",
+    "- Nota: con cuidado",
+    "",
+    "```md",
+    "# not a title",
+    "- Repo: acme/other",
+    "- Espera a: ghost",
+    "```",
+  ].join("\n");
+  const { topics, problems } = group({
+    [MAC]: TOPIC.replace("Reutiliza el servidor.", description),
+  });
+
+  assert.deepEqual(problems, []);
+  assert.equal(topics[0].description, description);
+  assert.equal(topics[0].repo, null);
+  assert.deepEqual(topics[0].waitsFor, []);
+
+  const late = group({ [MAC]: `${TOPIC}\n- Repo: acme/widgets\n` });
+
+  only(late.problems, MAC, "«- Repo:", "título");
+  assert.equal(late.topics[0].repo, null);
+  assert.ok(late.topics[0].description.endsWith("- Repo: acme/widgets"));
+
+  const spaced = group({
+    [MAC]: TOPIC.replace("- Inventa", "\n- Inventa"),
+  });
+
+  assert.deepEqual(spaced.problems, []);
+});
+
+test("M1: a field written in bold is reported", () => {
+  for (const line of ["**Repo:** acme/x", "* **Repo**: acme/x"]) {
+    only(group({ [MAC]: `${TOPIC}${line}\n` }).problems, MAC, "«- Repo:");
+    only(group({ [MAC]: withFields(line) }).problems, MAC, "«- Repo:");
+  }
+});
+
+test("M2: a group's field in another section, or its section twice", () => {
+  const place = "docs/topics/agents";
+  const free = "\n## Notas\n\n- Ver: https://example.com\n- Otra cosa\n";
+
+  assert.deepEqual(parse({ [README]: GROUP + free }).problems, []);
+  only(
+    parse({ [README]: `${GROUP}${free}- Fase: uno\n` }).problems,
+    place,
+    "«- Fase:",
+  );
+  only(
+    parse({
+      [README]: `${GROUP}${free}\n## Ante la duda\n\n- Priorizar: otra\n`,
+    }).problems,
+    place,
+    "## Ante la duda",
+  );
+});
+
+test("M3: a comment in a code fence is not the title nor a heading", () => {
+  const fenced = "```sh\n# install\n## Ante la duda\n```\n";
+
+  assert.equal(titleOf(`${fenced}# Real\n`), "Real");
+  assert.equal(titleOf(fenced), "");
+  assert.equal(sectionLines(fenced, "Ante la duda"), null);
+});
+
+test("M4: inventing across repos says what to do if one has no Repo", () => {
+  const board = TOPIC.replace("Inventa: nada", "Inventa: connect-mac");
+  const files = { [MAC]: withFields("- Repo: acme/widgets"), [BOARD]: board };
+
+  only(group(files).problems, BOARD, "quita «Repo»");
+  only(
+    parse({ [README]: GROUP, ...files }, "en").problems,
+    BOARD,
+    'remove "Repo"',
+  );
+});
