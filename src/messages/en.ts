@@ -1,6 +1,9 @@
 /** @file The English messages: the text the CLI always had. */
 import type { Messages } from "./es.js";
 
+/** The word of the mark, apart so that no check reads these texts as marks. */
+const CONCESSION = "CONCESSION";
+
 export const en: Messages = {
   usage: {
     main: `Usage:
@@ -862,6 +865,24 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `"Se retoma" cannot be "${value}": write "tema <id>", "fecha YYYY-MM-DD" or "señal: <something noticeable>", optionally followed by " — " and the reason.`,
       strayField: (name: string): string =>
         `a line with "${name}:" is not read as a field: fields go right after the title, as "- ${name}: …" and without indentation. If it is part of the text, reword it.`,
+    },
+    marks: {
+      noStub:
+        'a stub without its mark: write "STUB(<who uses it>, <who delivers it>)" in a comment within its first 10 lines.',
+      badStub: (written) =>
+        `"${written}" is badly written: it is "STUB(<who uses it>, <who delivers it>)", with the ids of two topics.`,
+      sameStub: (id) =>
+        `the mark names the topic "${id}" twice: it takes who uses it and who delivers it.`,
+      unknownTopic: (id) =>
+        `the mark names the topic "${id}", which does not exist: fix the id.`,
+      noFile: (line, slug) =>
+        `line ${line}: "${CONCESSION}(${slug})" has no file in docs/topics/concessions/: create it or remove the mark.`,
+      badMark: (line, written) =>
+        `line ${line}: "${CONCESSION}(${written})" is badly written: only the slug of the concession goes between the parentheses.`,
+      paidMark: (line, slug) =>
+        `line ${line}: the concession "${slug}" is already paid: remove the mark.`,
+      unmarked: (slug) =>
+        `"${CONCESSION}(${slug}): <what is missing>" is missing where it was left short; if there is nothing to mark, add "code: none" to the frontmatter.`,
     },
   },
   lang: {

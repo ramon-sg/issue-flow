@@ -11,6 +11,9 @@ function stateWord(state: string): string {
       : state;
 }
 
+/** The word of the mark, apart so that no check reads these texts as marks. */
+const CONCESSION = "CONCESSION";
+
 export const es = {
   usage: {
     main: `Uso:
@@ -964,6 +967,24 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `«Se retoma» no puede ser «${value}»: escribe «tema <id>», «fecha AAAA-MM-DD» o «señal: <algo que se note>», y si quieres, « — » y el motivo.`,
       strayField: (name: string): string =>
         `una línea con «${name}:» no se lee como campo: los campos van justo después del título, como «- ${name}: …» y sin sangría. Si es parte del texto, cambia la frase.`,
+    },
+    marks: {
+      noStub:
+        "es un stub sin su marca: escribe «STUB(<quien lo usa>, <quien lo entrega>)» en un comentario de sus primeras 10 líneas.",
+      badStub: (written: string): string =>
+        `«${written}» está mal escrita: va «STUB(<quien lo usa>, <quien lo entrega>)», con los ids de dos temas.`,
+      sameStub: (id: string): string =>
+        `la marca nombra dos veces el tema «${id}»: va quien lo usa y quien lo entrega.`,
+      unknownTopic: (id: string): string =>
+        `la marca nombra el tema «${id}», que no existe: corrige el id.`,
+      noFile: (line: number, slug: string): string =>
+        `línea ${line}: «${CONCESSION}(${slug})» no tiene su archivo en docs/topics/concessions/: créalo o quita la marca.`,
+      badMark: (line: number, written: string): string =>
+        `línea ${line}: «${CONCESSION}(${written})» está mal escrita: entre los paréntesis va solo el slug de la concesión.`,
+      paidMark: (line: number, slug: string): string =>
+        `línea ${line}: la concesión «${slug}» ya está pagada: quita la marca.`,
+      unmarked: (slug: string): string =>
+        `falta «${CONCESSION}(${slug}): <qué falta>» donde quedó a medias; si no hay nada que marcar, agrega «code: none» al frontmatter.`,
     },
   },
   lang: {
