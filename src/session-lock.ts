@@ -53,13 +53,26 @@ export function isStale(reason: string): boolean {
  * @returns Whether this process holds the lock and whether another session does.
  * @example lockWorktree(root, wt, console.error, messages("en"))
  */
-export function lockWorktree(mainRoot: string, workDir: string, say: (text: string) => void, t: Messages): Lock {
+export function lockWorktree(
+  mainRoot: string,
+  workDir: string,
+  say: (text: string) => void,
+  t: Messages,
+): Lock {
   const reason = worktreeLock(mainRoot, workDir);
   if (reason !== null && isStale(reason)) {
     say(t.start.warn.lockTakeover(reason));
     git(mainRoot, ["worktree", "unlock", workDir]);
   }
-  if (git(mainRoot, ["worktree", "lock", "--reason", `${LOCK_REASON} ${process.pid}`, workDir]).ok)
+  if (
+    git(mainRoot, [
+      "worktree",
+      "lock",
+      "--reason",
+      `${LOCK_REASON} ${process.pid}`,
+      workDir,
+    ]).ok
+  )
     return { mine: true, shared: false };
   say(t.start.warn.lockShared);
   return { mine: false, shared: true };
@@ -72,7 +85,11 @@ export function lockWorktree(mainRoot: string, workDir: string, say: (text: stri
  * @param lock - The lock.
  * @example unlockWorktree(root, wt, lock)
  */
-export function unlockWorktree(mainRoot: string, workDir: string, lock: Lock): void {
+export function unlockWorktree(
+  mainRoot: string,
+  workDir: string,
+  lock: Lock,
+): void {
   if (!lock.mine) return;
   git(mainRoot, ["worktree", "unlock", workDir]);
   lock.mine = false;

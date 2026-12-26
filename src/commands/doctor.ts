@@ -8,7 +8,14 @@
  * and `issue-flow apply` (with the runner of runner.json) when the version is this one but its files fell behind. `--json`
  * prints the checks for `agent-kitchen`, which adds those of the skills and the other tools.
  */
-import { checkRunner, checkToolPins, effectiveRunner, type Check as LibraryCheck, type Runner, type RunnerConfig } from "@ramon-sg/runner";
+import {
+  checkRunner,
+  checkToolPins,
+  effectiveRunner,
+  type Check as LibraryCheck,
+  type Runner,
+  type RunnerConfig,
+} from "@ramon-sg/runner";
 import { CONFIG_PATH, ConfigError } from "../config-base.js";
 import { loadConfig } from "../config.js";
 import { locateRepo } from "../git.js";
@@ -17,9 +24,26 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Output } from "../output.js";
 import { dependencyVersion, GITHUB_REST, reaches } from "../package-edits.js";
-import { FLOW_OWNED, applyCommand, flowScripts, readRunnerFile } from "../runner-file.js";
-import { HOOK_EVENTS, hookCommand, hookVersions, ourHookCommands } from "../settings-hooks.js";
-import { isStaleSchema, ownVersions, PACKAGE, readJson, SETTINGS_FILE, SetupError } from "../setup-files.js";
+import {
+  FLOW_OWNED,
+  applyCommand,
+  flowScripts,
+  readRunnerFile,
+} from "../runner-file.js";
+import {
+  HOOK_EVENTS,
+  hookCommand,
+  hookVersions,
+  ourHookCommands,
+} from "../settings-hooks.js";
+import {
+  isStaleSchema,
+  ownVersions,
+  PACKAGE,
+  readJson,
+  SETTINGS_FILE,
+  SetupError,
+} from "../setup-files.js";
 
 /** One check: whether it passed, and what it found or what fixes it. */
 interface Check {
@@ -36,8 +60,15 @@ interface Check {
  * @param t - The messages.
  * @returns The hint.
  */
-function fix(pinned: string | null, version: string, runner: Runner | null, t: Messages): string {
-  return pinned === version ? t.doctor.runApply(applyCommand(runner, version)) : t.doctor.runAgentKitchen;
+function fix(
+  pinned: string | null,
+  version: string,
+  runner: Runner | null,
+  t: Messages,
+): string {
+  return pinned === version
+    ? t.doctor.runApply(applyCommand(runner, version))
+    : t.doctor.runAgentKitchen;
 }
 
 /**
@@ -48,7 +79,12 @@ function fix(pinned: string | null, version: string, runner: Runner | null, t: M
  * @param t - The messages.
  * @returns The check.
  */
-function configCheck(root: string, hint: string, version: string, t: Messages): Check {
+function configCheck(
+  root: string,
+  hint: string,
+  version: string,
+  t: Messages,
+): Check {
   try {
     loadConfig(root, t);
   } catch (error) {
@@ -56,7 +92,13 @@ function configCheck(root: string, hint: string, version: string, t: Messages): 
     return { name: CONFIG_PATH, ok: false, detail: error.message };
   }
   const stale = isStaleSchema(readJson(root, CONFIG_PATH, t)?.$schema, version);
-  return stale ? { name: CONFIG_PATH, ok: false, detail: t.doctor.staleSchema(version, hint) } : { name: CONFIG_PATH, ok: true, detail: t.doctor.valid };
+  return stale
+    ? {
+        name: CONFIG_PATH,
+        ok: false,
+        detail: t.doctor.staleSchema(version, hint),
+      }
+    : { name: CONFIG_PATH, ok: true, detail: t.doctor.valid };
 }
 
 /**
@@ -64,7 +106,9 @@ function configCheck(root: string, hint: string, version: string, t: Messages): 
  * @param root - The repo.
  * @returns The config (null if missing), or the error message if it cannot be used.
  */
-function readRunner(root: string): { config: RunnerConfig | null } | { error: string } {
+function readRunner(
+  root: string,
+): { config: RunnerConfig | null } | { error: string } {
   try {
     return { config: readRunnerFile(root) };
   } catch (error) {
@@ -80,7 +124,11 @@ function readRunner(root: string): { config: RunnerConfig | null } | { error: st
  * @returns Our checks.
  */
 function fromLibrary(checks: LibraryCheck[], name?: string): Check[] {
-  return checks.map((check) => ({ name: name ?? check.name, ok: check.status !== "fail", detail: check.detail }));
+  return checks.map((check) => ({
+    name: name ?? check.name,
+    ok: check.status !== "fail",
+    detail: check.detail,
+  }));
 }
 
 /**
@@ -91,18 +139,47 @@ function fromLibrary(checks: LibraryCheck[], name?: string): Check[] {
  * @param t - The messages.
  * @returns The checks.
  */
-function toolChecks(root: string, versions: { issueFlow: string; githubRest: string }, t: Messages): Check[] {
+function toolChecks(
+  root: string,
+  versions: { issueFlow: string; githubRest: string },
+  t: Messages,
+): Check[] {
   const read = readRunner(root);
-  if ("error" in read) return [PACKAGE, GITHUB_REST].map((name) => ({ name, ok: false, detail: read.error }));
+  if ("error" in read)
+    return [PACKAGE, GITHUB_REST].map((name) => ({
+      name,
+      ok: false,
+      detail: read.error,
+    }));
   const tools = read.config?.tools ?? {};
   const runner = read.config === null ? null : effectiveRunner(read.config);
   const flow = Object.hasOwn(tools, PACKAGE) ? (tools[PACKAGE] ?? null) : null;
-  const rest = Object.hasOwn(tools, GITHUB_REST) ? (tools[GITHUB_REST] ?? null) : null;
+  const rest = Object.hasOwn(tools, GITHUB_REST)
+    ? (tools[GITHUB_REST] ?? null)
+    : null;
   const version = versions.issueFlow;
-  const restDetail = rest === null ? t.doctor.restMissing(fix(flow, version, runner, t)) : reaches(rest, versions.githubRest) ? rest : t.doctor.restOld(rest, versions.githubRest);
+  const restDetail =
+    rest === null
+      ? t.doctor.restMissing(fix(flow, version, runner, t))
+      : reaches(rest, versions.githubRest)
+        ? rest
+        : t.doctor.restOld(rest, versions.githubRest);
   return [
-    { name: PACKAGE, ok: flow === version, detail: flow === null ? t.doctor.flowMissing(t.doctor.runAgentKitchen) : flow === version ? version : t.doctor.flowOther(flow, version, t.doctor.runAgentKitchen) },
-    { name: GITHUB_REST, ok: rest !== null && reaches(rest, versions.githubRest), detail: restDetail },
+    {
+      name: PACKAGE,
+      ok: flow === version,
+      detail:
+        flow === null
+          ? t.doctor.flowMissing(t.doctor.runAgentKitchen)
+          : flow === version
+            ? version
+            : t.doctor.flowOther(flow, version, t.doctor.runAgentKitchen),
+    },
+    {
+      name: GITHUB_REST,
+      ok: rest !== null && reaches(rest, versions.githubRest),
+      detail: restDetail,
+    },
   ];
 }
 
@@ -113,10 +190,27 @@ function toolChecks(root: string, versions: { issueFlow: string; githubRest: str
  * @param t - The messages.
  * @returns The checks.
  */
-function pinChecks(root: string, settings: Record<string, unknown> | null, t: Messages): Check[] {
+function pinChecks(
+  root: string,
+  settings: Record<string, unknown> | null,
+  t: Messages,
+): Check[] {
   const scripts = readJson(root, "package.json", t)?.scripts;
-  const ours = typeof scripts === "object" && scripts !== null ? Object.values(scripts).filter((text): text is string => typeof text === "string" && text.includes(FLOW_OWNED)) : [];
-  return fromLibrary(checkToolPins(root, PACKAGE, [...ourHookCommands(settings), ...ours, ...adapterCommands(root)]), t.doctor.pinsName);
+  const ours =
+    typeof scripts === "object" && scripts !== null
+      ? Object.values(scripts).filter(
+          (text): text is string =>
+            typeof text === "string" && text.includes(FLOW_OWNED),
+        )
+      : [];
+  return fromLibrary(
+    checkToolPins(root, PACKAGE, [
+      ...ourHookCommands(settings),
+      ...ours,
+      ...adapterCommands(root),
+    ]),
+    t.doctor.pinsName,
+  );
 }
 
 /**
@@ -130,15 +224,28 @@ function adapterCommands(root: string): string[] {
   const paseo = join(root, "paseo.json");
   if (existsSync(paseo)) {
     try {
-      const worktree = (JSON.parse(readFileSync(paseo, "utf8")) as { worktree?: { setup?: unknown; teardown?: unknown } } | null)?.worktree;
+      const worktree = (
+        JSON.parse(readFileSync(paseo, "utf8")) as {
+          worktree?: { setup?: unknown; teardown?: unknown };
+        } | null
+      )?.worktree;
       const { setup, teardown } = worktree ?? {};
-      for (const item of [...(Array.isArray(setup) ? setup : [setup]), teardown]) if (typeof item === "string") texts.push(item);
+      for (const item of [
+        ...(Array.isArray(setup) ? setup : [setup]),
+        teardown,
+      ])
+        if (typeof item === "string") texts.push(item);
     } catch {
       // NOTE: a file that is not ours to parse is not ours to judge.
     }
   }
   const orca = join(root, "orca.yaml");
-  if (existsSync(orca)) texts.push(...readFileSync(orca, "utf8").split("\n").filter((line) => line.includes(FLOW_OWNED)));
+  if (existsSync(orca))
+    texts.push(
+      ...readFileSync(orca, "utf8")
+        .split("\n")
+        .filter((line) => line.includes(FLOW_OWNED)),
+    );
   return texts;
 }
 
@@ -155,14 +262,29 @@ function scriptChecks(root: string, hint: string, t: Messages): Check[] {
   const runner = effectiveRunner(read.config);
   const scripts = readJson(root, "package.json", t)?.scripts;
   if (typeof scripts !== "object" || scripts === null) return [];
-  const pinned = Object.hasOwn(read.config.tools, PACKAGE) ? read.config.tools[PACKAGE] : undefined;
+  const pinned = Object.hasOwn(read.config.tools, PACKAGE)
+    ? read.config.tools[PACKAGE]
+    : undefined;
   if (pinned === undefined) return [];
-  return Object.entries(flowScripts(runner, pinned)).flatMap(([name, command]) => {
-    const found = (scripts as Record<string, unknown>)[name];
-    if (typeof found !== "string" || !found.includes(FLOW_OWNED) || found === command) return [];
-    if (!found.includes(`${FLOW_OWNED}${pinned}`)) return [];
-    return [{ name: t.doctor.pinsName, ok: false, detail: t.doctor.scriptRunner(name, runner, hint) }];
-  });
+  return Object.entries(flowScripts(runner, pinned)).flatMap(
+    ([name, command]) => {
+      const found = (scripts as Record<string, unknown>)[name];
+      if (
+        typeof found !== "string" ||
+        !found.includes(FLOW_OWNED) ||
+        found === command
+      )
+        return [];
+      if (!found.includes(`${FLOW_OWNED}${pinned}`)) return [];
+      return [
+        {
+          name: t.doctor.pinsName,
+          ok: false,
+          detail: t.doctor.scriptRunner(name, runner, hint),
+        },
+      ];
+    },
+  );
 }
 
 /**
@@ -174,7 +296,13 @@ function scriptChecks(root: string, hint: string, t: Messages): Check[] {
  * @param t - The messages.
  * @returns The checks.
  */
-function hookChecks(root: string, settings: Record<string, unknown> | null, version: string, hint: string, t: Messages): Check[] {
+function hookChecks(
+  root: string,
+  settings: Record<string, unknown> | null,
+  version: string,
+  hint: string,
+  t: Messages,
+): Check[] {
   const read = readRunner(root);
   const runner = effectiveRunner("config" in read ? read.config : null);
   const commands = ourHookCommands(settings);
@@ -182,9 +310,16 @@ function hookChecks(root: string, settings: Record<string, unknown> | null, vers
   return HOOK_EVENTS.map((event) => {
     const found = versions[event] ?? null;
     const name = t.doctor.hookName(event);
-    if (found === null) return { name, ok: false, detail: t.doctor.hookMissing(SETTINGS_FILE, hint) };
-    if (found !== version) return { name, ok: false, detail: t.doctor.hookAt(found, version, hint) };
-    if (!commands.includes(hookCommand(event, runner, version))) return { name, ok: false, detail: t.doctor.hookRunner(runner, hint) };
+    if (found === null)
+      return {
+        name,
+        ok: false,
+        detail: t.doctor.hookMissing(SETTINGS_FILE, hint),
+      };
+    if (found !== version)
+      return { name, ok: false, detail: t.doctor.hookAt(found, version, hint) };
+    if (!commands.includes(hookCommand(event, runner, version)))
+      return { name, ok: false, detail: t.doctor.hookRunner(runner, hint) };
     return { name, ok: true, detail: version };
   });
 }
@@ -198,8 +333,17 @@ function hookChecks(root: string, settings: Record<string, unknown> | null, vers
  */
 function legacyCheck(root: string, hint: string, t: Messages): Check {
   const pkg = readJson(root, "package.json", t);
-  const left = [PACKAGE, GITHUB_REST].filter((name) => dependencyVersion(pkg, name) !== null);
-  return { name: "devDependencies", ok: left.length === 0, detail: left.length === 0 ? t.doctor.noLegacy : t.doctor.legacyLeft(left.join(", "), hint) };
+  const left = [PACKAGE, GITHUB_REST].filter(
+    (name) => dependencyVersion(pkg, name) !== null,
+  );
+  return {
+    name: "devDependencies",
+    ok: left.length === 0,
+    detail:
+      left.length === 0
+        ? t.doctor.noLegacy
+        : t.doctor.legacyLeft(left.join(", "), hint),
+  };
 }
 
 /**
@@ -221,8 +365,16 @@ export function doctor(cwd: string, json: boolean, out: Output): number {
   let checks: Check[];
   try {
     const read = readRunner(root);
-    const pinned = "config" in read ? (read.config?.tools[PACKAGE] ?? null) : null;
-    const hint = fix(pinned, versions.issueFlow, "config" in read && read.config !== null ? effectiveRunner(read.config) : null, t);
+    const pinned =
+      "config" in read ? (read.config?.tools[PACKAGE] ?? null) : null;
+    const hint = fix(
+      pinned,
+      versions.issueFlow,
+      "config" in read && read.config !== null
+        ? effectiveRunner(read.config)
+        : null,
+      t,
+    );
     const settings = readJson(root, SETTINGS_FILE, t);
     checks = [
       configCheck(root, hint, versions.issueFlow, t),
@@ -238,6 +390,8 @@ export function doctor(cwd: string, json: boolean, out: Output): number {
     checks = [{ name: t.doctor.filesName, ok: false, detail: error.message }];
   }
   if (json) out.stdout(`${JSON.stringify(checks)}\n`);
-  else for (const check of checks) out.stdout(`${check.ok ? "✓" : "✗"} ${check.name}: ${check.detail}\n`);
+  else
+    for (const check of checks)
+      out.stdout(`${check.ok ? "✓" : "✗"} ${check.name}: ${check.detail}\n`);
   return checks.every((check) => check.ok) ? 0 : 1;
 }

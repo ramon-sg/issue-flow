@@ -7,14 +7,26 @@ import { appendFileSync, readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
 if (args[0] === "auth") {
-  appendFileSync(process.env.FAKE_GH_LOG, `${JSON.stringify({ method: "auth", path: args[1] })}\n`);
+  appendFileSync(
+    process.env.FAKE_GH_LOG,
+    `${JSON.stringify({ method: "auth", path: args[1] })}\n`,
+  );
   const setup = process.env.FAKE_GH_SETUP_GIT;
-  process.exit(setup === undefined ? 0 : (spawnSync("sh", ["-c", setup], { stdio: "inherit" }).status ?? 1));
+  process.exit(
+    setup === undefined
+      ? 0
+      : (spawnSync("sh", ["-c", setup], { stdio: "inherit" }).status ?? 1),
+  );
 }
 const method = args[2];
 const path = args[3];
-const body = args.includes("--input") ? JSON.parse(readFileSync(0, "utf8")) : undefined;
-appendFileSync(process.env.FAKE_GH_LOG, `${JSON.stringify({ method, path, body })}\n`);
+const body = args.includes("--input")
+  ? JSON.parse(readFileSync(0, "utf8"))
+  : undefined;
+appendFileSync(
+  process.env.FAKE_GH_LOG,
+  `${JSON.stringify({ method, path, body })}\n`,
+);
 if (process.env.FAKE_GH_WORLD) {
   const { handle } = await import("./fake-github.mjs");
   handle(method, path, body);
@@ -29,6 +41,8 @@ if (route === undefined) {
 const status = route.status ?? 200;
 process.stdout.write(JSON.stringify(route.body ?? {}));
 if (status >= 300) {
-  process.stderr.write(`gh: ${route.body?.message ?? "error"} (HTTP ${status})\n`);
+  process.stderr.write(
+    `gh: ${route.body?.message ?? "error"} (HTTP ${status})\n`,
+  );
   process.exit(1);
 }

@@ -9,7 +9,11 @@ import type { PrKind, StartMode, TitleDrift } from "./issue-text.js";
 import type { Permissions } from "./launch.js";
 import type { Launch } from "./launch-as.js";
 import type { Output } from "./output.js";
-import { type Runner, effectiveRunner, toolCommandText } from "@ramon-sg/runner";
+import {
+  type Runner,
+  effectiveRunner,
+  toolCommandText,
+} from "@ramon-sg/runner";
 import { locateRepo } from "./git.js";
 import { FREE_SCRIPT, START_SCRIPT } from "./package-edits.js";
 import { readRunnerFile } from "./runner-file.js";
@@ -93,8 +97,13 @@ function pinnedFlow(cwd: string): { runner: Runner; version: string } | null {
   try {
     const root = locateRepo(cwd)?.mainRoot;
     const config = root === undefined ? null : readRunnerFile(root);
-    const version = config !== null && Object.hasOwn(config.tools, PACKAGE) ? config.tools[PACKAGE] : undefined;
-    return config === null || version === undefined ? null : { runner: effectiveRunner(config), version };
+    const version =
+      config !== null && Object.hasOwn(config.tools, PACKAGE)
+        ? config.tools[PACKAGE]
+        : undefined;
+    return config === null || version === undefined
+      ? null
+      : { runner: effectiveRunner(config), version };
   } catch (error) {
     if (error instanceof SetupError) return null;
     throw error;
@@ -110,20 +119,41 @@ function pinnedFlow(cwd: string): { runner: Runner; version: string } | null {
  * @returns The command.
  * @example again({ number: 42, launchedAs: { manager: null, script: null, flags: [] } }) // "issue-flow issue start 42"
  */
-export function again(options: Pick<StartOptions, "number" | "launchedAs" | "cwd">, extra = ""): string {
+export function again(
+  options: Pick<StartOptions, "number" | "launchedAs" | "cwd">,
+  extra = "",
+): string {
   const { manager, flags: launched } = options.launchedAs;
   // --cloud does not go with the permission flags, and the free script implies them: a resume that repeated them would fail.
   const cloud = extra === "--cloud";
-  const flags = cloud ? launched.filter((flag) => !CLOUD_DROPPED.includes(flag)) : launched;
-  const script = cloud && options.launchedAs.script === FREE_SCRIPT ? START_SCRIPT : options.launchedAs.script;
+  const flags = cloud
+    ? launched.filter((flag) => !CLOUD_DROPPED.includes(flag))
+    : launched;
+  const script =
+    cloud && options.launchedAs.script === FREE_SCRIPT
+      ? START_SCRIPT
+      : options.launchedAs.script;
   const rest = [...flags, ...(extra === "" ? [] : [extra])];
   if (manager === null || script === null) {
     const flow = pinnedFlow(options.cwd);
-    const words = [String(options.number), ...rest.flatMap((flag) => flag.split(" "))];
+    const words = [
+      String(options.number),
+      ...rest.flatMap((flag) => flag.split(" ")),
+    ];
     if (flow === null) return ["issue-flow issue start", ...words].join(" ");
-    return toolCommandText(flow.runner, PACKAGE, flow.version, ["issue", "start", ...words]);
+    return toolCommandText(flow.runner, PACKAGE, flow.version, [
+      "issue",
+      "start",
+      ...words,
+    ]);
   }
   const args = [String(options.number), ...rest];
-  if (manager === "npm") return ["npm run", script, ...(rest.length > 0 ? ["--"] : []), ...args].join(" ");
+  if (manager === "npm")
+    return [
+      "npm run",
+      script,
+      ...(rest.length > 0 ? ["--"] : []),
+      ...args,
+    ].join(" ");
   return [manager === "bun" ? "bun run" : manager, script, ...args].join(" ");
 }

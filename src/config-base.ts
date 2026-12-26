@@ -47,7 +47,12 @@ export function onlyKeys(
   for (const key of Object.keys(value)) {
     if (key === "$schema" && where === "") continue;
     if (!known.includes(key))
-      throw configError(t.config.unknownKey(where === "" ? key : `${where}.${key}`, known.join(", ")));
+      throw configError(
+        t.config.unknownKey(
+          where === "" ? key : `${where}.${key}`,
+          known.join(", "),
+        ),
+      );
   }
 }
 

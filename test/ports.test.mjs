@@ -3,23 +3,46 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dockerProject, sanitizeLabel } from "../dist/docker.js";
-import { claimPortBase, defaultPortBase, machineName, isPortBase, nextPortBase, PORT_BASE_FILE, releasePortClaims } from "../dist/ports.js";
+import {
+  claimPortBase,
+  defaultPortBase,
+  machineName,
+  isPortBase,
+  nextPortBase,
+  PORT_BASE_FILE,
+  releasePortClaims,
+} from "../dist/ports.js";
 import { DEFAULT_PORTS } from "../dist/worktree-config.js";
 
 const WT = "/repo/.claude/worktrees/feat+214-odoo-refund-notice";
 
 // The block a worktree starts from on this machine, in the small range.
-const defaultPortBaseOf = (root) => defaultPortBase(SMALL, machineName(), root, process.platform);
+const defaultPortBaseOf = (root) =>
+  defaultPortBase(SMALL, machineName(), root, process.platform);
 
 test("sanitizeLabel and dockerProject give Abastio's names", () => {
   assert.equal(sanitizeLabel("feat+214_Odoo--Refund-"), "feat-214-odoo-refund");
-  assert.equal(sanitizeLabel(`${"a".repeat(70)}-tail`), `${"a".repeat(56)}-d94dc4`);
-  assert.equal(dockerProject("abastio-dev", WT), "abastio-dev-feat-214-odoo-refund-notice-7b615d");
+  assert.equal(
+    sanitizeLabel(`${"a".repeat(70)}-tail`),
+    `${"a".repeat(56)}-d94dc4`,
+  );
+  assert.equal(
+    dockerProject("abastio-dev", WT),
+    "abastio-dev-feat-214-odoo-refund-notice-7b615d",
+  );
 });
 
 test("defaultPortBase: Abastio's block, in the first half on macOS and the second elsewhere", () => {
@@ -41,15 +64,31 @@ test("nextPortBase wraps inside its half; isPortBase takes only first ports of t
 function repos() {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), "ports-")));
   const main = join(tmp, "main");
-  const run = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  const run = (cwd, ...args) =>
+    execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
   run(tmp, "init", "-q", "-b", "main", main);
-  run(main, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init");
+  run(
+    main,
+    "-c",
+    "user.name=t",
+    "-c",
+    "user.email=t@t",
+    "commit",
+    "-q",
+    "--allow-empty",
+    "-m",
+    "init",
+  );
   const one = join(tmp, "one");
   const two = join(tmp, "two");
   run(main, "worktree", "add", "-q", one, "-b", "one");
   run(main, "worktree", "add", "-q", two, "-b", "two");
   process.env.ISSUE_FLOW_STATE_DIR = join(tmp, "state");
-  const saved = (dir) => readFileSync(join(main, ".git", "worktrees", dir, PORT_BASE_FILE), "utf8").trim();
+  const saved = (dir) =>
+    readFileSync(
+      join(main, ".git", "worktrees", dir, PORT_BASE_FILE),
+      "utf8",
+    ).trim();
   return { tmp, main, one, two, saved };
 }
 
@@ -67,7 +106,10 @@ test("claimPortBase saves the block and keeps it; a block another worktree took 
   assert.equal(r.saved("one"), "41000");
   assert.equal(again, 41000);
   assert.equal(other, 41002);
-  assert.equal(readFileSync(join(r.tmp, "state", "ports", "41002", "path"), "utf8").trim(), r.two);
+  assert.equal(
+    readFileSync(join(r.tmp, "state", "ports", "41002", "path"), "utf8").trim(),
+    r.two,
+  );
 });
 
 test("claimPortBase skips a block where something listens, and wraps in its half", async () => {
@@ -112,7 +154,10 @@ test("moving to another block drops the old claim, and releasing drops them all"
 test("a saved block that is not valid for the range is chosen again", async () => {
   const r = repos();
   await claimPortBase(SMALL, r.one, 41002);
-  writeFileSync(join(r.main, ".git", "worktrees", "one", PORT_BASE_FILE), "41001\n");
+  writeFileSync(
+    join(r.main, ".git", "worktrees", "one", PORT_BASE_FILE),
+    "41001\n",
+  );
 
   const fixed = await claimPortBase(SMALL, r.one, null);
 

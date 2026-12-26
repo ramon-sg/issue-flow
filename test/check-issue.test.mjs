@@ -8,11 +8,19 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SKILL = join(dirname(fileURLToPath(import.meta.url)), "..", "skills", "github-issues");
+const SKILL = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "skills",
+  "github-issues",
+);
 
 // A copy of the skill, so a project.md can be written next to the script.
 function skillCopy() {
-  const dir = join(mkdtempSync(join(tmpdir(), "check-issue-")), "github-issues");
+  const dir = join(
+    mkdtempSync(join(tmpdir(), "check-issue-")),
+    "github-issues",
+  );
   cpSync(SKILL, dir, { recursive: true });
   return dir;
 }
@@ -36,7 +44,9 @@ function bugBody(words, { header = "**Qué falla:**" } = {}) {
 function check(dir, body, kind = "bug") {
   const file = join(dir, "..", "body.md");
   writeFileSync(file, body);
-  return spawnSync("bash", [join(dir, "check-issue.sh"), file, kind], { encoding: "utf8" });
+  return spawnSync("bash", [join(dir, "check-issue.sh"), file, kind], {
+    encoding: "utf8",
+  });
 }
 
 test("a bug over the skill's cap fails, and passes when project.md raises the cap", () => {
@@ -44,7 +54,10 @@ test("a bug over the skill's cap fails, and passes when project.md raises the ca
   const body = bugBody(200);
 
   const strict = check(dir, body);
-  writeFileSync(join(dir, "project.md"), "# github-issues\n\n## Topes\n\n| Tipo | Palabras |\n|---|---|\n| bug | 400 |\n| feature | 250 |\n");
+  writeFileSync(
+    join(dir, "project.md"),
+    "# github-issues\n\n## Topes\n\n| Tipo | Palabras |\n|---|---|\n| bug | 400 |\n| feature | 250 |\n",
+  );
   const raised = check(dir, body);
 
   assert.equal(strict.status, 1);
@@ -59,7 +72,10 @@ test("a body whose header does not start with its label fails", () => {
   const r = check(dir, bugBody(5, { header: "**Qué se pide:**" }));
 
   assert.equal(r.status, 1);
-  assert.match(r.stdout, /La línea 1 de la cabecera debe empezar con '\*\*Qué falla:\*\*'/);
+  assert.match(
+    r.stdout,
+    /La línea 1 de la cabecera debe empezar con '\*\*Qué falla:\*\*'/,
+  );
 });
 
 test("a branch type picks the template: fix is a bug, any other type is a feature", () => {
@@ -89,12 +105,18 @@ test("a kind that is not a branch type is refused", () => {
 
 test("--split-cap prints 8 hours by default and the hours that project.md sets", () => {
   const dir = skillCopy();
-  const cap = () => spawnSync("bash", [join(dir, "check-issue.sh"), "--split-cap"], { encoding: "utf8" });
+  const cap = () =>
+    spawnSync("bash", [join(dir, "check-issue.sh"), "--split-cap"], {
+      encoding: "utf8",
+    });
 
   const none = cap();
   cpSync(join(dir, "project.md.template"), join(dir, "project.md"));
   const template = cap();
-  writeFileSync(join(dir, "project.md"), "# github-issues\n\n## Topes\n\nPartir en sub-issues sobre: 12 h\n");
+  writeFileSync(
+    join(dir, "project.md"),
+    "# github-issues\n\n## Topes\n\nPartir en sub-issues sobre: 12 h\n",
+  );
   const raised = cap();
 
   assert.equal(none.status, 0, none.stderr);
@@ -105,9 +127,14 @@ test("--split-cap prints 8 hours by default and the hours that project.md sets",
 
 test("--split-cap warns and keeps 8 hours when project.md's line is unreadable", () => {
   const dir = skillCopy();
-  writeFileSync(join(dir, "project.md"), "Partir en sub-issues sobre: un día\n");
+  writeFileSync(
+    join(dir, "project.md"),
+    "Partir en sub-issues sobre: un día\n",
+  );
 
-  const r = spawnSync("bash", [join(dir, "check-issue.sh"), "--split-cap"], { encoding: "utf8" });
+  const r = spawnSync("bash", [join(dir, "check-issue.sh"), "--split-cap"], {
+    encoding: "utf8",
+  });
 
   assert.equal(r.status, 0);
   assert.equal(r.stdout, "8\n");

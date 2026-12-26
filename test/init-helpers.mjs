@@ -9,8 +9,16 @@ const FAKE_BUN = join(dirname(fileURLToPath(import.meta.url)), "fake-bun.mjs");
 
 // Puts the fake npx and npm in the sandbox's PATH.
 export function withNpx(s) {
-  writeFileSync(join(s.tmp, "bin", "npx"), `#!/bin/sh\nexec node "${FAKE}" "$@"\n`, { mode: 0o755 });
-  writeFileSync(join(s.tmp, "bin", "npm"), `#!/bin/sh\nFAKE_NPX_AS=npm exec node "${FAKE}" "$@"\n`, { mode: 0o755 });
+  writeFileSync(
+    join(s.tmp, "bin", "npx"),
+    `#!/bin/sh\nexec node "${FAKE}" "$@"\n`,
+    { mode: 0o755 },
+  );
+  writeFileSync(
+    join(s.tmp, "bin", "npm"),
+    `#!/bin/sh\nFAKE_NPX_AS=npm exec node "${FAKE}" "$@"\n`,
+    { mode: 0o755 },
+  );
   writeFileSync(join(s.tmp, "npx.jsonl"), "");
   return s;
 }
@@ -18,7 +26,11 @@ export function withNpx(s) {
 // Puts the fake bun in the sandbox's PATH (tools run as `bun x`, so there is no bunx): it
 // answers `--version` and logs anything else.
 export function withBun(s) {
-  writeFileSync(join(s.tmp, "bin", "bun"), `#!/bin/sh\nexec node "${FAKE_BUN}" "$@"\n`, { mode: 0o755 });
+  writeFileSync(
+    join(s.tmp, "bin", "bun"),
+    `#!/bin/sh\nexec node "${FAKE_BUN}" "$@"\n`,
+    { mode: 0o755 },
+  );
   return s;
 }
 
@@ -36,8 +48,13 @@ export function npxEnv(s, env = {}) {
 // The calls to npx (and npm, with `program: "npm"`) of the last run.
 export function npxCalls(s, program = "npx") {
   const file = join(s.tmp, "npx.jsonl");
-  const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
-  return lines.map((line) => JSON.parse(line)).filter((call) => call.program === program);
+  const lines = existsSync(file)
+    ? readFileSync(file, "utf8").split("\n").filter(Boolean)
+    : [];
+  return lines
+    .map((line) => JSON.parse(line))
+    .filter((call) => call.program === program);
 }
 
-export const readRepoJson = (s, path) => JSON.parse(readFileSync(join(s.main, path), "utf8"));
+export const readRepoJson = (s, path) =>
+  JSON.parse(readFileSync(join(s.main, path), "utf8"));

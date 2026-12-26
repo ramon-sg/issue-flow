@@ -7,7 +7,8 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 appendFileSync(process.env.FAKE_DOCKER_LOG, `${JSON.stringify(args)}\n`);
 const state = JSON.parse(readFileSync(process.env.FAKE_DOCKER_STATE, "utf8"));
-const save = () => writeFileSync(process.env.FAKE_DOCKER_STATE, JSON.stringify(state));
+const save = () =>
+  writeFileSync(process.env.FAKE_DOCKER_STATE, JSON.stringify(state));
 const fail = () => {
   process.stderr.write("Cannot connect to the Docker daemon\n");
   process.exit(1);
@@ -25,8 +26,15 @@ function filtered(kind, rest) {
 }
 
 function remove(kind, ids) {
-  if (state.items.some((item) => item.kind === kind && ids.includes(item.id) && item.stuck)) fail();
-  state.items = state.items.filter((item) => !(item.kind === kind && ids.includes(item.id)));
+  if (
+    state.items.some(
+      (item) => item.kind === kind && ids.includes(item.id) && item.stuck,
+    )
+  )
+    fail();
+  state.items = state.items.filter(
+    (item) => !(item.kind === kind && ids.includes(item.id)),
+  );
   save();
 }
 
@@ -35,7 +43,9 @@ if (first === "info") process.exit(0);
 if (first === "ps") {
   const items = filtered("container", [second, ...rest]);
   const format = args.includes("--format");
-  const lines = items.map((item) => (format ? `${item.project}\t${item.dir}` : item.id));
+  const lines = items.map((item) =>
+    format ? `${item.project}\t${item.dir}` : item.id,
+  );
   process.stdout.write(lines.join("\n") + (lines.length > 0 ? "\n" : ""));
   process.exit(0);
 }
@@ -45,5 +55,6 @@ if ((first === "volume" || first === "network") && second === "ls") {
   process.exit(0);
 }
 if (first === "rm") remove("container", rest);
-else if ((first === "volume" || first === "network") && second === "rm") remove(first, rest);
+else if ((first === "volume" || first === "network") && second === "rm")
+  remove(first, rest);
 else fail();

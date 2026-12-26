@@ -17,10 +17,25 @@ function answer(status, body) {
 }
 
 function originHeads(world) {
-  const out = execFileSync("git", ["--git-dir", world.origin, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads"], {
-    encoding: "utf8",
-  });
-  return Object.fromEntries(out.split("\n").filter(Boolean).map((line) => line.split(" ")));
+  const out = execFileSync(
+    "git",
+    [
+      "--git-dir",
+      world.origin,
+      "for-each-ref",
+      "--format=%(refname:short) %(objectname)",
+      "refs/heads",
+    ],
+    {
+      encoding: "utf8",
+    },
+  );
+  return Object.fromEntries(
+    out
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split(" ")),
+  );
 }
 
 function rawPull(world, pull) {
@@ -33,13 +48,20 @@ function rawPull(world, pull) {
     title: pull.title ?? "",
     body: pull.body ?? "",
     html_url: `https://github.com/${full}/pull/${pull.number}`,
-    head: { ref: pull.branch, sha: pull.sha ?? "", repo: pull.fork ? { full_name: "someone/widgets" } : { full_name: full } },
+    head: {
+      ref: pull.branch,
+      sha: pull.sha ?? "",
+      repo: pull.fork ? { full_name: "someone/widgets" } : { full_name: full },
+    },
     base: { ref: pull.base ?? world.defaultBranch, repo: { full_name: full } },
   };
 }
 
 function refs(body, number) {
-  return new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of):?\\s*#${number}(?![0-9])`, "i").test(body ?? "");
+  return new RegExp(
+    `\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of):?\\s*#${number}(?![0-9])`,
+    "i",
+  ).test(body ?? "");
 }
 
 export function handle(method, path, body) {
@@ -53,26 +75,53 @@ export function handle(method, path, body) {
   if (route === "user") return answer(200, { login: world.login });
   if (route === base) {
     if (world.offline) return answer(503, { message: "offline" });
-    return answer(200, { full_name: world.repo, default_branch: world.defaultBranch });
+    return answer(200, {
+      full_name: world.repo,
+      default_branch: world.defaultBranch,
+    });
   }
   if (route === `${base}/branches`) {
     const heads = originHeads(world);
-    return answer(200, page > 1 ? [] : Object.keys(heads).map((name) => ({ name })));
+    return answer(
+      200,
+      page > 1 ? [] : Object.keys(heads).map((name) => ({ name })),
+    );
   }
-  let match = new RegExp(`^${base}/issues/(\\d+)(/timeline|/assignees|/parent|/sub_issues)?$`).exec(route);
+  let match = new RegExp(
+    `^${base}/issues/(\\d+)(/timeline|/assignees|/parent|/sub_issues)?$`,
+  ).exec(route);
   if (match !== null) {
     const issue = world.issues[match[1]];
-    if (world.familyFails && (match[2] === "/parent" || match[2] === "/sub_issues")) return answer(503, { message: "Service Unavailable" });
+    if (
+      world.familyFails &&
+      (match[2] === "/parent" || match[2] === "/sub_issues")
+    )
+      return answer(503, { message: "Service Unavailable" });
     if (issue === undefined) return answer(404, { message: "Not Found" });
     // A sub-issue names its mother in `parent`; the mother's sub-issues are those that name it.
-    if (match[2] === "/parent") return issue.parent === undefined ? answer(404, { message: "Not Found" }) : answer(200, world.issues[issue.parent]);
-    if (match[2] === "/sub_issues") return answer(200, Object.values(world.issues).filter((sub) => sub.parent === issue.number));
+    if (match[2] === "/parent")
+      return issue.parent === undefined
+        ? answer(404, { message: "Not Found" })
+        : answer(200, world.issues[issue.parent]);
+    if (match[2] === "/sub_issues")
+      return answer(
+        200,
+        Object.values(world.issues).filter(
+          (sub) => sub.parent === issue.number,
+        ),
+      );
     if (match[2] === "/timeline") {
       const events = world.pulls
         .filter((pull) => refs(pull.body, Number(match[1])))
         .map((pull) => ({
           event: "cross-referenced",
-          source: { issue: { number: pull.number, pull_request: {}, repository_url: `https://api.github.com/${base}` } },
+          source: {
+            issue: {
+              number: pull.number,
+              pull_request: {},
+              repository_url: `https://api.github.com/${base}`,
+            },
+          },
         }));
       return answer(200, page > 1 ? [] : events);
     }
@@ -86,14 +135,32 @@ export function handle(method, path, body) {
   }
   if (route === `${base}/pulls` && method === "GET") {
     if (world.pullsFail) return answer(503, { message: "Service Unavailable" });
-    const head = decodeURIComponent(params.get("head") ?? "").split(":").slice(1).join(":");
-    const found = world.pulls.filter((pull) => pull.branch === head && !pull.fork).sort((a, b) => b.number - a.number);
-    return answer(200, found.map((pull) => rawPull(world, pull)));
+    const head = decodeURIComponent(params.get("head") ?? "")
+      .split(":")
+      .slice(1)
+      .join(":");
+    const found = world.pulls
+      .filter((pull) => pull.branch === head && !pull.fork)
+      .sort((a, b) => b.number - a.number);
+    return answer(
+      200,
+      found.map((pull) => rawPull(world, pull)),
+    );
   }
   if (route === `${base}/pulls` && method === "POST") {
     const sha = originHeads(world)[body.head];
-    if (sha === undefined) return answer(422, { message: `head ${body.head} is not on GitHub` });
-    const pull = { number: world.nextPr, branch: body.head, base: body.base, state: "open", draft: body.draft, title: body.title, body: body.body, sha };
+    if (sha === undefined)
+      return answer(422, { message: `head ${body.head} is not on GitHub` });
+    const pull = {
+      number: world.nextPr,
+      branch: body.head,
+      base: body.base,
+      state: "open",
+      draft: body.draft,
+      title: body.title,
+      body: body.body,
+      sha,
+    };
     world.nextPr += 1;
     world.pulls.push(pull);
     save();
@@ -104,7 +171,8 @@ export function handle(method, path, body) {
     const pull = world.pulls.find((item) => item.number === Number(match[1]));
     if (pull === undefined) return answer(404, { message: "Not Found" });
     if (method === "PATCH") {
-      if (world.retitleFails && body.title !== undefined) return answer(403, { message: "Forbidden" });
+      if (world.retitleFails && body.title !== undefined)
+        return answer(403, { message: "Forbidden" });
       if (body.body !== undefined) pull.body = body.body;
       if (body.title !== undefined) pull.title = body.title;
       if (body.state !== undefined) pull.state = body.state;
@@ -112,5 +180,7 @@ export function handle(method, path, body) {
     }
     return answer(200, rawPull(world, pull));
   }
-  return answer(404, { message: `fake-github does not know ${method} ${path}` });
+  return answer(404, {
+    message: `fake-github does not know ${method} ${path}`,
+  });
 }

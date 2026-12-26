@@ -6,7 +6,12 @@
 // status; FAKE_CLAUDE_SETTINGS=<text> writes that file, as a session that edits it, and
 // FAKE_CLAUDE_WRITE=<path> with FAKE_CLAUDE_TEXT=<text> writes any file.
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 const args = process.argv.slice(2);
@@ -14,8 +19,13 @@ const args = process.argv.slice(2);
 const input = args.includes("--output-format") ? readFileSync(0, "utf8") : "";
 let lock = null;
 try {
-  const list = execFileSync("git", ["worktree", "list", "--porcelain"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  const here = list.split("\n\n").find((entry) => entry.startsWith(`worktree ${process.cwd()}\n`));
+  const list = execFileSync("git", ["worktree", "list", "--porcelain"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  const here = list
+    .split("\n\n")
+    .find((entry) => entry.startsWith(`worktree ${process.cwd()}\n`));
   lock = /^locked ?(.*)$/m.exec(here ?? "")?.[1] ?? null;
 } catch {}
 let settings = null;
@@ -24,19 +34,42 @@ try {
 } catch {}
 let status = null;
 try {
-  status = execFileSync("git", ["status", "--porcelain"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  status = execFileSync("git", ["status", "--porcelain"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
 } catch {}
-appendFileSync(process.env.FAKE_CLAUDE_LOG, `${JSON.stringify({ args, input, cwd: process.cwd(), lock, settings, status })}\n`);
-if (process.env.FAKE_CLAUDE_SETTINGS && !args.includes("-p")) writeFileSync(".claude/settings.json", process.env.FAKE_CLAUDE_SETTINGS);
-if (process.env.FAKE_CLAUDE_WRITE && !args.includes("-p")) writeFileSync(process.env.FAKE_CLAUDE_WRITE, process.env.FAKE_CLAUDE_TEXT ?? "");
+appendFileSync(
+  process.env.FAKE_CLAUDE_LOG,
+  `${JSON.stringify({ args, input, cwd: process.cwd(), lock, settings, status })}\n`,
+);
+if (process.env.FAKE_CLAUDE_SETTINGS && !args.includes("-p"))
+  writeFileSync(".claude/settings.json", process.env.FAKE_CLAUDE_SETTINGS);
+if (process.env.FAKE_CLAUDE_WRITE && !args.includes("-p"))
+  writeFileSync(
+    process.env.FAKE_CLAUDE_WRITE,
+    process.env.FAKE_CLAUDE_TEXT ?? "",
+  );
 const session = args.indexOf("--session-id");
 if (session !== -1 && process.env.CLAUDE_CONFIG_DIR) {
-  mkdirSync(join(process.env.CLAUDE_CONFIG_DIR, "projects", "p"), { recursive: true });
-  writeFileSync(join(process.env.CLAUDE_CONFIG_DIR, "projects", "p", `${args[session + 1]}.jsonl`), "");
+  mkdirSync(join(process.env.CLAUDE_CONFIG_DIR, "projects", "p"), {
+    recursive: true,
+  });
+  writeFileSync(
+    join(
+      process.env.CLAUDE_CONFIG_DIR,
+      "projects",
+      "p",
+      `${args[session + 1]}.jsonl`,
+    ),
+    "",
+  );
 }
 if (process.env.FAKE_CLAUDE_MERGE && !args.includes("-p")) {
   const world = JSON.parse(readFileSync(process.env.FAKE_GH_WORLD, "utf8"));
-  const pull = world.pulls.find((item) => item.number === Number(process.env.FAKE_CLAUDE_MERGE));
+  const pull = world.pulls.find(
+    (item) => item.number === Number(process.env.FAKE_CLAUDE_MERGE),
+  );
   pull.state = "merged";
   writeFileSync(process.env.FAKE_GH_WORLD, JSON.stringify(world, null, 2));
 }

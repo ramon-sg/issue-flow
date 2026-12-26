@@ -126,7 +126,8 @@ export function parseNames(
     const issue = typeof number === "number" ? byNumber.get(number) : undefined;
     if (issue === undefined || names.has(issue.number)) continue;
     if (!isSlug(slug)) continue;
-    const picked = typeof type === "string" && types.includes(type) ? type : null;
+    const picked =
+      typeof type === "string" && types.includes(type) ? type : null;
     names.set(issue.number, { slug, type: issue.type ?? picked });
   }
   return names;
@@ -161,7 +162,10 @@ export function nameWithClaude(
   if (failed !== undefined) return { error: t.namer.failed(failed.message) };
   if (run.status !== 0)
     return {
-      error: t.namer.exited(run.status === null ? t.namer.aSignal : String(run.status), (run.stderr || t.namer.noDetail).trim().split("\n")[0] ?? ""),
+      error: t.namer.exited(
+        run.status === null ? t.namer.aSignal : String(run.status),
+        (run.stderr || t.namer.noDetail).trim().split("\n")[0] ?? "",
+      ),
     };
   return { names: parseNames(run.stdout, issues, types) };
 }

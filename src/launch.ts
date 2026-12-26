@@ -7,7 +7,14 @@
  */
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { dirName, sessionName, type StartMode } from "./issue-text.js";
@@ -64,11 +71,12 @@ export function permissionArgs(
       label: t.freeNoRepoDeny,
     };
   if (permissions === "ask") return { args: [], label: t.ask };
-  const file = workDir !== null && existsSync(join(workDir, AUTO_MODE_FILE))
-    ? AUTO_MODE_FILE
-    : existsSync(join(mainRoot, AUTO_MODE_FILE))
-      ? join(mainRoot, AUTO_MODE_FILE)
-      : null;
+  const file =
+    workDir !== null && existsSync(join(workDir, AUTO_MODE_FILE))
+      ? AUTO_MODE_FILE
+      : existsSync(join(mainRoot, AUTO_MODE_FILE))
+        ? join(mainRoot, AUTO_MODE_FILE)
+        : null;
   if (file === null) return { args: [], label: t.noGuard };
   return {
     args: ["--settings", file, "--permission-mode", "auto"],
@@ -106,9 +114,14 @@ export function sessionFile(commonDir: string, branch: string): string {
  * @example sessionExists("11111111-2222-3333-4444-555555555555")
  */
 export function sessionExists(id: string): boolean {
-  const projects = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"), "projects");
+  const projects = join(
+    process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
+    "projects",
+  );
   if (!existsSync(projects)) return false;
-  return readdirSync(projects).some((project) => existsSync(join(projects, project, `${id}.jsonl`)));
+  return readdirSync(projects).some((project) =>
+    existsSync(join(projects, project, `${id}.jsonl`)),
+  );
 }
 
 /**
@@ -177,10 +190,19 @@ function runClaude(cwd: string, args: string[]): void {
  * @param t - The messages, for the warning.
  * @example launchSession(plan, (text) => console.error(text), messages("en"))
  */
-export function launchSession(plan: LaunchPlan, warn: (text: string) => void, t: Messages): void {
+export function launchSession(
+  plan: LaunchPlan,
+  warn: (text: string) => void,
+  t: Messages,
+): void {
   const saved = savedSession(plan.commonDir, plan.branch);
   if (saved !== null) {
-    runClaude(plan.workDir, [...plan.permissions, "--resume", saved, plan.prompt]);
+    runClaude(plan.workDir, [
+      ...plan.permissions,
+      "--resume",
+      saved,
+      plan.prompt,
+    ]);
     return;
   }
   const id = randomUUID();
@@ -189,14 +211,27 @@ export function launchSession(plan: LaunchPlan, warn: (text: string) => void, t:
   writeFileSync(file, `${id}\n`);
   const name = sessionName(plan.branch, plan.mode);
   if (plan.color !== null) {
-    const colored = spawnSync("claude", ["-p", "--session-id", id, "-n", name, `/color ${plan.color}`], {
-      cwd: plan.workDir,
-      stdio: "ignore",
-    });
+    const colored = spawnSync(
+      "claude",
+      ["-p", "--session-id", id, "-n", name, `/color ${plan.color}`],
+      {
+        cwd: plan.workDir,
+        stdio: "ignore",
+      },
+    );
     if (colored.status !== 0) warn(t.start.warn.noColor);
   }
-  if (sessionExists(id)) runClaude(plan.workDir, [...plan.permissions, "--resume", id, plan.prompt]);
-  else runClaude(plan.workDir, [...plan.permissions, "--session-id", id, "-n", name, plan.prompt]);
+  if (sessionExists(id))
+    runClaude(plan.workDir, [...plan.permissions, "--resume", id, plan.prompt]);
+  else
+    runClaude(plan.workDir, [
+      ...plan.permissions,
+      "--session-id",
+      id,
+      "-n",
+      name,
+      plan.prompt,
+    ]);
 }
 
 /**
@@ -208,6 +243,14 @@ export function launchSession(plan: LaunchPlan, warn: (text: string) => void, t:
  * @param id - The cloud session, or null for the list.
  * @example teleportSession(wt, [], "session_01A")
  */
-export function teleportSession(workDir: string, permissions: string[], id: string | null): void {
-  runClaude(workDir, [...permissions, "--teleport", ...(id === null ? [] : [id])]);
+export function teleportSession(
+  workDir: string,
+  permissions: string[],
+  id: string | null,
+): void {
+  runClaude(workDir, [
+    ...permissions,
+    "--teleport",
+    ...(id === null ? [] : [id]),
+  ]);
 }

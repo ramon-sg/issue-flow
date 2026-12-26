@@ -37,7 +37,13 @@ export const OPTIONS = {
 } as const;
 
 /** The parsed flags. */
-export type Flags = ReturnType<typeof parseArgs<{ options: typeof OPTIONS; allowPositionals: true; strict: true }>>["values"];
+export type Flags = ReturnType<
+  typeof parseArgs<{
+    options: typeof OPTIONS;
+    allowPositionals: true;
+    strict: true;
+  }>
+>["values"];
 
 /** Flags each command takes, besides `--repo`, `--help`, `--lang` and `--namer`. */
 export const COMMAND_FLAGS: Record<string, (keyof Flags)[]> = {

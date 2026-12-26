@@ -14,7 +14,14 @@ import { emitJson, type Output } from "../output.js";
  * What happened to one label: with `--dry-run`, `to-create` and `to-update` instead of
  * `created` and `updated`; `failed` when GitHub refused the write.
  */
-export type LabelStatus = "created" | "updated" | "ok" | "differs" | "to-create" | "to-update" | "failed";
+export type LabelStatus =
+  | "created"
+  | "updated"
+  | "ok"
+  | "differs"
+  | "to-create"
+  | "to-update"
+  | "failed";
 
 /** One label of the result. */
 export interface LabelResult {
@@ -44,7 +51,10 @@ export interface LabelsSyncOptions {
  * @returns True if they match.
  */
 function matches(found: Label, spec: LabelSpec): boolean {
-  return found.color.toLowerCase() === spec.color.toLowerCase() && found.description === spec.description;
+  return (
+    found.color.toLowerCase() === spec.color.toLowerCase() &&
+    found.description === spec.description
+  );
 }
 
 /**
@@ -54,14 +64,26 @@ function matches(found: Label, spec: LabelSpec): boolean {
  * @param update - Whether to fix the ones that differ.
  * @returns Each label with its status, as if every write worked, and its name in GitHub if it exists.
  */
-export function planLabels(wanted: Record<string, LabelSpec>, existing: Label[], update: boolean): LabelResult[] {
-  const byName = new Map(existing.map((label) => [label.name.toLowerCase(), label]));
+export function planLabels(
+  wanted: Record<string, LabelSpec>,
+  existing: Label[],
+  update: boolean,
+): LabelResult[] {
+  const byName = new Map(
+    existing.map((label) => [label.name.toLowerCase(), label]),
+  );
   return Object.entries(wanted).map(([name, spec]) => {
     const found = byName.get(name.toLowerCase());
     const base = { name, color: spec.color, description: spec.description };
     if (found === undefined) return { ...base, status: "created" };
-    if (matches(found, spec)) return { ...base, name: found.name, status: "ok" };
-    return { ...base, name: found.name, status: update ? "updated" : "differs", found: { color: found.color, description: found.description } };
+    if (matches(found, spec))
+      return { ...base, name: found.name, status: "ok" };
+    return {
+      ...base,
+      name: found.name,
+      status: update ? "updated" : "differs",
+      found: { color: found.color, description: found.description },
+    };
   });
 }
 
@@ -72,7 +94,15 @@ export function planLabels(wanted: Record<string, LabelSpec>, existing: Label[],
  */
 function words(t: Messages): Record<LabelStatus, string> {
   const { status } = t.labels;
-  return { created: status.created, updated: status.updated, ok: status.ok, differs: status.differs, "to-create": status.toCreate, "to-update": status.toUpdate, failed: status.failed };
+  return {
+    created: status.created,
+    updated: status.updated,
+    ok: status.ok,
+    differs: status.differs,
+    "to-create": status.toCreate,
+    "to-update": status.toUpdate,
+    failed: status.failed,
+  };
 }
 
 /**
@@ -90,7 +120,9 @@ function line(result: LabelResult, t: Messages): string {
   if (result.found === undefined) return head;
   const was = `${result.found.color} "${result.found.description}"`;
   const wanted = `${result.color} "${result.description}"`;
-  return result.status === "differs" ? `${head}: ${t.labels.differs(was, wanted)}` : `${head}: ${was} → ${wanted}`;
+  return result.status === "differs"
+    ? `${head}: ${t.labels.differs(was, wanted)}`
+    : `${head}: ${was} → ${wanted}`;
 }
 
 /**
@@ -101,14 +133,28 @@ function line(result: LabelResult, t: Messages): string {
  * @param t - The messages.
  * @returns The label with its final status.
  */
-async function write(repo: string, result: LabelResult, t: Messages): Promise<LabelResult> {
+async function write(
+  repo: string,
+  result: LabelResult,
+  t: Messages,
+): Promise<LabelResult> {
   try {
-    await createLabel(repo, { name: result.name, color: result.color, description: result.description, force: result.status === "updated" });
+    await createLabel(repo, {
+      name: result.name,
+      color: result.color,
+      description: result.description,
+      force: result.status === "updated",
+    });
     return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const appeared = result.status === "created" && message.includes("already exists");
-    return { ...result, status: "failed", error: appeared ? t.labels.appeared : message };
+    const appeared =
+      result.status === "created" && message.includes("already exists");
+    return {
+      ...result,
+      status: "failed",
+      error: appeared ? t.labels.appeared : message,
+    };
   }
 }
 
@@ -120,7 +166,10 @@ async function write(repo: string, result: LabelResult, t: Messages): Promise<La
  * @throws GitHubError if GitHub fails to list the labels.
  * @example await labelsSync({ repo: "acme/widgets", labels, update: false, dryRun: true, json: false }, out)
  */
-export async function labelsSync(options: LabelsSyncOptions, out: Output): Promise<number> {
+export async function labelsSync(
+  options: LabelsSyncOptions,
+  out: Output,
+): Promise<number> {
   // NOTE: --json carries the text of each failure, so it is always in English.
   const t = options.json ? messages("en") : out.t;
   const { labels: existing, truncated } = await listLabels(options.repo);
@@ -133,10 +182,19 @@ export async function labelsSync(options: LabelsSyncOptions, out: Output): Promi
     const writes = item.status === "created" || item.status === "updated";
     // NOTE: one at a time, as GitHub asks of writes, to stay clear of its secondary rate limit.
     if (!writes) results.push(item);
-    else if (options.dryRun) results.push({ ...item, status: item.status === "created" ? "to-create" : "to-update" });
+    else if (options.dryRun)
+      results.push({
+        ...item,
+        status: item.status === "created" ? "to-create" : "to-update",
+      });
     else results.push(await write(options.repo, item, t));
   }
-  if (options.json) emitJson(out, { repo: options.repo, dryRun: options.dryRun, labels: results });
+  if (options.json)
+    emitJson(out, {
+      repo: options.repo,
+      dryRun: options.dryRun,
+      labels: results,
+    });
   else out.stdout(`${results.map((result) => line(result, t)).join("\n")}\n`);
   return results.some((result) => result.status === "failed") ? 1 : 0;
 }

@@ -11,7 +11,14 @@
  * environment. Ported from Abastio's `scripts/worktree-setup.sh` and `worktree-cleanup.sh`.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { CONFIG_PATH, isObject } from "./config-base.js";
@@ -67,7 +74,10 @@ function gitDir(root: string): string {
  * @example trustedCode(wt, "main")
  */
 export function trustedCode(root: string, base: string): boolean {
-  return git(root, ["merge-base", "--is-ancestor", "HEAD", `origin/${base}`]).ok && isClean(root, false);
+  return (
+    git(root, ["merge-base", "--is-ancestor", "HEAD", `origin/${base}`]).ok &&
+    isClean(root, false)
+  );
 }
 
 /**
@@ -78,7 +88,10 @@ export function trustedCode(root: string, base: string): boolean {
  * @returns The variables.
  * @example stepEnv(place, 21430).ISSUE_FLOW_PORT_BASE // "21430"
  */
-export function stepEnv(place: StepPlace, port: number | null): Record<string, string> {
+export function stepEnv(
+  place: StepPlace,
+  port: number | null,
+): Record<string, string> {
   return {
     ISSUE_FLOW_WORKTREE: place.root,
     ISSUE_FLOW_MAIN_ROOT: place.mainRoot,
@@ -95,10 +108,26 @@ export function stepEnv(place: StepPlace, port: number | null): Record<string, s
  * @param env - The step's variables.
  * @returns True if it worked.
  */
-function runStep(place: StepPlace, step: Step, env: Record<string, string>): boolean {
-  const result = spawnSync("sh", ["-c", step.run], { cwd: place.root, env: { ...process.env, ...env }, stdio: ["ignore", 2, 2] });
+function runStep(
+  place: StepPlace,
+  step: Step,
+  env: Record<string, string>,
+): boolean {
+  const result = spawnSync("sh", ["-c", step.run], {
+    cwd: place.root,
+    env: { ...process.env, ...env },
+    stdio: ["ignore", 2, 2],
+  });
   if (result.status === 0) return true;
-  warn(place.out, place.out.t.steps.stepFailed(step.name, result.status, step.run, place.root));
+  warn(
+    place.out,
+    place.out.t.steps.stepFailed(
+      step.name,
+      result.status,
+      step.run,
+      place.root,
+    ),
+  );
   return false;
 }
 
@@ -122,9 +151,15 @@ export function setupSteps(place: StepPlace): SetupSteps {
   const local = place.config.worktrees.setup;
   const ref = `origin/${place.base}`;
   const { t } = place.out;
-  const fallback = { steps: local, source: t.steps.mainCheckoutConfig(CONFIG_PATH) };
+  const fallback = {
+    steps: local,
+    source: t.steps.mainCheckoutConfig(CONFIG_PATH),
+  };
   // NOTE: a cloud session has no other checkout: its steps are those of the session's branch.
-  if (place.remote || !git(place.mainRoot, ["rev-parse", "-q", "--verify", `${ref}^{commit}`]).ok)
+  if (
+    place.remote ||
+    !git(place.mainRoot, ["rev-parse", "-q", "--verify", `${ref}^{commit}`]).ok
+  )
     return { ...fallback, warning: null };
   const source = `${ref}:${CONFIG_PATH}`;
   const shown = git(place.mainRoot, ["show", source]);
@@ -133,7 +168,11 @@ export function setupSteps(place: StepPlace): SetupSteps {
     if (!shown.ok) steps = DEFAULT_CONFIG.worktrees.setup;
     else {
       const raw: unknown = JSON.parse(shown.out);
-      steps = worktreesSection(isObject(raw) ? raw.worktrees : undefined, DEFAULT_CONFIG.worktrees, t).setup;
+      steps = worktreesSection(
+        isObject(raw) ? raw.worktrees : undefined,
+        DEFAULT_CONFIG.worktrees,
+        t,
+      ).setup;
     }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -158,7 +197,9 @@ export function checkOnly(place: StepPlace, only: string | null): void {
   if (only === null) return;
   const names = setupSteps(place).steps.map((step) => step.name);
   if (!names.includes(only))
-    throw new UsageError(place.out.t.steps.onlyExpects(CONFIG_PATH, names.join(", "), only));
+    throw new UsageError(
+      place.out.t.steps.onlyExpects(CONFIG_PATH, names.join(", "), only),
+    );
 }
 
 /**
@@ -177,8 +218,13 @@ async function takeLock(lock: string, out: Output): Promise<boolean> {
       return true;
     } catch {
       const pidFile = join(lock, "pid");
-      const owner = Number(existsSync(pidFile) ? readFileSync(pidFile, "utf8").trim() : "");
-      const orphan = !existsSync(pidFile) && existsSync(lock) && Date.now() - statSync(lock).mtimeMs > LOCK_NO_PID_MS;
+      const owner = Number(
+        existsSync(pidFile) ? readFileSync(pidFile, "utf8").trim() : "",
+      );
+      const orphan =
+        !existsSync(pidFile) &&
+        existsSync(lock) &&
+        Date.now() - statSync(lock).mtimeMs > LOCK_NO_PID_MS;
       if (orphan || (Number.isInteger(owner) && owner > 0 && !alive(owner))) {
         rmSync(lock, { recursive: true, force: true });
         continue;
@@ -216,13 +262,20 @@ function alive(pid: number): boolean {
  * @returns True if every step that ran worked.
  * @example await runSetup(place, null)
  */
-export async function runSetup(place: StepPlace, only: string | null, quiet = false): Promise<boolean> {
+export async function runSetup(
+  place: StepPlace,
+  only: string | null,
+  quiet = false,
+): Promise<boolean> {
   const { root, mainRoot, config, out } = place;
   if (root === mainRoot && !place.remote) return true;
   const found = setupSteps(place);
   if (found.warning !== null) warn(out, found.warning);
-  if (found.steps.length === 0 && !quiet) warn(out, out.t.steps.noSteps(found.source));
-  const chosen = found.steps.filter((step) => only === null || step.name === only);
+  if (found.steps.length === 0 && !quiet)
+    warn(out, out.t.steps.noSteps(found.source));
+  const chosen = found.steps.filter(
+    (step) => only === null || step.name === only,
+  );
   const ports = config.worktrees.ports;
   const port = ports === null ? null : await claimPortBase(ports, root, null);
   if (ports !== null && port === null) warn(out, out.t.steps.noFreeBlock);
@@ -233,7 +286,9 @@ export async function runSetup(place: StepPlace, only: string | null, quiet = fa
     return false;
   }
   try {
-    return chosen.map((step) => setupStep(place, step, stepEnv(place, port))).every(Boolean);
+    return chosen
+      .map((step) => setupStep(place, step, stepEnv(place, port)))
+      .every(Boolean);
   } finally {
     rmSync(lock, { recursive: true, force: true });
   }
@@ -247,11 +302,18 @@ export async function runSetup(place: StepPlace, only: string | null, quiet = fa
  * @param env - Its variables.
  * @returns True unless it ran and failed.
  */
-function setupStep(place: StepPlace, step: Step, env: Record<string, string>): boolean {
+function setupStep(
+  place: StepPlace,
+  step: Step,
+  env: Record<string, string>,
+): boolean {
   const mark = join(gitDir(place.root), SETUP_MARKS_DIR, step.name);
   if (step.once && existsSync(mark)) return true;
   if (step.trusted && !place.remote && !trustedCode(place.root, place.base)) {
-    warn(place.out, place.out.t.steps.skipped(step.name, place.base, step.run, place.root));
+    warn(
+      place.out,
+      place.out.t.steps.skipped(step.name, place.base, step.run, place.root),
+    );
     return true;
   }
   if (!runStep(place, step, env)) return false;
@@ -279,12 +341,12 @@ export async function teardownWorktree(place: StepPlace): Promise<boolean> {
     const base = ports === null ? null : portBase(ports, root);
     if (ports !== null && base !== null) await stopApps(ports, base, root, out);
     const env = stepEnv(place, base);
-    for (const step of config.worktrees.teardown) ok = runStep(place, step, env) && ok;
+    for (const step of config.worktrees.teardown)
+      ok = runStep(place, step, env) && ok;
   }
   releasePortClaims(root, null);
   const docker = dockerCleanup(config.worktrees.dockerProjects, root);
-  if (!docker.dockerRunning)
-    warn(out, out.t.steps.dockerOff);
+  if (!docker.dockerRunning) warn(out, out.t.steps.dockerOff);
   if (docker.failed.length > 0)
     warn(out, out.t.steps.dockerFailed(docker.failed.join(", ")));
   return ok && docker.dockerRunning && docker.failed.length === 0;

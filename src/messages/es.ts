@@ -4,7 +4,11 @@
  */
 /** A PR state of GitHub in Spanish. */
 function stateWord(state: string): string {
-  return state === "MERGED" ? "INTEGRADO" : state === "CLOSED" ? "CERRADO" : state;
+  return state === "MERGED"
+    ? "INTEGRADO"
+    : state === "CLOSED"
+      ? "CERRADO"
+      : state;
 }
 
 export const es = {
@@ -145,25 +149,35 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
   cli: {
     repoFlag: (flag: string): string => `-R espera owner/repo: ${flag}`,
     namer: (value: string): string => `--namer espera claude o title: ${value}`,
-    flagNotWith: (flag: string, name: string): string => `--${flag} no va con ${name}.`,
+    flagNotWith: (flag: string, name: string): string =>
+      `--${flag} no va con ${name}.`,
     askOrFree: "usa --ask-permissions o --free, no los dos.",
     noRepoDenyNeedsFree: "--no-repo-deny va con --free.",
     startNeedsNumber: "issue start necesita un número de issue.",
     resumeWithNew: "--resume no va con --new.",
-    planConflicts: "--plan no va con --branch, --dry-run, --yes, --resume, --new ni --no-repo-deny.",
-    oneWay: (ways: string[]): string => `usa uno de --${ways.join(", --")}, no varios.`,
-    wayNotWith: (way: string, other: string): string => `--${way} no va con --${other}.`,
-    groupExpects: (group: string, commands: string[]): string => `${group} espera ${commands.join(", ")}.`,
-    takesNoArguments: (command: string): string => `${command} no lleva argumentos.`,
+    planConflicts:
+      "--plan no va con --branch, --dry-run, --yes, --resume, --new ni --no-repo-deny.",
+    oneWay: (ways: string[]): string =>
+      `usa uno de --${ways.join(", --")}, no varios.`,
+    wayNotWith: (way: string, other: string): string =>
+      `--${way} no va con --${other}.`,
+    groupExpects: (group: string, commands: string[]): string =>
+      `${group} espera ${commands.join(", ")}.`,
+    takesNoArguments: (command: string): string =>
+      `${command} no lleva argumentos.`,
     adapterArguments: (command: string): string =>
-      command === "issue" ? `adapter ${command} lleva como mucho una URL.` : `adapter ${command} no lleva argumentos.`,
+      command === "issue"
+        ? `adapter ${command} lleva como mucho una URL.`
+        : `adapter ${command} no lleva argumentos.`,
     prExpects: "pr espera worktree.",
     prNeedsNumber: "pr worktree necesita un número de PR.",
     labelsExpects: "labels espera sync.",
     missingCommand: "falta el comando.",
-    unknownCommand: (words: string[]): string => `comando desconocido: ${words.join(" ")}`,
+    unknownCommand: (words: string[]): string =>
+      `comando desconocido: ${words.join(" ")}`,
     yesOrDryRun: "usa --yes o --dry-run, no los dos.",
-    limit: (value: string): string => `--limit espera un número positivo: ${value}`,
+    limit: (value: string): string =>
+      `--limit espera un número positivo: ${value}`,
     missingNoNumbers: "--missing no lleva números de issue.",
     branchNeeds: "issue branch necesita números de issue, o --missing.",
     missingFlags: "--yes, --dry-run y --limit van con --missing.",
@@ -198,11 +212,15 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       origin: "solo en origin",
       deleted: "borrada",
     },
-    branchText: (branch: string, where: string, own: number) => `${branch} (${where}, ${own} commits propios)`,
-    branchPr: (text: string, number: number, state: string) => `${text}, PR #${number}, ${state}`,
+    branchText: (branch: string, where: string, own: number) =>
+      `${branch} (${where}, ${own} commits propios)`,
+    branchPr: (text: string, number: number, state: string) =>
+      `${text}, PR #${number}, ${state}`,
     action: {
-      cloud: "abrir la sesión cloud, que crea la rama, el commit, el PR y la asignación",
-      rename: (current: string, branch: string) => `renombrar la rama ${current} a ${branch}`,
+      cloud:
+        "abrir la sesión cloud, que crea la rama, el commit, el PR y la asignación",
+      rename: (current: string, branch: string) =>
+        `renombrar la rama ${current} a ${branch}`,
       create: (base: string) => `crear la rama desde origin/${base}`,
       createWorktree: "crear el worktree en la rama",
       checkout: "cambiar a la rama",
@@ -211,7 +229,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       emptyCommit: "commit vacío",
       push: "push",
       draftPr: (first: string) => `PR en borrador (${first})`,
-      partOf: (number: number, prs: string) => `Part of #${number} en los PR abiertos (${prs})`,
+      partOf: (number: number, prs: string) =>
+        `Part of #${number} en los PR abiertos (${prs})`,
       reopen: (number: number) => `reabrir el PR #${number}`,
       retitle: (number: number) => `actualizar el título del PR #${number}`,
       assign: (number: number) => `asignarte la #${number}`,
@@ -219,11 +238,13 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       onlySession: "ninguna: solo abrir la sesión",
       allDone: "ninguna: todo estaba hecho",
     },
-    leftover: (merged: string, count: string, base: string) => `${merged} tiene ${count} commits que no están en ${base}`,
+    leftover: (merged: string, count: string, base: string) =>
+      `${merged} tiene ${count} commits que no están en ${base}`,
     found: {
       branch: (text: string) => `rama ${text}`,
       pr: (number: number, state: string) => `PR #${number}, ${state}`,
-      prTitle: (current: string, expected: string) => `título del PR "${current}"; esperado "${expected}"`,
+      prTitle: (current: string, expected: string) =>
+        `título del PR "${current}"; esperado "${expected}"`,
       worktree: (where: string) => `worktree en ${where}`,
     },
     round: (next: number, prs: string) => `${next} (ya integrado: ${prs})`,
@@ -232,14 +253,16 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       here: "esta sesión (--here)",
       cloud: "cloud (la sesión crea la rama y el PR)",
       worktree: (where: string) => `worktree en ${where}`,
-      shared: (where: string, head: number) => `worktree en ${where}, compartido por el trabajo de #${head}`,
+      shared: (where: string, head: number) =>
+        `worktree en ${where}, compartido por el trabajo de #${head}`,
       branch: "rama en el checkout principal",
     },
     session: {
       teleportList: "cloud (la eliges de la lista de teleport)",
       teleported: (id: string) => `cloud ${id} (traída con teleport)`,
       resumed: " (ya existe, se retoma)",
-      cloudNote: (url: string, command: string) => `la issue tiene una sesión cloud (${url}). Para traerla: ${command}`,
+      cloudNote: (url: string, command: string) =>
+        `la issue tiene una sesión cloud (${url}). Para traerla: ${command}`,
     },
     permissions: {
       free: "ninguno: sin sandbox ni preguntas; las reglas de denegación siguen (--free)",
@@ -252,13 +275,15 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
     question: {
       continue: "¿Seguir con este trabajo?",
       another: "¿Crear otra rama para la issue?",
-      round: (prs: string) => `La issue ya tiene integrado: ${prs}. ¿Empezar una ronda nueva?`,
+      round: (prs: string) =>
+        `La issue ya tiene integrado: ${prs}. ¿Empezar una ronda nueva?`,
       start: "¿Empezar la issue?",
     },
     declined: "no se hizo nada.",
     declinedRound: "no se hizo nada. Si la issue ya está lista, ciérrala.",
     pick: {
-      header: (number: number, count: number) => `La issue #${number} ya tiene ${count} ramas:\n`,
+      header: (number: number, count: number) =>
+        `La issue #${number} ya tiene ${count} ramas:\n`,
       other: (proposed: string) => `  n) otra rama nueva: ${proposed}\n`,
       which: (count: number) => `¿Cuál? [1-${count}/n] `,
     },
@@ -267,15 +292,19 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       wrongOrigin: (origin: string, repo: string) =>
         `el origin de este checkout es ${origin}, no ${repo}: la rama se subiría a otro repo. Ejecútalo en un checkout de ${repo}.`,
       notOnGithub: "no está en GitHub",
-      noIssue: (number: number, repo: string) => `la issue #${number} no existe en ${repo}.`,
-      issueNotOpen: (number: number, state: string) => `la issue #${number} está ${state}; no se empieza.`,
+      noIssue: (number: number, repo: string) =>
+        `la issue #${number} no existe en ${repo}.`,
+      issueNotOpen: (number: number, state: string) =>
+        `la issue #${number} está ${state}; no se empieza.`,
       fetchFailed: "no se pudo hacer fetch de origin",
-      claudeBranch: (branches: string) => `la issue tiene una rama de 'claude --worktree' (${branches}): abre esa sesión.`,
+      claudeBranch: (branches: string) =>
+        `la issue tiene una rama de 'claude --worktree' (${branches}): abre esa sesión.`,
       noPropose: "no se pudo proponer una rama.",
       notHers: (branch: string, number: number, list: string) =>
         `la rama ${branch} no es de la issue #${number}. Sus ramas: ${list}`,
       listNone: "ninguna",
-      manyYes: (count: number, list: string) => `la issue tiene ${count} ramas (${list}): elige con --resume <rama> o --new.`,
+      manyYes: (count: number, list: string) =>
+        `la issue tiene ${count} ramas (${list}): elige con --resume <rama> o --new.`,
       openPrGone: (number: number, branch: string) =>
         `el PR #${number} sigue abierto y apunta a la rama ${branch}, que ya no está ni en local ni en origin. Recréala con 'git fetch origin pull/${number}/head:${branch}' o cierra ese PR y empieza de nuevo.`,
       staleRefs: (branch: string) =>
@@ -284,25 +313,34 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `la issue ya tiene la rama ${branch} (en ${at}): sigue ahí con '${command}'.`,
       teleportNoBranch: (number: number, command: string) =>
         `la issue #${number} no tiene rama: empiézala con '${command}' (o sin flags).`,
-      branchInWorktree: (branch: string, at: string) => `la rama ${branch} ya está en el worktree ${at}; ejecútalo sin --branch.`,
-      dirtyMain: "el checkout principal tiene cambios sin commitear; haz commit o stash antes. No se hace stash.",
-      dirExists: (dir: string, branch: string) => `${dir} ya existe y no es un worktree de ${branch}; revísalo a mano.`,
+      branchInWorktree: (branch: string, at: string) =>
+        `la rama ${branch} ya está en el worktree ${at}; ejecútalo sin --branch.`,
+      dirtyMain:
+        "el checkout principal tiene cambios sin commitear; haz commit o stash antes. No se hace stash.",
+      dirExists: (dir: string, branch: string) =>
+        `${dir} ya existe y no es un worktree de ${branch}; revísalo a mano.`,
       sharedDirty: (dir: string, from: string) =>
         `la issue comparte el worktree ${dir}, que está en ${from} con cambios sin commitear; haz commit o stash primero. No se hace stash.`,
       worktreeFailed: (err: string, command: string) =>
         `no se pudo crear el worktree: ${err}. Si un sandbox lo detuvo, ejecuta en una terminal: ${command}`,
-      mainNotOnBase: (base: string) => `el checkout principal no está en ${base}.`,
-      baseAhead: (base: string) => `${base} local tiene commits que no están en origin/${base}; resuélvelo a mano.`,
-      baseDiverged: (base: string) => `${base} local se separó de origin/${base}`,
+      mainNotOnBase: (base: string) =>
+        `el checkout principal no está en ${base}.`,
+      baseAhead: (base: string) =>
+        `${base} local tiene commits que no están en origin/${base}; resuélvelo a mano.`,
+      baseDiverged: (base: string) =>
+        `${base} local se separó de origin/${base}`,
       checkoutFailed: (branch: string) => `no se pudo cambiar a ${branch}`,
       createFailed: (branch: string) => `no se pudo crear ${branch}`,
       commitFailed: "no se pudo hacer el commit inicial",
       pushFailed: (branch: string) => `no se pudo hacer push de ${branch}`,
-      deleteWorktreeFailed: (where: string) => `no se pudo borrar ${where} (su teardown ya corrió)`,
+      deleteWorktreeFailed: (where: string) =>
+        `no se pudo borrar ${where} (su teardown ya corrió)`,
       baseCheckoutFailed: (base: string) => `no se pudo cambiar a ${base}`,
       deleteBranchFailed: (branch: string) => `no se pudo borrar ${branch}`,
-      adoptInMain: "--adopt se ejecuta dentro de un worktree, no en el checkout principal.",
-      adoptDetached: (root: string) => `el worktree ${root} no está en una rama; no se adopta.`,
+      adoptInMain:
+        "--adopt se ejecuta dentro de un worktree, no en el checkout principal.",
+      adoptDetached: (root: string) =>
+        `el worktree ${root} no está en una rama; no se adopta.`,
       adoptMany: (count: number, list: string, command: string) =>
         `la issue ya tiene ${count} ramas (${list}): sigue ahí con '${command}' y borra este worktree.`,
       adoptOne: (branch: string, where: string, command: string) =>
@@ -312,14 +350,20 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       adoptOrigin: "solo en origin",
       adoptNotFresh: (current: string) =>
         `la rama ${current} está en origin o tiene commits propios: solo se adopta un worktree recién creado.`,
-      adoptDirty: (root: string) => `el worktree ${root} tiene cambios sin commitear: solo se adopta un worktree recién creado.`,
-      renameFailed: (current: string, branch: string) => `no se pudo renombrar ${current} a ${branch}.`,
-      hereTaken: (branch: string, at: string, command: string) => `la rama ${branch} ya está en ${at}: sigue ahí con '${command}'.`,
-      hereDirty: "este checkout tiene cambios sin commitear; haz commit o stash antes. No se hace stash.",
+      adoptDirty: (root: string) =>
+        `el worktree ${root} tiene cambios sin commitear: solo se adopta un worktree recién creado.`,
+      renameFailed: (current: string, branch: string) =>
+        `no se pudo renombrar ${current} a ${branch}.`,
+      hereTaken: (branch: string, at: string, command: string) =>
+        `la rama ${branch} ya está en ${at}: sigue ahí con '${command}'.`,
+      hereDirty:
+        "este checkout tiene cambios sin commitear; haz commit o stash antes. No se hace stash.",
       cloudTaken: (branch: string, at: string, command: string) =>
         `la rama ${branch} ya está en ${at}: sigue ahí con '${command}', sin --cloud.`,
-      cloudLocal: (branch: string) => `la rama ${branch} es solo local: haz push o sigue sin --cloud.`,
-      hereCheckout: (branch: string) => `no se pudo dejar ${branch} en este checkout.`,
+      cloudLocal: (branch: string) =>
+        `la rama ${branch} es solo local: haz push o sigue sin --cloud.`,
+      hereCheckout: (branch: string) =>
+        `no se pudo dejar ${branch} en este checkout.`,
       hereLocalOnly: (branch: string) =>
         `la rama ${branch} es solo local (en otra máquina o checkout): haz push desde allá y ejecuta esto de nuevo.`,
       hereAhead: (branch: string) =>
@@ -329,31 +373,43 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       cloudOpenFailed: "no se pudo abrir la sesión cloud.",
     },
     warn: {
-      noTypeLabel: (number: number) => `la issue #${number} no tiene etiqueta de tipo.`,
-      forks: (prs: string) => `la issue tiene PR desde un fork (${prs}): no se retoman desde aquí.`,
+      noTypeLabel: (number: number) =>
+        `la issue #${number} no tiene etiqueta de tipo.`,
+      forks: (prs: string) =>
+        `la issue tiene PR desde un fork (${prs}): no se retoman desde aquí.`,
       manyDry: (count: number, list: string, command: string) =>
         `la issue ya tiene ${count} ramas (${list}): se propone una nueva. Para retomar una: ${command}.`,
       othersPartOf: (other: number, number: number) =>
         `no se pudo cambiar el PR #${other} a Part of #${number}; edítalo a mano.`,
-      assignFailed: (number: number) => `no se pudo asignarte la issue #${number}.`,
-      retitleFailed: (number: number) => `no se pudo actualizar el título del PR #${number}; edítalo a mano.`,
-      badPattern: (pattern: string, file: string) => `se omite "${pattern}" de ${file}: no es un patrón válido.`,
+      assignFailed: (number: number) =>
+        `no se pudo asignarte la issue #${number}.`,
+      retitleFailed: (number: number) =>
+        `no se pudo actualizar el título del PR #${number}; edítalo a mano.`,
+      badPattern: (pattern: string, file: string) =>
+        `se omite "${pattern}" de ${file}: no es un patrón válido.`,
       copyFailed: (file: string) => `no se pudo copiar ${file} al worktree.`,
-      denyShared: "otra sesión usa este worktree: las reglas de denegación del repo se quedan.",
-      noteSession: (pr: number) => `no se pudo anotar la sesión en el PR #${pr}.`,
-      cloudBase: (base: string) => `el checkout principal no está en ${base}: la sesión clona su rama actual.`,
+      denyShared:
+        "otra sesión usa este worktree: las reglas de denegación del repo se quedan.",
+      noteSession: (pr: number) =>
+        `no se pudo anotar la sesión en el PR #${pr}.`,
+      cloudBase: (base: string) =>
+        `el checkout principal no está en ${base}: la sesión clona su rama actual.`,
       noColor: "no se pudo colorear la sesión; se abre sin color.",
-      lockTakeover: (reason: string) => `Se toma el lock de una sesión que ya no existe (${reason}).`,
-      lockShared: "el worktree ya está bloqueado (¿hay otra sesión abierta?); se sigue sin bloquearlo.",
+      lockTakeover: (reason: string) =>
+        `Se toma el lock de una sesión que ya no existe (${reason}).`,
+      lockShared:
+        "el worktree ya está bloqueado (¿hay otra sesión abierta?); se sigue sin bloquearlo.",
       familyUnread: (number: number) =>
         `no se pudo leer de GitHub si #${number} tiene issue madre o sub-issues; se empieza como una issue sin ellas.`,
-      dropFailed: (branch: string) => `no se pudo borrar la rama local ya fusionada ${branch}.`,
+      dropFailed: (branch: string) =>
+        `no se pudo borrar la rama local ya fusionada ${branch}.`,
     },
     say: {
       ready: (number: number) => `Listo - issue #${number}`,
       openClaude: "Para abrir la sesión de Claude:",
       openCloud: "Para abrir la sesión cloud:",
-      cloudOpen: (number: number) => `La sesión cloud está abierta - issue #${number}`,
+      cloudOpen: (number: number) =>
+        `La sesión cloud está abierta - issue #${number}`,
       bringHere: "Para traerla aquí:",
       branchLabel: "Rama",
       prLabel: "PR",
@@ -362,19 +418,24 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       planLabel: "Plan abierto",
       worktreeLabel: "Worktree",
       baseLabel: "Base",
-      teleporting: (number: number) => `Trayendo la sesión cloud - issue #${number}`,
+      teleporting: (number: number) =>
+        `Trayendo la sesión cloud - issue #${number}`,
       sessionLabel: "Sesión",
       resumeLater: "Para retomarla después:",
       saved: (number: number) => `Sesión guardada - issue #${number}`,
       resume: "Para retomarla:",
       merged: (number: number) => `El PR se integró - issue #${number}`,
-      branchGone: (branch: string) => `La rama local ${branch} ya no existe: no hay nada que borrar.`,
+      branchGone: (branch: string) =>
+        `La rama local ${branch} ya no existe: no hay nada que borrar.`,
       keepShared: "Otra sesión usa el worktree: no se ofrece borrarlo.",
-      keepDirty: (dir: string) => `${dir} tiene cambios sin commitear: no se borra nada.`,
-      keepUnpushed: (branch: string) => `${branch} tiene commits que no están en origin: no se borra nada.`,
+      keepDirty: (dir: string) =>
+        `${dir} tiene cambios sin commitear: no se borra nada.`,
+      keepUnpushed: (branch: string) =>
+        `${branch} tiene commits que no están en origin: no se borra nada.`,
       keepFamily: (head: number, open: string, command: string) =>
         `#${head} todavía tiene sub-issues abiertas (${open}), que comparten este worktree: no se borra nada. La siguiente empieza en él con '${command}'.`,
-      ignoredToo: (files: string) => `Sus archivos ignorados también se van: ${files}.`,
+      ignoredToo: (files: string) =>
+        `Sus archivos ignorados también se van: ${files}.`,
       deleteWorktree: "¿Borrar el worktree y la rama local?",
       backToBase: (base: string) => `¿Volver a ${base} y borrar la rama local?`,
       readyPr: (number: number) => `Listo - PR #${number}`,
@@ -398,188 +459,278 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
   git: {
     untracked: (branch: string): string =>
       `no se pudo hacer que ${branch} siga a origin/${branch} (¿.git/config es de solo lectura, como en un sandbox?); haz push con 'git push origin HEAD'.`,
-    updateFetch: (base: string): string => `no se pudo traer ${base} de origin; ${base} local no se actualizó.`,
-    updateAhead: (base: string): string => `${base} local tiene commits que no están en origin/${base}; no se actualizó.`,
-    updateMove: (base: string): string => `no se pudo mover ${base} local a origin/${base}.`,
+    updateFetch: (base: string): string =>
+      `no se pudo traer ${base} de origin; ${base} local no se actualizó.`,
+    updateAhead: (base: string): string =>
+      `${base} local tiene commits que no están en origin/${base}; no se actualizó.`,
+    updateMove: (base: string): string =>
+      `no se pudo mover ${base} local a origin/${base}.`,
     updateDirty: (base: string, at: string): string =>
       `${base} está checked out en ${at} con cambios; no se actualizó. Ejecuta 'git pull --ff-only' ahí.`,
-    updateMerge: (base: string, at: string): string => `no se pudo actualizar ${base} en ${at}; ejecuta 'git pull --ff-only' ahí.`,
-    noCredentials: "git no tiene credenciales de GitHub: ejecuta 'gh auth setup-git' y vuelve a intentarlo.",
+    updateMerge: (base: string, at: string): string =>
+      `no se pudo actualizar ${base} en ${at}; ejecuta 'git pull --ff-only' ahí.`,
+    noCredentials:
+      "git no tiene credenciales de GitHub: ejecuta 'gh auth setup-git' y vuelve a intentarlo.",
   },
   denyRepo: {
-    noFile: (file: string): string => `el repo no tiene ${file}: no hay reglas de denegación que quitar.`,
-    invalidJson: (file: string): string => `${file} no es un JSON válido: sus reglas de denegación se quedan.`,
-    noRules: (file: string): string => `${file} no tiene reglas de denegación: no hay nada que quitar.`,
-    lifted: (file: string): string => `se quitaron las reglas de denegación de ${file} para esta sesión; vuelven cuando Claude termine.`,
-    unreadable: (note: string, file: string): string => `no se pudo leer ${note}; revisa las reglas de denegación de ${file} con git diff.`,
+    noFile: (file: string): string =>
+      `el repo no tiene ${file}: no hay reglas de denegación que quitar.`,
+    invalidJson: (file: string): string =>
+      `${file} no es un JSON válido: sus reglas de denegación se quedan.`,
+    noRules: (file: string): string =>
+      `${file} no tiene reglas de denegación: no hay nada que quitar.`,
+    lifted: (file: string): string =>
+      `se quitaron las reglas de denegación de ${file} para esta sesión; vuelven cuando Claude termine.`,
+    unreadable: (note: string, file: string): string =>
+      `no se pudo leer ${note}; revisa las reglas de denegación de ${file} con git diff.`,
     brokenByClaude: (file: string): string =>
       `Claude dejó ${file} como JSON inválido, así que no se pudieron devolver sus reglas de denegación: arréglalo y agrégalas antes de hacer commit (git diff ${file}).`,
     changedByClaude: (file: string): string =>
       `Claude cambió ${file} durante la sesión: sus reglas de denegación volvieron encima de ese cambio; revísalo con git diff ${file}.`,
   },
   propose: {
-    badSlug: (number: number, slug: string): string => `#${number}: "${slug}" en "Slug de rama" no es un slug válido; se propone otro.`,
-    problem: (number: number, problem: string): string => `#${number}: ${problem}; se propone otro.`,
+    badSlug: (number: number, slug: string): string =>
+      `#${number}: "${slug}" en "Slug de rama" no es un slug válido; se propone otro.`,
+    problem: (number: number, problem: string): string =>
+      `#${number}: ${problem}; se propone otro.`,
     prefixDiffers: (number: number, branch: string, type: string): string =>
       `#${number}: la rama sugerida ${branch} no empieza con ${type}/, el tipo de la issue; se usa igual.`,
-    noValidName: (number: number): string => `#${number}: Claude no dio un nombre válido; se usa el título.`,
-    fromTitle: (error: string, count: number): string => `${error}; se nombran ${count} issue(s) desde el título.`,
+    noValidName: (number: number): string =>
+      `#${number}: Claude no dio un nombre válido; se usa el título.`,
+    fromTitle: (error: string, count: number): string =>
+      `${error}; se nombran ${count} issue(s) desde el título.`,
   },
   setup: {
-    invalidJson: (path: string, detail: string): string => `${path} no es un JSON válido (${detail}); arréglalo y ejecuta de nuevo.`,
-    notObject: (path: string): string => `${path} no es un objeto JSON; arréglalo y ejecuta de nuevo.`,
-    hooksNotObject: (file: string): string => `${file}: "hooks" no es un objeto; arréglalo y ejecuta de nuevo.`,
-    hooksNotList: (file: string, event: string): string => `${file}: hooks.${event} no es una lista de entradas; arréglalo y ejecuta de nuevo.`,
-    movedHook: (event: string, from: string, to: string): string => `se movió el hook ${event} de ${from} a ${to}`,
-    rewroteHook: (event: string, runner: string): string => `se reescribió el hook ${event} para usar ${runner}`,
-    droppedCloud: (marker: string): string => `se quitó el hook SessionStart de ${marker}: lo ejecuta issue-flow session`,
+    invalidJson: (path: string, detail: string): string =>
+      `${path} no es un JSON válido (${detail}); arréglalo y ejecuta de nuevo.`,
+    notObject: (path: string): string =>
+      `${path} no es un objeto JSON; arréglalo y ejecuta de nuevo.`,
+    hooksNotObject: (file: string): string =>
+      `${file}: "hooks" no es un objeto; arréglalo y ejecuta de nuevo.`,
+    hooksNotList: (file: string, event: string): string =>
+      `${file}: hooks.${event} no es una lista de entradas; arréglalo y ejecuta de nuevo.`,
+    movedHook: (event: string, from: string, to: string): string =>
+      `se movió el hook ${event} de ${from} a ${to}`,
+    rewroteHook: (event: string, runner: string): string =>
+      `se reescribió el hook ${event} para usar ${runner}`,
+    droppedCloud: (marker: string): string =>
+      `se quitó el hook SessionStart de ${marker}: lo ejecuta issue-flow session`,
     addedHook: (event: string): string => `se agregó el hook ${event}`,
     keptRest: (name: string, version: string, needed: string): string =>
       `se mantiene ${name} ${version} (las skills necesitan ${needed} o más reciente: súbelo)`,
     keptFree: (free: string, start: string): string =>
       `se mantiene scripts: ${free}, que se salta el ${start} del repo: haz que ejecute ese con --free, o bórralo`,
-    toolPinned: (name: string, from: string | null, to: string): string => `tools: ${name} ${from === null ? "" : `${from} → `}${to}`,
+    toolPinned: (name: string, from: string | null, to: string): string =>
+      `tools: ${name} ${from === null ? "" : `${from} → `}${to}`,
     scriptSet: (name: string): string => `scripts: ${name}`,
-    droppedDependency: (field: string, name: string): string => `${field}: sin ${name}`,
-    droppedScript: (name: string): string => `scripts: sin ${name} (versión anterior)`,
-    keptScript: (name: string): string => `se mantiene scripts: ${name}, que el repo tiene con otro comando`,
+    droppedDependency: (field: string, name: string): string =>
+      `${field}: sin ${name}`,
+    droppedScript: (name: string): string =>
+      `scripts: sin ${name} (versión anterior)`,
+    keptScript: (name: string): string =>
+      `se mantiene scripts: ${name}, que el repo tiene con otro comando`,
   },
   steps: {
     onlyExpects: (config: string, names: string, only: string): string =>
       `--only espera un paso de setup de ${config} (${names === "" ? "no tiene ninguno" : names}): ${only}`,
-    stepFailed: (name: string, code: number | null, run: string, root: string): string =>
+    stepFailed: (
+      name: string,
+      code: number | null,
+      run: string,
+      root: string,
+    ): string =>
       `el paso "${name}" falló${code === null ? "" : ` (salida ${code})`}; ejecuta '${run}' en ${root}.`,
-    mainCheckoutConfig: (config: string): string => `el ${config} del checkout principal`,
-    sourceInvalid: (source: string, reason: string): string => `${source} no es válido: ${reason}; se usan los pasos del checkout principal.`,
-    sourceDiffers: (source: string): string => `los pasos de setup salen de ${source}; los del checkout principal difieren (¿está atrasado? haz pull).`,
+    mainCheckoutConfig: (config: string): string =>
+      `el ${config} del checkout principal`,
+    sourceInvalid: (source: string, reason: string): string =>
+      `${source} no es válido: ${reason}; se usan los pasos del checkout principal.`,
+    sourceDiffers: (source: string): string =>
+      `los pasos de setup salen de ${source}; los del checkout principal difieren (¿está atrasado? haz pull).`,
     waiting: "otro setup está preparando este worktree; se espera…",
-    noSteps: (source: string): string => `no hay pasos de setup en ${source}; no se ejecutó nada.`,
-    noFreeBlock: "no queda ningún bloque de puertos libre en esta máquina; borra worktrees que ya no uses.",
+    noSteps: (source: string): string =>
+      `no hay pasos de setup en ${source}; no se ejecutó nada.`,
+    noFreeBlock:
+      "no queda ningún bloque de puertos libre en esta máquina; borra worktrees que ya no uses.",
     lockTimeout: (seconds: number, root: string): string =>
       `otro setup lleva más de ${seconds} s en marcha; no se ejecutó nada. Ejecuta 'issue-flow worktree setup' en ${root} cuando termine.`,
     skipped: (name: string, base: string, run: string, root: string): string =>
       `se omite "${name}": este worktree tiene código que no está en origin/${base}. Revísalo y ejecuta '${run}' en ${root} si confías en él.`,
-    dockerOff: "Docker no está en marcha; los contenedores del worktree se quedan. Inicia Docker y ejecuta 'issue-flow worktree cleanup'.",
+    dockerOff:
+      "Docker no está en marcha; los contenedores del worktree se quedan. Inicia Docker y ejecuta 'issue-flow worktree cleanup'.",
     dockerFailed: (projects: string): string =>
       `no se pudieron borrar los proyectos de Docker ${projects}; mira qué los retiene con 'docker ps -a --filter label=com.docker.compose.project=<proyecto>'.`,
-    stopping: (root: string): string => `se detienen las apps que corren en ${root}.`,
+    stopping: (root: string): string =>
+      `se detienen las apps que corren en ${root}.`,
   },
   worktree: {
     insideCheckout: "ejecuta esto dentro de un checkout del repo.",
     teardownMain: "teardown es para worktrees, no para el checkout principal.",
-    notOfRepo: (root: string): string => `${root} no es un worktree de este repo.`,
-    noPorts: 'este repo no tiene puertos para worktrees: agrega "worktrees.ports" a .agents/flow.json.',
+    notOfRepo: (root: string): string =>
+      `${root} no es un worktree de este repo.`,
+    noPorts:
+      'este repo no tiene puertos para worktrees: agrega "worktrees.ports" a .agents/flow.json.',
     portsMain: "los puertos son para worktrees, no para el checkout principal.",
-    movedBlock: (base: number): string => `el worktree pasa al bloque ${base}: reinicia lo que corre en él.`,
-    dockerOff: "Docker no está en marcha; no se limpió nada. Inícialo y ejecuta 'issue-flow worktree cleanup'.",
+    movedBlock: (base: number): string =>
+      `el worktree pasa al bloque ${base}: reinicia lo que corre en él.`,
+    dockerOff:
+      "Docker no está en marcha; no se limpió nada. Inícialo y ejecuta 'issue-flow worktree cleanup'.",
     deleted: (what: string): string => `borrado: ${what}`,
     dockerStuck: (project: string): string =>
       `no se pudo borrar ${project}; mira qué lo retiene con 'docker ps -a --filter label=com.docker.compose.project=${project}'.`,
     lockedGone: (path: string): string =>
       `bloqueado por una sesión de issue-flow que ya no existe, no se toca: ${path} (libéralo con: git worktree unlock ${path})`,
-    inUse: (path: string): string => `en uso por una sesión de Claude, no se toca: ${path}`,
-    locked: (lock: string, path: string): string => `bloqueado${lock === "" ? "" : ` (${lock})`}, no se toca: ${path}`,
+    inUse: (path: string): string =>
+      `en uso por una sesión de Claude, no se toca: ${path}`,
+    locked: (lock: string, path: string): string =>
+      `bloqueado${lock === "" ? "" : ` (${lock})`}, no se toca: ${path}`,
     notWorktree: (path: string): string => `${path} no es un worktree.`,
-    dirty: (state: string, path: string): string => `PR ${stateWord(state)}, pero con cambios sin commitear, no se borra: ${path}`,
-    unpushed: (state: string, path: string): string => `PR ${stateWord(state)}, pero con commits que no están en origin, no se borra: ${path}`,
+    dirty: (state: string, path: string): string =>
+      `PR ${stateWord(state)}, pero con cambios sin commitear, no se borra: ${path}`,
+    unpushed: (state: string, path: string): string =>
+      `PR ${stateWord(state)}, pero con commits que no están en origin, no se borra: ${path}`,
     family: (state: string, path: string, head: number, open: string): string =>
       `PR ${stateWord(state)}, pero #${head} todavía tiene sub-issues abiertas (${open}) que lo comparten, no se borra: ${path}`,
     familyUnread: (state: string, path: string): string =>
       `PR ${stateWord(state)}, pero GitHub no dijo si su issue tiene sub-issues abiertas con las que compartirlo, no se borra: ${path}`,
-    candidate: (state: string, path: string, branch: string): string => `PR ${stateWord(state)}: ${path} (${branch})`,
-    unread: (branches: string): string => `no se pudieron leer de GitHub los PR de ${branches}; se dejaron como estaban.`,
+    candidate: (state: string, path: string, branch: string): string =>
+      `PR ${stateWord(state)}: ${path} (${branch})`,
+    unread: (branches: string): string =>
+      `no se pudieron leer de GitHub los PR de ${branches}; se dejaron como estaban.`,
     none: "No hay worktrees que borrar.",
     confirm: "¿Borrar los worktrees de arriba con su rama local y su Docker?",
     deletedNothing: "No se borró nada.",
-    changed: (path: string): string => `cambió desde la revisión, no se borra: ${path}`,
+    changed: (path: string): string =>
+      `cambió desde la revisión, no se borra: ${path}`,
     removeFailed: (path: string): string =>
       `no se pudo borrar ${path} (su teardown ya corrió: su Docker y sus puertos ya no están); mira 'git -C ${path} status'.`,
-    branchFailed: (branch: string): string => `no se pudo borrar la rama local ${branch}.`,
+    branchFailed: (branch: string): string =>
+      `no se pudo borrar la rama local ${branch}.`,
   },
   adapter: {
     orcaFailed: (root: string): string =>
       `no se pudo preguntar a Orca de qué issue viene este workspace. Si viene de una, ejecuta 'issue-flow adapter issue <url-de-la-issue>' en ${root}.`,
-    startFailed: (message: string): string => `no se pudo empezar la issue del workspace: ${message}`,
+    startFailed: (message: string): string =>
+      `no se pudo empezar la issue del workspace: ${message}`,
     retry: (repo: string, number: number, root: string): string =>
       `para reintentar, ejecuta 'issue-flow adapter issue https://github.com/${repo}/issues/${number}' en ${root}`,
-    notStarted: (number: number, message: string, retry: string): string => `la issue #${number} no se empezó (${message}); ${retry}.`,
-    notIssue: (url: string, repo: string): string => `${url} no es una issue de ${repo}; no se hizo nada.`,
-    mainCheckout: "una issue se empieza en un worktree, no en el checkout principal.",
-    badConfig: "el .agents/flow.json del checkout principal no es válido; se limpia el Docker sin sus prefijos.",
-    dockerFailed: (path: string): string => `no se pudo borrar el Docker de ${path}; ejecuta 'issue-flow worktree cleanup' más tarde.`,
+    notStarted: (number: number, message: string, retry: string): string =>
+      `la issue #${number} no se empezó (${message}); ${retry}.`,
+    notIssue: (url: string, repo: string): string =>
+      `${url} no es una issue de ${repo}; no se hizo nada.`,
+    mainCheckout:
+      "una issue se empieza en un worktree, no en el checkout principal.",
+    badConfig:
+      "el .agents/flow.json del checkout principal no es válido; se limpia el Docker sin sus prefijos.",
+    dockerFailed: (path: string): string =>
+      `no se pudo borrar el Docker de ${path}; ejecuta 'issue-flow worktree cleanup' más tarde.`,
   },
   hook: {
     noName: "el hook no recibió un nombre de worktree.",
-    prName: (number: string, name: string): string => `para revisar un PR, ejecuta 'issue-flow pr worktree ${number}', no 'claude --worktree ${name}'.`,
-    badName: (name: string): string => `el worktree no puede llamarse '${name}'.`,
+    prName: (number: string, name: string): string =>
+      `para revisar un PR, ejecuta 'issue-flow pr worktree ${number}', no 'claude --worktree ${name}'.`,
+    badName: (name: string): string =>
+      `el worktree no puede llamarse '${name}'.`,
     notCheckout: (dir: string): string => `${dir} no es un checkout de git.`,
-    fetchFailed: (base: string): string => `no se pudo traer ${base}; se usa el origin/${base} local.`,
-    noOrigin: (base: string): string => `no existe origin/${base}, y el worktree no se hace sobre otra base.`,
-    makeFailed: (path: string, detail: string): string => `no se pudo hacer el worktree ${path}: ${detail}`,
+    fetchFailed: (base: string): string =>
+      `no se pudo traer ${base}; se usa el origin/${base} local.`,
+    noOrigin: (base: string): string =>
+      `no existe origin/${base}, y el worktree no se hace sobre otra base.`,
+    makeFailed: (path: string, detail: string): string =>
+      `no se pudo hacer el worktree ${path}: ${detail}`,
     noPath: "el hook no recibió worktree_path; no se borra nada.",
     mainNever: "el checkout principal nunca se borra.",
-    notOfRepo: (path: string): string => `${path} no es un worktree de este repo; no se borra nada.`,
-    uncommitted: (path: string): string => `${path} tiene cambios sin commitear; se conserva. Míralos con 'git -C ${path} status'.`,
-    deleteFailed: (path: string, detail: string): string => `no se pudo borrar ${path} (su teardown ya corrió): ${detail}`,
-    keptBranch: (branch: string): string => `se conserva la rama ${branch}: tiene commits que no están en origin.`,
+    notOfRepo: (path: string): string =>
+      `${path} no es un worktree de este repo; no se borra nada.`,
+    uncommitted: (path: string): string =>
+      `${path} tiene cambios sin commitear; se conserva. Míralos con 'git -C ${path} status'.`,
+    deleteFailed: (path: string, detail: string): string =>
+      `no se pudo borrar ${path} (su teardown ya corrió): ${detail}`,
+    keptBranch: (branch: string): string =>
+      `se conserva la rama ${branch}: tiene commits que no están en origin.`,
   },
   session: {
     noCloudKit: (bin: string, pkg: string): string =>
       `no corrió el setup del entorno (no existe ${bin}). En claude.ai, pon como script de setup del entorno: npx -y ${pkg}@1 setup. Vale para las sesiones nuevas.`,
-    cloudFailed: (bin: string, root: string): string => `agent-cloud-kit session falló; ejecuta '${bin} session' en ${root} para ver por qué.`,
-    direnvFailed: "no se pudo cargar el .envrc con direnv; la sesión se queda con el entorno que heredó.",
+    cloudFailed: (bin: string, root: string): string =>
+      `agent-cloud-kit session falló; ejecuta '${bin} session' en ${root} para ver por qué.`,
+    direnvFailed:
+      "no se pudo cargar el .envrc con direnv; la sesión se queda con el entorno que heredó.",
     unstarted: (number: number): string =>
       `la issue #${number} no se empezó: su rama no está publicada y no tiene PR en borrador. Antes de trabajar, ejecuta la skill start-issue (${number}).`,
     dockerFailed: (projects: string): string =>
       `no se pudo borrar el Docker de los worktrees borrados (${projects}); ejecuta 'issue-flow worktree cleanup' para ver por qué.`,
   },
   pr: {
-    fetchFailed: (branch: string): string => `no se pudo traer ${branch} de origin`,
+    fetchFailed: (branch: string): string =>
+      `no se pudo traer ${branch} de origin`,
     elsewhere: (branch: string, where: string): string =>
       `${branch} está checked out en ${where}; revísala ahí, o cambia ese checkout a otra rama.`,
-    makeFailed: (branch: string): string => `no se pudo hacer el worktree de ${branch}`,
-    noFastForward: (branch: string): string => `la ${branch} local no avanza hasta origin/${branch}: ves otros commits que los del PR.`,
-    noPr: (repo: string, number: number): string => `${repo} no tiene el PR #${number}.`,
+    makeFailed: (branch: string): string =>
+      `no se pudo hacer el worktree de ${branch}`,
+    noFastForward: (branch: string): string =>
+      `la ${branch} local no avanza hasta origin/${branch}: ves otros commits que los del PR.`,
+    noPr: (repo: string, number: number): string =>
+      `${repo} no tiene el PR #${number}.`,
     fork: (number: number): string =>
       `el PR #${number} viene de un fork y su rama no está en origin; haz checkout a mano en un worktree con 'gh pr checkout ${number}'.`,
     title: (number: number, url: string): string => `PR #${number}: ${url}`,
-    notOpen: (state: string): string => `el PR está ${state === "closed" ? "cerrado" : state === "merged" ? "integrado" : state}.`,
+    notOpen: (state: string): string =>
+      `el PR está ${state === "closed" ? "cerrado" : state === "merged" ? "integrado" : state}.`,
     detached: "un HEAD suelto",
     wrongBranch: (path: string, current: string, branch: string): string =>
       `${path} está en ${current}, no en la rama del PR ${branch}; bórralo con 'git worktree remove ${path}'.`,
-    notWorktree: (path: string): string => `${path} existe y no es un worktree de este repo.`,
-    created: (branch: string): string => `Worktree en ${branch}: lo que hagas commit y push actualiza el PR.`,
+    notWorktree: (path: string): string =>
+      `${path} existe y no es un worktree de este repo.`,
+    created: (branch: string): string =>
+      `Worktree en ${branch}: lo que hagas commit y push actualiza el PR.`,
     reusing: "El worktree ya existe; se reutiliza.",
-    runFailed: (command: string, message: string): string => `no se pudo ejecutar ${command}: ${message}`,
+    runFailed: (command: string, message: string): string =>
+      `no se pudo ejecutar ${command}: ${message}`,
   },
   apply: {
-    unknownRecipe: (name: string, names: string): string => `receta desconocida ${name}; las que hay son ${names}.`,
-    askRecipe: (name: string, description: string): string => `Receta ${name}: ${description} ¿Agregarla?`,
+    unknownRecipe: (name: string, names: string): string =>
+      `receta desconocida ${name}; las que hay son ${names}.`,
+    askRecipe: (name: string, description: string): string =>
+      `Receta ${name}: ${description} ¿Agregarla?`,
     notExact: (pinned: string, example: string, command: string): string =>
       `package.json tiene issue-flow ${pinned}, no una versión exacta: los hooks necesitan una. Fija una (como ${example}) y ejecuta '${command}' con el ejecutor de .agents/runner.json.`,
     hookOf: (file: string): string => `un hook de ${file}`,
-    newer: (where: string, found: string, ours: string, command: string): string =>
+    newer: (
+      where: string,
+      found: string,
+      ours: string,
+      command: string,
+    ): string =>
       `${where} tiene issue-flow ${found}, más reciente que este ${ours}; ejecuta '${command}', o instala primero si se subió package.json a mano.`,
     schemaAt: (version: string): string => `$schema en v${version}`,
     freshNew: "nuevo",
     freshPaseo: "nuevo, con las reglas de rama de paseo.json",
-    keptKey: (key: string, now: string, says: string): string => `se mantiene ${key} ${now} (la receta dice ${says})`,
-    keptStep: (name: string, key: string): string => `se mantiene el paso "${name}" de worktrees.${key}`,
-    addedStep: (key: string, name: string): string => `worktrees.${key}: se agregó "${name}"`,
+    keptKey: (key: string, now: string, says: string): string =>
+      `se mantiene ${key} ${now} (la receta dice ${says})`,
+    keptStep: (name: string, key: string): string =>
+      `se mantiene el paso "${name}" de worktrees.${key}`,
+    addedStep: (key: string, name: string): string =>
+      `worktrees.${key}: se agregó "${name}"`,
     writeFailed: (path: string, code: string, already: string): string =>
       `no se pudo escribir ${path} (${code}): dentro de una sesión de Claude el sandbox lo bloquea; ejecuta apply desde tu terminal.${already}`,
-    alreadyWrote: (done: string[]): string => ` Ya escribió ${done.join(" y ")}; ejecutarlo de nuevo termina el resto.`,
+    alreadyWrote: (done: string[]): string =>
+      ` Ya escribió ${done.join(" y ")}; ejecutarlo de nuevo termina el resto.`,
     insideCheckout: "ejecuta apply dentro de un checkout del repo.",
-    mainCheckout: (root: string): string => `ejecuta apply en el checkout principal, ${root}, no en un worktree.`,
-    nothingWritten: "no se escribió nada: los archivos del repo sugieren recetas; pasa --yes para tomarlas, o --recipe para elegir.",
+    mainCheckout: (root: string): string =>
+      `ejecuta apply en el checkout principal, ${root}, no en un worktree.`,
+    nothingWritten:
+      "no se escribió nada: los archivos del repo sugieren recetas; pasa --yes para tomarlas, o --recipe para elegir.",
     passYes: "pasa --yes o --recipe",
     reviewCommit: "revisa el diff y haz commit",
     askNode: "Bun no está instalado: ¿usar Node?",
-    nothingWrittenRunner: "no se escribió nada: Bun no está instalado y no se aceptó Node; pasa --yes para usar Node.",
+    nothingWrittenRunner:
+      "no se escribió nada: Bun no está instalado y no se aceptó Node; pasa --yes para usar Node.",
     already: (version: string): string => `Ya está en issue-flow ${version}.`,
     writes: (version: string): string => `issue-flow ${version}:`,
-    wouldWrite: (version: string): string => `issue-flow ${version} escribiría:`,
-    next: (command: string | null): string => `Siguiente: ${command === null ? "" : `ejecuta '${command}', `}revisa el diff y haz commit.`,
+    wouldWrite: (version: string): string =>
+      `issue-flow ${version} escribiría:`,
+    next: (command: string | null): string =>
+      `Siguiente: ${command === null ? "" : `ejecuta '${command}', `}revisa el diff y haz commit.`,
   },
   doctor: {
     insideCheckout: "ejecuta doctor dentro de un checkout del repo.",
@@ -587,19 +738,29 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
     runAgentKitchen: "ejecuta agent-kitchen apply",
     runApply: (command: string): string => `ejecuta ${command}`,
     valid: "válido",
-    staleSchema: (version: string, hint: string): string => `válido, pero su $schema no está en v${version}: ${hint}`,
-    restMissing: (hint: string): string => `sin entrada en "tools" de .agents/runner.json, y las skills lo llaman: ${hint}`,
-    restOld: (found: string, needed: string): string => `${found}, y las skills necesitan ${needed} o más reciente (es la que lleva adentro esta versión): súbela en .agents/runner.json`,
-    flowMissing: (hint: string): string => `sin entrada en "tools" de .agents/runner.json: ${hint}`,
-    flowOther: (found: string, ours: string, hint: string): string => `.agents/runner.json tiene ${found}, esta es ${ours}: ${hint}`,
+    staleSchema: (version: string, hint: string): string =>
+      `válido, pero su $schema no está en v${version}: ${hint}`,
+    restMissing: (hint: string): string =>
+      `sin entrada en "tools" de .agents/runner.json, y las skills lo llaman: ${hint}`,
+    restOld: (found: string, needed: string): string =>
+      `${found}, y las skills necesitan ${needed} o más reciente (es la que lleva adentro esta versión): súbela en .agents/runner.json`,
+    flowMissing: (hint: string): string =>
+      `sin entrada en "tools" de .agents/runner.json: ${hint}`,
+    flowOther: (found: string, ours: string, hint: string): string =>
+      `.agents/runner.json tiene ${found}, esta es ${ours}: ${hint}`,
     hookName: (event: string): string => `hook ${event}`,
-    hookMissing: (file: string, hint: string): string => `no está en ${file}: ${hint}`,
-    hookAt: (found: string, ours: string, hint: string): string => `en ${found}, esta es ${ours}: ${hint}`,
+    hookMissing: (file: string, hint: string): string =>
+      `no está en ${file}: ${hint}`,
+    hookAt: (found: string, ours: string, hint: string): string =>
+      `en ${found}, esta es ${ours}: ${hint}`,
     pinsName: "pins de herramientas",
-    scriptRunner: (name: string, runner: string, hint: string): string => `la versión coincide, pero el atajo "${name}" no está escrito para ${runner}, el ejecutor de runner.json: ${hint}`,
-    hookRunner: (runner: string, hint: string): string => `la versión coincide, pero el hook no está escrito para ${runner}, el ejecutor de runner.json: ${hint}`,
+    scriptRunner: (name: string, runner: string, hint: string): string =>
+      `la versión coincide, pero el atajo "${name}" no está escrito para ${runner}, el ejecutor de runner.json: ${hint}`,
+    hookRunner: (runner: string, hint: string): string =>
+      `la versión coincide, pero el hook no está escrito para ${runner}, el ejecutor de runner.json: ${hint}`,
     noLegacy: "sin issue-flow ni github-rest",
-    legacyLeft: (names: string, hint: string): string => `${names} siguen en package.json; ahora van en .agents/runner.json: quítalas con apply (${hint})`,
+    legacyLeft: (names: string, hint: string): string =>
+      `${names} siguen en package.json; ahora van en .agents/runner.json: quítalas con apply (${hint})`,
   },
   labels: {
     status: {
@@ -611,56 +772,87 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       toUpdate: "por actualizar",
       failed: "falló",
     },
-    differs: (found: string, wanted: string): string => `tiene ${found}, el flow quiere ${wanted} (--update lo arregla)`,
+    differs: (found: string, wanted: string): string =>
+      `tiene ${found}, el flow quiere ${wanted} (--update lo arregla)`,
     appeared: "apareció en GitHub mientras tanto: ejecuta labels sync de nuevo",
-    truncated: (repo: string): string => `no se pudieron leer todas las etiquetas de ${repo}; no se escribió nada, así no se crea ninguna dos veces.`,
+    truncated: (repo: string): string =>
+      `no se pudieron leer todas las etiquetas de ${repo}; no se escribió nada, así no se crea ninguna dos veces.`,
   },
   branch: {
-    noIssue: (number: number, repo: string): string => `la issue #${number} no existe en ${repo}.`,
-    addBlock: (count: number): string => `¿Agregar el bloque "Slug de rama" a ${count} issue(s)?`,
+    noIssue: (number: number, repo: string): string =>
+      `la issue #${number} no existe en ${repo}.`,
+    addBlock: (count: number): string =>
+      `¿Agregar el bloque "Slug de rama" a ${count} issue(s)?`,
     nothingWritten: "no se escribió nada: pasa --yes para agregar los bloques.",
-    moreIssues: "GitHub tiene más issues de las que se leyeron; ejecútalo de nuevo después de esto.",
-    jsonNeeds: "--missing --json necesita --dry-run o --yes: no hay terminal donde confirmar.",
-    noType: (number: number): string => `#${number}: no tiene etiqueta de tipo, así que su rama no tiene tipo hasta que la tenga.`,
-    leftAlone: (number: number): string => `#${number}: recibió un bloque de rama o se borró mientras tanto; se deja como está.`,
+    moreIssues:
+      "GitHub tiene más issues de las que se leyeron; ejecútalo de nuevo después de esto.",
+    jsonNeeds:
+      "--missing --json necesita --dry-run o --yes: no hay terminal donde confirmar.",
+    noType: (number: number): string =>
+      `#${number}: no tiene etiqueta de tipo, así que su rama no tiene tipo hasta que la tenga.`,
+    leftAlone: (number: number): string =>
+      `#${number}: recibió un bloque de rama o se borró mientras tanto; se deja como está.`,
     added: (number: number): string => `#${number}: bloque agregado.`,
   },
   cantTellRepo:
     'no se sabe de qué repo se trata: ejecuta dentro de un checkout cuyo origin esté en GitHub, pasa -R owner/repo, o define GH_REPO o "repo" en .agents/flow.json.',
-  initNowApply: (command: string): string => `${command} ahora es apply: ejecuta 'issue-flow apply'. ${command} desaparece en la 0.4.0.`,
-  goingOn: (message: string): string => `${message}; se sigue con los valores por defecto.`,
+  initNowApply: (command: string): string =>
+    `${command} ahora es apply: ejecuta 'issue-flow apply'. ${command} desaparece en la 0.4.0.`,
+  goingOn: (message: string): string =>
+    `${message}; se sigue con los valores por defecto.`,
   config: {
-    notJson: (path: string, detail: string): string => `${path} no es un JSON válido: ${detail}`,
+    notJson: (path: string, detail: string): string =>
+      `${path} no es un JSON válido: ${detail}`,
     notJsonObject: (path: string): string => `${path} debe ser un objeto JSON.`,
-    unknownKey: (key: string, known: string): string => `clave desconocida "${key}". Conocidas: ${known}.`,
-    nonEmptyString: (where: string): string => `"${where}" debe ser un texto no vacío.`,
+    unknownKey: (key: string, known: string): string =>
+      `clave desconocida "${key}". Conocidas: ${known}.`,
+    nonEmptyString: (where: string): string =>
+      `"${where}" debe ser un texto no vacío.`,
     mustBeObject: (where: string): string => `"${where}" debe ser un objeto.`,
-    mustBeBoolean: (where: string): string => `"${where}" debe ser true o false.`,
-    branchType: (where: string): string => `"${where}" debe ser un tipo de rama en minúsculas, como "feat".`,
-    templateNeeds: (missing: string[]): string => `"branch.template" necesita ${missing.join(" y ")}.`,
+    mustBeBoolean: (where: string): string =>
+      `"${where}" debe ser true o false.`,
+    branchType: (where: string): string =>
+      `"${where}" debe ser un tipo de rama en minúsculas, como "feat".`,
+    templateNeeds: (missing: string[]): string =>
+      `"branch.template" necesita ${missing.join(" y ")}.`,
     namerChoice: '"branch.namer" debe ser "claude" o "title".',
-    plansDirs: '"plans.dirs" debe ser una lista no vacía de carpetas relativas al repo.',
-    colorOne: (where: string, colors: string): string => `"${where}" debe ser uno de ${colors}.`,
-    labelName: (where: string, max: number): string => `"${where}" necesita un nombre de 1 a ${max} caracteres, sin espacios en los extremos.`,
-    labelTwice: (name: string): string => `"labels" tiene "${name}" dos veces (los nombres ignoran mayúsculas).`,
-    labelObjectOrNull: (where: string): string => `"${where}" debe ser un objeto o null.`,
-    labelColor: (where: string): string => `"${where}.color" debe ser seis dígitos hexadecimales, sin #, como "1d76db".`,
-    labelDescription: (where: string, max: number): string => `"${where}.description" debe ser un texto de hasta ${max} caracteres.`,
+    plansDirs:
+      '"plans.dirs" debe ser una lista no vacía de carpetas relativas al repo.',
+    colorOne: (where: string, colors: string): string =>
+      `"${where}" debe ser uno de ${colors}.`,
+    labelName: (where: string, max: number): string =>
+      `"${where}" necesita un nombre de 1 a ${max} caracteres, sin espacios en los extremos.`,
+    labelTwice: (name: string): string =>
+      `"labels" tiene "${name}" dos veces (los nombres ignoran mayúsculas).`,
+    labelObjectOrNull: (where: string): string =>
+      `"${where}" debe ser un objeto o null.`,
+    labelColor: (where: string): string =>
+      `"${where}.color" debe ser seis dígitos hexadecimales, sin #, como "1d76db".`,
+    labelDescription: (where: string, max: number): string =>
+      `"${where}.description" debe ser un texto de hasta ${max} caracteres.`,
     repoFormat: '"repo" debe ser owner/repo.',
-    stepsList: (where: string): string => `"${where}" debe ser una lista de pasos.`,
-    stepObject: (at: string): string => `"${at}" debe ser un objeto con "name" y "run".`,
-    stepName: (at: string): string => `"${at}.name" debe tener letras minúsculas, dígitos y guiones.`,
-    stepTwice: (where: string, name: string): string => `"${where}" tiene dos pasos llamados "${name}".`,
-    portCount: (key: string): string => `"worktrees.ports.${key}" debe ser un número entero positivo.`,
+    stepsList: (where: string): string =>
+      `"${where}" debe ser una lista de pasos.`,
+    stepObject: (at: string): string =>
+      `"${at}" debe ser un objeto con "name" y "run".`,
+    stepName: (at: string): string =>
+      `"${at}.name" debe tener letras minúsculas, dígitos y guiones.`,
+    stepTwice: (where: string, name: string): string =>
+      `"${where}" tiene dos pasos llamados "${name}".`,
+    portCount: (key: string): string =>
+      `"worktrees.ports.${key}" debe ser un número entero positivo.`,
     portsShape: '"worktrees.ports" debe ser true, false o un objeto.',
     portsEven: '"worktrees.ports.blocks" debe ser par.',
-    portsRange: (min: number, max: number): string => `"worktrees.ports" debe quedar entre ${min} y ${max}.`,
-    dockerProjects: '"worktrees.dockerProjects" debe ser una lista de prefijos de proyectos de Compose (minúsculas, dígitos, - y _).',
+    portsRange: (min: number, max: number): string =>
+      `"worktrees.ports" debe quedar entre ${min} y ${max}.`,
+    dockerProjects:
+      '"worktrees.dockerProjects" debe ser una lista de prefijos de proyectos de Compose (minúsculas, dígitos, - y _).',
   },
   namer: {
     notInPath: "claude no está en el PATH",
     failed: (message: string): string => `claude falló: ${message}`,
-    exited: (status: string, detail: string): string => `claude terminó con ${status}: ${detail}`,
+    exited: (status: string, detail: string): string =>
+      `claude terminó con ${status}: ${detail}`,
     aSignal: "una señal",
     noDetail: "sin detalle",
   },
@@ -673,10 +865,12 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         "Le da a cada worktree su propio proyecto de Docker Compose y su bloque de puertos: lo levanta en el setup (solo cuando su código está en la rama base) y lo baja con sus volúmenes en el teardown. El archivo compose toma sus puertos de ISSUE_FLOW_PORT_BASE.",
       npm: "Instala las dependencias con npm ci en cada worktree, solo cuando su código está en la rama base.",
       pnpm: "Instala las dependencias con pnpm en cada worktree, solo cuando su código está en la rama base.",
-      "staging-main": "El trabajo empieza desde staging y los PR van allá; main solo recibe los releases.",
+      "staging-main":
+        "El trabajo empieza desde staging y los PR van allá; main solo recibe los releases.",
     })[name] ?? fallback,
   lang: {
-    invalid: (source: string, value: string): string => `${source} espera es o en: ${value}`,
+    invalid: (source: string, value: string): string =>
+      `${source} espera es o en: ${value}`,
   },
 };
 

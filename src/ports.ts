@@ -9,7 +9,15 @@
  */
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { connect } from "node:net";
 import { homedir, hostname, platform } from "node:os";
 import { join } from "node:path";
@@ -52,8 +60,14 @@ export function stateDir(): string {
  * @example machineName() // "ramon-mbp"
  */
 export function machineName(): string {
-  const local = platform() === "darwin" ? spawnSync("scutil", ["--get", "LocalHostName"], { encoding: "utf8" }) : null;
-  const name = local?.status === 0 && local.stdout.trim() !== "" ? local.stdout.trim() : hostname();
+  const local =
+    platform() === "darwin"
+      ? spawnSync("scutil", ["--get", "LocalHostName"], { encoding: "utf8" })
+      : null;
+  const name =
+    local?.status === 0 && local.stdout.trim() !== ""
+      ? local.stdout.trim()
+      : hostname();
   return name.split(".")[0] ?? name;
 }
 
@@ -77,10 +91,20 @@ function firstBlock(ports: PortsConfig, system: string): number {
  * @returns The port.
  * @example defaultPortBase(DEFAULT_PORTS, "mbp", "/repo/.claude/worktrees/feat+42-x", "darwin") // 20000 to 24990
  */
-export function defaultPortBase(ports: PortsConfig, machine: string, root: string, system: string): number {
-  const hash = Number.parseInt(sha256(`${machine}:${root}`).slice(0, HASH_DIGITS), 16);
+export function defaultPortBase(
+  ports: PortsConfig,
+  machine: string,
+  root: string,
+  system: string,
+): number {
+  const hash = Number.parseInt(
+    sha256(`${machine}:${root}`).slice(0, HASH_DIGITS),
+    16,
+  );
   const half = ports.blocks / 2;
-  return ports.start + (firstBlock(ports, system) + (hash % half)) * ports.blockSize;
+  return (
+    ports.start + (firstBlock(ports, system) + (hash % half)) * ports.blockSize
+  );
 }
 
 /**
@@ -108,7 +132,12 @@ export function nextPortBase(ports: PortsConfig, base: number): number {
  */
 export function isPortBase(ports: PortsConfig, value: number): boolean {
   const end = ports.start + ports.blocks * ports.blockSize;
-  return Number.isInteger(value) && value >= ports.start && value < end && (value - ports.start) % ports.blockSize === 0;
+  return (
+    Number.isInteger(value) &&
+    value >= ports.start &&
+    value < end &&
+    (value - ports.start) % ports.blockSize === 0
+  );
 }
 
 /**
@@ -143,7 +172,10 @@ function savedBase(ports: PortsConfig, root: string): number | null {
  * @example portBase(DEFAULT_PORTS, wt) // 21430
  */
 export function portBase(ports: PortsConfig, root: string): number {
-  return savedBase(ports, root) ?? defaultPortBase(ports, machineName(), root, platform());
+  return (
+    savedBase(ports, root) ??
+    defaultPortBase(ports, machineName(), root, platform())
+  );
 }
 
 /**
@@ -155,7 +187,9 @@ export function portBase(ports: PortsConfig, root: string): number {
  * @example isCheckoutRoot("/repo/.claude/worktrees/feat+42-x")
  */
 export function isCheckoutRoot(path: string): boolean {
-  return path !== "" && existsSync(path) && checkoutRoot(path) === realpathSync(path);
+  return (
+    path !== "" && existsSync(path) && checkoutRoot(path) === realpathSync(path)
+  );
 }
 
 /**
@@ -207,7 +241,9 @@ async function listening(port: number): Promise<boolean> {
  * @returns True if one is busy.
  */
 async function blockBusy(ports: PortsConfig, base: number): Promise<boolean> {
-  const checks = Array.from({ length: ports.blockSize }, (_, offset) => listening(base + offset));
+  const checks = Array.from({ length: ports.blockSize }, (_, offset) =>
+    listening(base + offset),
+  );
   return (await Promise.all(checks)).some(Boolean);
 }
 
@@ -237,7 +273,8 @@ export function releasePortClaims(root: string, keep: number | null): void {
   for (const name of readdirSync(dir)) {
     const file = join(dir, name, "path");
     if (name === String(keep) || !existsSync(file)) continue;
-    if (readFileSync(file, "utf8").trim() === root) rmSync(join(dir, name), { recursive: true, force: true });
+    if (readFileSync(file, "utf8").trim() === root)
+      rmSync(join(dir, name), { recursive: true, force: true });
   }
 }
 
@@ -252,7 +289,11 @@ export function releasePortClaims(root: string, keep: number | null): void {
  * @returns The first port, or null if the whole half is taken.
  * @example await claimPortBase(DEFAULT_PORTS, wt, null) // 21430
  */
-export async function claimPortBase(ports: PortsConfig, root: string, start: number | null): Promise<number | null> {
+export async function claimPortBase(
+  ports: PortsConfig,
+  root: string,
+  start: number | null,
+): Promise<number | null> {
   const saved = savedBase(ports, root);
   if (start === null && saved !== null) {
     takeClaim(root, saved);
@@ -260,9 +301,14 @@ export async function claimPortBase(ports: PortsConfig, root: string, start: num
   }
   const file = baseFile(root);
   if (file === null) return null;
-  let candidate = start ?? defaultPortBase(ports, machineName(), root, platform());
+  let candidate =
+    start ?? defaultPortBase(ports, machineName(), root, platform());
   for (let tries = 0; tries < ports.blocks / 2; tries += 1) {
-    if (!takenByOther(root, candidate) && !(await blockBusy(ports, candidate)) && takeClaim(root, candidate)) {
+    if (
+      !takenByOther(root, candidate) &&
+      !(await blockBusy(ports, candidate)) &&
+      takeClaim(root, candidate)
+    ) {
       writeFileSync(file, `${candidate}\n`);
       releasePortClaims(root, candidate);
       return candidate;

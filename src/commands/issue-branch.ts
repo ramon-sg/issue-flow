@@ -3,7 +3,12 @@
  * of every open issue without a branch block, and adds a "Slug de rama" block to those
  * only after a confirmation (`--yes`, or answering in the terminal).
  */
-import { editIssue, type IssueView, listIssues, viewIssue } from "@ramon-sg/github-rest";
+import {
+  editIssue,
+  type IssueView,
+  listIssues,
+  viewIssue,
+} from "@ramon-sg/github-rest";
 import { hasBranchBlock, SLUG_HEADING, withSlugBlock } from "../branch-name.js";
 import { confirm } from "../ask.js";
 import type { FlowConfig, Namer } from "../config.js";
@@ -86,7 +91,10 @@ export async function branchOf(
     t: options.json ? messages("en") : out.t,
     ...(options.namer === undefined ? {} : { namer: options.namer }),
   });
-  for (const line of [...warnings, ...proposals.flatMap((proposal) => proposal.warnings)])
+  for (const line of [
+    ...warnings,
+    ...proposals.flatMap((proposal) => proposal.warnings),
+  ])
     warn(out, line);
   print(proposals, out, options.json);
   return code;
@@ -100,7 +108,11 @@ export async function branchOf(
  * @param out - Where to write.
  * @returns True if they may be written.
  */
-async function mayWrite(options: BranchOptions, count: number, out: Output): Promise<boolean> {
+async function mayWrite(
+  options: BranchOptions,
+  count: number,
+  out: Output,
+): Promise<boolean> {
   if (options.dryRun) return false;
   if (options.yes) return true;
   if (!out.interactive) {
@@ -122,7 +134,9 @@ async function mayWrite(options: BranchOptions, count: number, out: Output): Pro
 async function addBlock(repo: string, proposal: Proposal): Promise<boolean> {
   const fresh = await viewIssue(repo, proposal.number);
   if (fresh === null || hasBranchBlock(fresh.body)) return false;
-  await editIssue(repo, proposal.number, { body: withSlugBlock(fresh.body, proposal.slug) });
+  await editIssue(repo, proposal.number, {
+    body: withSlugBlock(fresh.body, proposal.slug),
+  });
   return true;
 }
 
@@ -136,7 +150,10 @@ async function addBlock(repo: string, proposal: Proposal): Promise<boolean> {
  * @returns The issues, at most the limit.
  * @throws GitHubError if the issues cannot be listed.
  */
-async function missingIssues(options: BranchOptions, out: Output): Promise<IssueView[]> {
+async function missingIssues(
+  options: BranchOptions,
+  out: Output,
+): Promise<IssueView[]> {
   const listed = await listIssues(options.repo, {
     missingHeading: SLUG_HEADING,
     limit: Number.POSITIVE_INFINITY,
@@ -159,23 +176,42 @@ async function missingIssues(options: BranchOptions, out: Output): Promise<Issue
  * @returns The exit code: 1 if an edit failed.
  * @throws GitHubError if the issues cannot be listed.
  */
-export async function branchMissing(options: BranchOptions, out: Output): Promise<number> {
+export async function branchMissing(
+  options: BranchOptions,
+  out: Output,
+): Promise<number> {
   if (options.json && !options.dryRun && !options.yes)
     throw new UsageError(out.t.branch.jsonNeeds);
   const issues = await missingIssues(options, out);
-  const { proposals, warnings } = proposeBranches(issues.map(info), options.config, {
-    cwd: options.cwd,
-    claudeType: false,
-    t: options.json ? messages("en") : out.t,
-    ...(options.namer === undefined ? {} : { namer: options.namer }),
-  });
+  const { proposals, warnings } = proposeBranches(
+    issues.map(info),
+    options.config,
+    {
+      cwd: options.cwd,
+      claudeType: false,
+      t: options.json ? messages("en") : out.t,
+      ...(options.namer === undefined ? {} : { namer: options.namer }),
+    },
+  );
   const untyped = proposals
-    .filter((proposal) => proposal.type === null && options.config.branch.template.includes("{type}"))
+    .filter(
+      (proposal) =>
+        proposal.type === null &&
+        options.config.branch.template.includes("{type}"),
+    )
     .map((proposal) => out.t.branch.noType(proposal.number));
-  for (const line of [...warnings, ...proposals.flatMap((proposal) => proposal.warnings), ...untyped])
+  for (const line of [
+    ...warnings,
+    ...proposals.flatMap((proposal) => proposal.warnings),
+    ...untyped,
+  ])
     warn(out, line);
   print(proposals, out, options.json);
-  if (proposals.length === 0 || !(await mayWrite(options, proposals.length, out))) return 0;
+  if (
+    proposals.length === 0 ||
+    !(await mayWrite(options, proposals.length, out))
+  )
+    return 0;
   let code = 0;
   for (const proposal of proposals) {
     try {
@@ -185,7 +221,10 @@ export async function branchMissing(options: BranchOptions, out: Output): Promis
       }
       if (!options.json) out.stdout(`${out.t.branch.added(proposal.number)}\n`);
     } catch (error) {
-      warn(out, `#${proposal.number}: ${error instanceof Error ? error.message : String(error)}`);
+      warn(
+        out,
+        `#${proposal.number}: ${error instanceof Error ? error.message : String(error)}`,
+      );
       code = 1;
     }
   }

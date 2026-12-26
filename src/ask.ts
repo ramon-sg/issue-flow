@@ -80,5 +80,7 @@ export async function ask(out: Output, question: string): Promise<string> {
  * @example await confirm(out, "Start the issue?")
  */
 export async function confirm(out: Output, question: string): Promise<boolean> {
-  return /^(y|yes|s|si|sí)$/i.test(await ask(out, `${question} ${out.t.ask.yesNo} `));
+  return /^(y|yes|s|si|sí)$/i.test(
+    await ask(out, `${question} ${out.t.ask.yesNo} `),
+  );
 }

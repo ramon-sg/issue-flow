@@ -31,7 +31,9 @@ const MANAGERS: readonly string[] = ["bun", "npm", "pnpm", "yarn"];
 export function launchOf(env: NodeJS.ProcessEnv, flags: Flags): Launch {
   const agent = (env.npm_config_user_agent ?? "").split("/")[0] ?? "";
   const event = env.npm_lifecycle_event;
-  const known = MANAGERS.includes(agent) && (event === START_SCRIPT || event === FREE_SCRIPT);
+  const known =
+    MANAGERS.includes(agent) &&
+    (event === START_SCRIPT || event === FREE_SCRIPT);
   const manager = known ? (agent as Manager) : null;
   const script = known ? event : null;
   const repeated: string[] = [];

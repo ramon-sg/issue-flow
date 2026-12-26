@@ -26,7 +26,10 @@ const GRACE_SECONDS = 5;
  * @returns The output.
  */
 function output(command: string, args: string[]): string | null {
-  const result = spawnSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const result = spawnSync(command, args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
   return result.status === 0 ? result.stdout : null;
 }
 
@@ -37,8 +40,13 @@ function output(command: string, args: string[]): string | null {
  * @returns Their pids.
  */
 function listeners(first: number, last: number): number[] {
-  const text = output("lsof", ["-nP", `-iTCP:${first}-${last}`, "-sTCP:LISTEN", "-t"]) ?? "";
-  return text.split("\n").filter((line) => /^\d+$/.test(line)).map(Number);
+  const text =
+    output("lsof", ["-nP", `-iTCP:${first}-${last}`, "-sTCP:LISTEN", "-t"]) ??
+    "";
+  return text
+    .split("\n")
+    .filter((line) => /^\d+$/.test(line))
+    .map(Number);
 }
 
 /**
@@ -47,7 +55,11 @@ function listeners(first: number, last: number): number[] {
  * @returns The folder, or null if it cannot be read.
  */
 function processDir(pid: number): string | null {
-  const line = (output("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"]) ?? "").split("\n").find((item) => item.startsWith("n/"));
+  const line = (
+    output("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"]) ?? ""
+  )
+    .split("\n")
+    .find((item) => item.startsWith("n/"));
   if (line === undefined) return null;
   try {
     return realpathSync(line.slice(1));
@@ -74,7 +86,9 @@ function processGroup(pid: number): number | null {
  * @returns Their pids.
  */
 function appPids(ports: PortsConfig, base: number, root: string): number[] {
-  return [...new Set(listeners(base, base + ports.blockSize - 1))].filter((pid) => inside(pid, root));
+  return [...new Set(listeners(base, base + ports.blockSize - 1))].filter(
+    (pid) => inside(pid, root),
+  );
 }
 
 /**
@@ -113,18 +127,34 @@ function signal(targets: number[], signal: NodeJS.Signals): void {
  * @returns How many processes listened.
  * @example await stopApps(ports, 21430, "/repo/.claude/worktrees/feat+42-x", out)
  */
-export async function stopApps(ports: PortsConfig, base: number, root: string, out: Output): Promise<number> {
+export async function stopApps(
+  ports: PortsConfig,
+  base: number,
+  root: string,
+  out: Output,
+): Promise<number> {
   if (!inPath("lsof")) return 0;
   const pids = appPids(ports, base, root);
   if (pids.length === 0) return 0;
   const own = processGroup(process.pid);
-  const targets = [...new Set(pids.map((pid) => {
-    const group = processGroup(pid);
-    return group === null || group === own || !inside(group, root) ? pid : -group;
-  }))];
+  const targets = [
+    ...new Set(
+      pids.map((pid) => {
+        const group = processGroup(pid);
+        return group === null || group === own || !inside(group, root)
+          ? pid
+          : -group;
+      }),
+    ),
+  ];
   warn(out, out.t.steps.stopping(root));
   signal(targets, "SIGTERM");
-  for (let waited = 0; waited < GRACE_SECONDS && appPids(ports, base, root).length > 0; waited += 1) await sleep(1000);
+  for (
+    let waited = 0;
+    waited < GRACE_SECONDS && appPids(ports, base, root).length > 0;
+    waited += 1
+  )
+    await sleep(1000);
   if (appPids(ports, base, root).length > 0) signal(targets, "SIGKILL");
   return pids.length;
 }

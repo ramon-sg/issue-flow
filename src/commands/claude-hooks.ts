@@ -14,7 +14,15 @@ import { join } from "node:path";
 import type { FlowConfig } from "../config.js";
 import { isObject } from "../config-base.js";
 import { canonicalPath } from "../docker.js";
-import { git, hasLocal, lacksCredentials, isClean, locateRepo, safeToDelete, worktrees } from "../git.js";
+import {
+  git,
+  hasLocal,
+  lacksCredentials,
+  isClean,
+  locateRepo,
+  safeToDelete,
+  worktrees,
+} from "../git.js";
 import type { Messages } from "../messages/index.js";
 import { type Output, warn } from "../output.js";
 import { copyWorktreeIncludes } from "../start-place.js";
@@ -76,7 +84,9 @@ function fetchBase(mainRoot: string, base: string, t: Messages): string | null {
   });
   if (result.status === 0) return null;
   const failed = t.hook.fetchFailed(base);
-  return lacksCredentials({ ok: false, out: "", err: result.stderr ?? "" }) ? `${failed} ${t.git.noCredentials}` : failed;
+  return lacksCredentials({ ok: false, out: "", err: result.stderr ?? "" })
+    ? `${failed} ${t.git.noCredentials}`
+    : failed;
 }
 
 /**
@@ -92,16 +102,27 @@ function fetchBase(mainRoot: string, base: string, t: Messages): string | null {
  * @throws StartError if the worktree cannot be made, which makes Claude not create it.
  * @example await worktreeCreate({ name: "bold-oak" }, config, cwd, out)
  */
-export async function worktreeCreate(input: Record<string, unknown>, config: FlowConfig, cwd: string, out: Output): Promise<number> {
+export async function worktreeCreate(
+  input: Record<string, unknown>,
+  config: FlowConfig,
+  cwd: string,
+  out: Output,
+): Promise<number> {
   const name = field(input, "name");
   if (name === null) throw new StartError(out.t.hook.noName);
   const pr = PR_NAME.exec(name);
   if (pr !== null) throw new StartError(out.t.hook.prName(pr[1] ?? "", name));
   const slug = name.replaceAll("/", "+");
-  if (!WORKTREE_NAME.test(name) || slug === "." || slug === ".." || slug.startsWith("-"))
+  if (
+    !WORKTREE_NAME.test(name) ||
+    slug === "." ||
+    slug === ".." ||
+    slug.startsWith("-")
+  )
     throw new StartError(out.t.hook.badName(name));
   const located = locateRepo(field(input, "cwd") ?? cwd);
-  if (located === null) throw new StartError(out.t.hook.notCheckout(field(input, "cwd") ?? cwd));
+  if (located === null)
+    throw new StartError(out.t.hook.notCheckout(field(input, "cwd") ?? cwd));
   const { mainRoot } = located;
   const path = canonicalPath(join(mainRoot, config.worktrees.dir, slug));
   const branch = `worktree-${slug}`;
@@ -110,15 +131,31 @@ export async function worktreeCreate(input: Record<string, unknown>, config: Flo
   if (!worktrees(mainRoot).some((entry) => entry.path === path)) {
     const unfetched = fetchBase(mainRoot, base, out.t);
     if (unfetched !== null) warn(out, unfetched);
-    if (!git(mainRoot, ["rev-parse", "-q", "--verify", `origin/${base}^{commit}`]).ok)
+    if (
+      !git(mainRoot, ["rev-parse", "-q", "--verify", `origin/${base}^{commit}`])
+        .ok
+    )
       throw new StartError(out.t.hook.noOrigin(base));
     const add = hasLocal(mainRoot, branch)
       ? git(mainRoot, ["worktree", "add", "-q", path, branch])
-      : git(mainRoot, ["worktree", "add", "-q", "--no-track", "-b", branch, path, `origin/${base}`]);
+      : git(mainRoot, [
+          "worktree",
+          "add",
+          "-q",
+          "--no-track",
+          "-b",
+          branch,
+          path,
+          `origin/${base}`,
+        ]);
     if (!add.ok) throw new StartError(out.t.hook.makeFailed(path, add.err));
     copyWorktreeIncludes(mainRoot, path, stderrOnly);
   }
-  await runSetup({ root: path, mainRoot, base, config, out: stderrOnly, remote: false }, null, true);
+  await runSetup(
+    { root: path, mainRoot, base, config, out: stderrOnly, remote: false },
+    null,
+    true,
+  );
   out.stdout(`${path}\n`);
   return 0;
 }
@@ -136,15 +173,24 @@ export async function worktreeCreate(input: Record<string, unknown>, config: Flo
  * @throws StartError if it is kept, or is not a worktree of the repo.
  * @example await worktreeRemove({ worktree_path: wt }, config, cwd, out)
  */
-export async function worktreeRemove(input: Record<string, unknown>, config: FlowConfig, cwd: string, out: Output): Promise<number> {
+export async function worktreeRemove(
+  input: Record<string, unknown>,
+  config: FlowConfig,
+  cwd: string,
+  out: Output,
+): Promise<number> {
   const given = field(input, "worktree_path");
   if (given === null) throw new StartError(out.t.hook.noPath);
   const path = canonicalPath(given);
-  const place = stepPlace({ config, cwd: existsSync(path) ? path : (field(input, "cwd") ?? cwd) }, out);
+  const place = stepPlace(
+    { config, cwd: existsSync(path) ? path : (field(input, "cwd") ?? cwd) },
+    out,
+  );
   const { mainRoot } = place;
   if (path === mainRoot) throw new StartError(out.t.hook.mainNever);
   const entry = worktrees(mainRoot).find((item) => item.path === path);
-  if (entry === undefined && existsSync(path)) throw new StartError(out.t.hook.notOfRepo(path));
+  if (entry === undefined && existsSync(path))
+    throw new StartError(out.t.hook.notOfRepo(path));
   if (entry === undefined) {
     await teardownWorktree({ ...place, root: path });
     git(mainRoot, ["worktree", "prune"]);
@@ -153,10 +199,12 @@ export async function worktreeRemove(input: Record<string, unknown>, config: Flo
   if (!isClean(path)) throw new StartError(out.t.hook.uncommitted(path));
   await teardownWorktree({ ...place, root: path });
   const removed = git(mainRoot, ["worktree", "remove", "--force", path]);
-  if (!removed.ok) throw new StartError(out.t.hook.deleteFailed(path, removed.err));
+  if (!removed.ok)
+    throw new StartError(out.t.hook.deleteFailed(path, removed.err));
   const { branch } = entry;
   if (branch === null) return 0;
-  if (safeToDelete(mainRoot, branch, "")) git(mainRoot, ["branch", "-q", "-D", branch]);
+  if (safeToDelete(mainRoot, branch, ""))
+    git(mainRoot, ["branch", "-q", "-D", branch]);
   else warn(out, out.t.hook.keptBranch(branch));
   return 0;
 }

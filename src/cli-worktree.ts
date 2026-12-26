@@ -3,8 +3,17 @@
  * turned into options.
  */
 import type { Flags } from "./cli-flags.js";
-import { adapterArchive, adapterIssue, type AdapterOptions, adapterSetup } from "./commands/adapter.js";
-import { hookInput, worktreeCreate, worktreeRemove } from "./commands/claude-hooks.js";
+import {
+  adapterArchive,
+  adapterIssue,
+  type AdapterOptions,
+  adapterSetup,
+} from "./commands/adapter.js";
+import {
+  hookInput,
+  worktreeCreate,
+  worktreeRemove,
+} from "./commands/claude-hooks.js";
 import { session } from "./commands/session.js";
 import {
   worktreeCleanup,
@@ -18,7 +27,13 @@ import { DEFAULT_CONFIG, type FlowConfig, loadConfig } from "./config.js";
 import { type Output, UsageError } from "./output.js";
 
 /** The commands of `issue-flow worktree`. */
-export const WORKTREE_COMMANDS = ["setup", "teardown", "ports", "cleanup", "prune"];
+export const WORKTREE_COMMANDS = [
+  "setup",
+  "teardown",
+  "ports",
+  "cleanup",
+  "prune",
+];
 
 /** What a `worktree` command needs from the CLI. */
 interface WorktreeRun {
@@ -38,7 +53,11 @@ interface WorktreeRun {
  * @throws What the command throws.
  * @example await runWorktree("ports", { next: true }, run)
  */
-export async function runWorktree(command: string, flags: Flags, run: WorktreeRun): Promise<number> {
+export async function runWorktree(
+  command: string,
+  flags: Flags,
+  run: WorktreeRun,
+): Promise<number> {
   const options: WorktreeOptions = {
     repo: command === "prune" ? run.repo() : null,
     config: run.config,
@@ -64,7 +83,10 @@ export async function runWorktree(command: string, flags: Flags, run: WorktreeRu
  * @returns The folder.
  * @example sessionDir({ cwd: "/repo/.claude/worktrees/x" }, "/repo") // "/repo/.claude/worktrees/x"
  */
-export function sessionDir(input: Record<string, unknown>, cwd: string): string {
+export function sessionDir(
+  input: Record<string, unknown>,
+  cwd: string,
+): string {
   if (typeof input.cwd === "string" && input.cwd !== "") return input.cwd;
   return process.env.CLAUDE_PROJECT_DIR || cwd;
 }
@@ -79,12 +101,17 @@ export function sessionDir(input: Record<string, unknown>, cwd: string): string 
  * @example await runSession(out, process.cwd())
  */
 export async function runSession(out: Output, cwd: string): Promise<number> {
-  const dir = sessionDir(process.env.CLAUDE_PROJECT_DIR ? hookInput() : {}, cwd);
+  const dir = sessionDir(
+    process.env.CLAUDE_PROJECT_DIR ? hookInput() : {},
+    cwd,
+  );
   let config = DEFAULT_CONFIG;
   try {
     config = loadConfig(dir, out.t);
   } catch (error) {
-    out.stdout(`issue-flow session: ${out.t.goingOn(error instanceof Error ? error.message : String(error))}\n`);
+    out.stdout(
+      `issue-flow session: ${out.t.goingOn(error instanceof Error ? error.message : String(error))}\n`,
+    );
   }
   return session({ config, cwd: dir }, out);
 }
@@ -104,16 +131,30 @@ export const ADAPTER_COMMANDS = ["setup", "issue", "archive"];
  * @throws What the command throws.
  * @example await runAdapter("setup", {}, [], run)
  */
-export async function runAdapter(command: string, flags: Flags, rest: string[], run: Omit<WorktreeRun, "config">): Promise<number> {
-  if (rest.length > (command === "issue" ? 1 : 0)) throw new UsageError(run.out.t.cli.adapterArguments(command));
+export async function runAdapter(
+  command: string,
+  flags: Flags,
+  rest: string[],
+  run: Omit<WorktreeRun, "config">,
+): Promise<number> {
+  if (rest.length > (command === "issue" ? 1 : 0))
+    throw new UsageError(run.out.t.cli.adapterArguments(command));
   let config = DEFAULT_CONFIG;
   try {
     config = loadConfig(run.cwd, run.out.t);
   } catch (error) {
     if (command === "issue" && rest.length > 0) throw error;
-    run.out.stderr(`issue-flow: ${run.out.t.goingOn(error instanceof Error ? error.message : String(error))}\n`);
+    run.out.stderr(
+      `issue-flow: ${run.out.t.goingOn(error instanceof Error ? error.message : String(error))}\n`,
+    );
   }
-  const options: AdapterOptions = { config, cwd: run.cwd, only: flags.only ?? null, url: rest[0] ?? null, repo: run.repo };
+  const options: AdapterOptions = {
+    config,
+    cwd: run.cwd,
+    only: flags.only ?? null,
+    url: rest[0] ?? null,
+    repo: run.repo,
+  };
   if (command === "setup") return adapterSetup(options, run.out);
   if (command === "issue") return adapterIssue(options, run.out);
   return adapterArchive(options, run.out);
@@ -130,10 +171,14 @@ export const HOOK_COMMANDS = ["worktree-create", "worktree-remove"];
  * @throws What the hook throws, which tells Claude it failed.
  * @example await runHook("worktree-create", run)
  */
-export async function runHook(command: string, run: Pick<WorktreeRun, "out" | "cwd">): Promise<number> {
+export async function runHook(
+  command: string,
+  run: Pick<WorktreeRun, "out" | "cwd">,
+): Promise<number> {
   const input = hookInput();
   const dir = sessionDir(input, run.cwd);
   const config = loadConfig(dir, run.out.t);
-  if (command === "worktree-create") return worktreeCreate(input, config, dir, run.out);
+  if (command === "worktree-create")
+    return worktreeCreate(input, config, dir, run.out);
   return worktreeRemove(input, config, dir, run.out);
 }

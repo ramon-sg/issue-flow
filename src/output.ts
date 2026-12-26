@@ -34,7 +34,10 @@ export function processOutput(lang: Lang): Output {
     interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
     t: messages(lang),
     lang,
-    terminal: { stdout: Boolean(process.stdout.isTTY), stderr: Boolean(process.stderr.isTTY) },
+    terminal: {
+      stdout: Boolean(process.stdout.isTTY),
+      stderr: Boolean(process.stderr.isTTY),
+    },
   };
 }
 

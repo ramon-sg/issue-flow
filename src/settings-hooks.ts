@@ -20,7 +20,10 @@ const CLOUD_MARKER = "agent-cloud-kit session";
 
 /** The subcommand of each hook, and what follows it. */
 const HOOK_COMMANDS: Record<string, { sub: string; note: string }> = {
-  SessionStart: { sub: "session", note: ` # runs ${CLOUD_MARKER} in the cloud` },
+  SessionStart: {
+    sub: "session",
+    note: ` # runs ${CLOUD_MARKER} in the cloud`,
+  },
   WorktreeCreate: { sub: "hook worktree-create", note: "" },
   WorktreeRemove: { sub: "hook worktree-remove", note: "" },
 };
@@ -36,10 +39,16 @@ export const HOOK_EVENTS = Object.keys(HOOK_COMMANDS);
  * @returns The command.
  * @example hookCommand("WorktreeCreate", "bun", "0.1.0") // "bun x --bun @ramon-sg/issue-flow@0.1.0 hook worktree-create"
  */
-export function hookCommand(event: string, runner: Runner, version: string): string {
+export function hookCommand(
+  event: string,
+  runner: Runner,
+  version: string,
+): string {
   const hook = HOOK_COMMANDS[event];
   if (hook === undefined) throw new SetupError(`unknown hook event ${event}.`);
-  return toolCommandText(runner, PACKAGE, version, hook.sub.split(" ")) + hook.note;
+  return (
+    toolCommandText(runner, PACKAGE, version, hook.sub.split(" ")) + hook.note
+  );
 }
 
 /** A hook of a settings entry, as Claude Code keeps it. */
@@ -56,7 +65,9 @@ type Hook = { command?: unknown } & Record<string, unknown>;
 function ourVersion(command: unknown, event: string): string | null {
   const sub = HOOK_COMMANDS[event]?.sub;
   if (typeof command !== "string" || sub === undefined) return null;
-  const match = new RegExp(`${PACKAGE.replace("/", "\\/")}@(\\S+) ${sub}(?:\\s|$)`).exec(command);
+  const match = new RegExp(
+    `${PACKAGE.replace("/", "\\/")}@(\\S+) ${sub}(?:\\s|$)`,
+  ).exec(command);
   return match?.[1] ?? null;
 }
 
@@ -68,7 +79,11 @@ function ourVersion(command: unknown, event: string): string | null {
  * @returns Its entries (a new array if there were none).
  * @throws SetupError if they are not a list of objects.
  */
-function entriesOf(hooks: Record<string, unknown>, event: string, t: Messages): Record<string, unknown>[] {
+function entriesOf(
+  hooks: Record<string, unknown>,
+  event: string,
+  t: Messages,
+): Record<string, unknown>[] {
   const entries = hooks[event] ?? [];
   if (!Array.isArray(entries) || !entries.every(isObject))
     throw new SetupError(t.setup.hooksNotList(SETTINGS_FILE, event));
@@ -81,7 +96,9 @@ function entriesOf(hooks: Record<string, unknown>, event: string, t: Messages): 
  * @returns Its hooks, or an empty list.
  */
 function hooksOf(entry: Record<string, unknown>): Hook[] {
-  return Array.isArray(entry.hooks) ? (entry.hooks.filter(isObject) as Hook[]) : [];
+  return Array.isArray(entry.hooks)
+    ? (entry.hooks.filter(isObject) as Hook[])
+    : [];
 }
 
 /**
@@ -96,35 +113,53 @@ function hooksOf(entry: Record<string, unknown>): Hook[] {
  * @throws SetupError if `hooks` or an event of it is not what Claude Code expects.
  * @example registerHooks(null, "bun", "0.1.0", t).changes // ["added the SessionStart hook", …]
  */
-export function registerHooks(settings: Record<string, unknown> | null, runner: Runner, version: string, t: Messages): { settings: Record<string, unknown>; changes: string[] } {
+export function registerHooks(
+  settings: Record<string, unknown> | null,
+  runner: Runner,
+  version: string,
+  t: Messages,
+): { settings: Record<string, unknown>; changes: string[] } {
   const next = { ...(settings ?? {}) };
   const hooks = next.hooks ?? {};
-  if (!isObject(hooks)) throw new SetupError(t.setup.hooksNotObject(SETTINGS_FILE));
+  if (!isObject(hooks))
+    throw new SetupError(t.setup.hooksNotObject(SETTINGS_FILE));
   next.hooks = { ...hooks };
   const changes: string[] = [];
   for (const event of HOOK_EVENTS) {
     const entries = entriesOf(hooks, event, t);
     const command = hookCommand(event, runner, version);
     let found = false;
-    const kept = entries.map((entry) => {
-      const inner = hooksOf(entry).flatMap((hook): Hook[] => {
-        const current = ourVersion(hook.command, event);
-        if (current !== null) {
-          found = true;
-          if (hook.command === command) return [hook];
-          changes.push(current === version ? t.setup.rewroteHook(event, runner) : t.setup.movedHook(event, current, version));
-          return [{ ...hook, command }];
-        }
-        if (event === "SessionStart" && typeof hook.command === "string" && hook.command.includes(CLOUD_MARKER)) {
-          changes.push(t.setup.droppedCloud(CLOUD_MARKER));
-          return [];
-        }
-        return [hook];
-      });
-      return Array.isArray(entry.hooks) ? { ...entry, hooks: inner } : entry;
-    }).filter((entry) => !Array.isArray(entry.hooks) || entry.hooks.length > 0);
+    const kept = entries
+      .map((entry) => {
+        const inner = hooksOf(entry).flatMap((hook): Hook[] => {
+          const current = ourVersion(hook.command, event);
+          if (current !== null) {
+            found = true;
+            if (hook.command === command) return [hook];
+            changes.push(
+              current === version
+                ? t.setup.rewroteHook(event, runner)
+                : t.setup.movedHook(event, current, version),
+            );
+            return [{ ...hook, command }];
+          }
+          if (
+            event === "SessionStart" &&
+            typeof hook.command === "string" &&
+            hook.command.includes(CLOUD_MARKER)
+          ) {
+            changes.push(t.setup.droppedCloud(CLOUD_MARKER));
+            return [];
+          }
+          return [hook];
+        });
+        return Array.isArray(entry.hooks) ? { ...entry, hooks: inner } : entry;
+      })
+      .filter((entry) => !Array.isArray(entry.hooks) || entry.hooks.length > 0);
     if (!found) {
-      kept.push({ hooks: [{ type: "command", command, timeout: HOOK_TIMEOUT_SECONDS }] });
+      kept.push({
+        hooks: [{ type: "command", command, timeout: HOOK_TIMEOUT_SECONDS }],
+      });
       changes.push(t.setup.addedHook(event));
     }
     (next.hooks as Record<string, unknown>)[event] = kept;
@@ -138,13 +173,22 @@ export function registerHooks(settings: Record<string, unknown> | null, runner: 
  * @returns Event to version, or null if the hook is missing.
  * @example hookVersions(settings).SessionStart // "0.1.0"
  */
-export function hookVersions(settings: Record<string, unknown> | null): Record<string, string | null> {
+export function hookVersions(
+  settings: Record<string, unknown> | null,
+): Record<string, string | null> {
   const hooks = isObject(settings?.hooks) ? settings.hooks : {};
   const versions: Record<string, string | null> = {};
   for (const event of HOOK_EVENTS) {
-    const entries = Array.isArray(hooks[event]) ? (hooks[event] as unknown[]).filter(isObject) : [];
-    const commands = entries.flatMap((entry) => hooksOf(entry).map((hook) => hook.command));
-    versions[event] = commands.map((command) => ourVersion(command, event)).find((found) => found !== null) ?? null;
+    const entries = Array.isArray(hooks[event])
+      ? (hooks[event] as unknown[]).filter(isObject)
+      : [];
+    const commands = entries.flatMap((entry) =>
+      hooksOf(entry).map((hook) => hook.command),
+    );
+    versions[event] =
+      commands
+        .map((command) => ourVersion(command, event))
+        .find((found) => found !== null) ?? null;
   }
   return versions;
 }
@@ -155,11 +199,18 @@ export function hookVersions(settings: Record<string, unknown> | null): Record<s
  * @returns The commands.
  * @example ourHookCommands(settings) // ["bun x --bun @ramon-sg/issue-flow@0.1.0 hook worktree-create", …]
  */
-export function ourHookCommands(settings: Record<string, unknown> | null): string[] {
+export function ourHookCommands(
+  settings: Record<string, unknown> | null,
+): string[] {
   const hooks = isObject(settings?.hooks) ? settings.hooks : {};
   return HOOK_EVENTS.flatMap((event) => {
-    const entries = Array.isArray(hooks[event]) ? (hooks[event] as unknown[]).filter(isObject) : [];
-    return entries.flatMap((entry) => hooksOf(entry).map((hook) => hook.command))
-      .filter((command): command is string => ourVersion(command, event) !== null);
+    const entries = Array.isArray(hooks[event])
+      ? (hooks[event] as unknown[]).filter(isObject)
+      : [];
+    return entries
+      .flatMap((entry) => hooksOf(entry).map((hook) => hook.command))
+      .filter(
+        (command): command is string => ourVersion(command, event) !== null,
+      );
   });
 }

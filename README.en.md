@@ -73,6 +73,7 @@ What it does, in order:
    The sub-issues of one mother issue share a worktree, named after the mother, each on its own branch with its own PR; so do the rounds (`-2`, `-3`…) of one issue. If that worktree exists, `issue start` changes it to the issue's branch (a new one comes from `origin/<base>`) instead of making another: it must have no uncommitted changes, and the branch it leaves is deleted only if its PR was merged. Run inside it, it changes branch even with a session open, so the next sub-issue starts right there after `/clear`. From elsewhere, a worktree another session is using is left alone and the issue gets its own.
 
    The PR says `Closes #n`, or `Part of #n` if the issue has another live branch; in that case the other open PRs that closed it also become `Part of`. The worktree gets the ignored files listed in `.worktreeinclude` (credentials, for example), like `claude --worktree`.
+
 5. **Opens Claude in the same terminal** with a prompt and the priority's color.
    - Each branch keeps its session, so starting again resumes it.
    - While Claude runs, the worktree is locked (`git worktree lock`). If the lock belongs to an `issue-flow` that is no longer running, it takes it over.
@@ -119,12 +120,12 @@ Only the terminal changes. What is written to GitHub (the initial commit, the PR
 
 **Resume command.** It repeats the way you launched `issue-flow`, so you can copy it as is:
 
-| You launched it with | It suggests |
-|---|---|
-| `bun run issue:start:free 34` | `bun run issue:start:free 34` |
-| `npm run issue:start:free 34` | `npm run issue:start:free 34` (with other options, `npm run issue:start:free -- 34 --no-repo-deny`) |
-| `pnpm issue:start:free 34` | `pnpm issue:start:free 34` |
-| `yarn issue:start:free 34` | `yarn issue:start:free 34` |
+| You launched it with                                            | It suggests                                                                                              |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `bun run issue:start:free 34`                                   | `bun run issue:start:free 34`                                                                            |
+| `npm run issue:start:free 34`                                   | `npm run issue:start:free 34` (with other options, `npm run issue:start:free -- 34 --no-repo-deny`)      |
+| `pnpm issue:start:free 34`                                      | `pnpm issue:start:free 34`                                                                               |
+| `yarn issue:start:free 34`                                      | `yarn issue:start:free 34`                                                                               |
 | `bun x --bun @ramon-sg/issue-flow@<v>` (with Node, `npx --yes`) | `bun x --bun @ramon-sg/issue-flow@<v> issue start 34` (with Node, `npx --yes`; the one in `runner.json`) |
 
 The script form is used only with the scripts `apply` installs (`issue:start` and `issue:start:free`); a script of someone else's that calls `issue-flow` falls back to that same form with the runner (without `runner.json`, to `issue-flow issue start <n>`). The options that define how the session runs are repeated (`--free`, `--ask-permissions`, `--no-repo-deny`, `--namer`, `-R`, and `--lang` if you passed it as an option) and the one-off ones are not (`--new`, `--branch`, `--yes`, `--dry-run`, `--resume`, `--no-launch`, `--plan`).
@@ -149,7 +150,12 @@ What is specific to each repo (installing, building the database, starting Docke
       { "name": "deps", "run": "npm ci", "trusted": true, "once": true },
       { "name": "env", "run": "cp -n .env.example .env" }
     ],
-    "teardown": [{ "name": "docker", "run": "docker compose -p acme-dev-$ISSUE_FLOW_DOCKER_SUFFIX down -v" }],
+    "teardown": [
+      {
+        "name": "docker",
+        "run": "docker compose -p acme-dev-$ISSUE_FLOW_DOCKER_SUFFIX down -v"
+      }
+    ],
     "ports": true,
     "dockerProjects": ["acme-dev"]
   }
@@ -195,7 +201,12 @@ scripts:
 ```
 
 ```json
-{ "worktree": { "setup": ["bun x --bun @ramon-sg/issue-flow@<version> adapter setup"], "teardown": "bun x --bun @ramon-sg/issue-flow@<version> adapter archive" } }
+{
+  "worktree": {
+    "setup": ["bun x --bun @ramon-sg/issue-flow@<version> adapter setup"],
+    "teardown": "bun x --bun @ramon-sg/issue-flow@<version> adapter archive"
+  }
+}
 ```
 
 - **`setup [--only <step>]`:** copies `.worktreeinclude` (Paseo does not copy it), runs the `setup` steps and, without `--only`, starts the issue the worktree came from as `issue start <n> --adopt`. With Paseo the issue comes from the branch (`feat/42-x`, `42-x`); with Orca, from its CLI (`orca worktree current --json`). It always exits 0: if something fails, it says what to run.
@@ -249,12 +260,12 @@ It does not query npm, and never goes down a version: if the repo already has a 
 
 Pieces of `flow.json` for what many repos share. `apply` offers, the first time, the ones the repo's files suggest; `--recipe a,b` picks others. A recipe only adds what is missing: a step with the same name or a key the repo already has is not touched.
 
-| Recipe | Suggested by | What it adds |
-|---|---|---|
-| `npm`, `pnpm`, `bun` | Their lockfile | The `deps` step, `trusted`, which installs without changing the lockfile |
-| `docker-compose` | `compose.yaml` or `docker-compose.yml` | A Compose project and a block of ports per worktree: `up -d` on prepare and `down -v` on cleanup. The compose takes its ports from `ISSUE_FLOW_PORT_BASE` |
-| `direnv` | `.envrc` | `direnv allow` in each worktree, so they load their environment and secrets (Infisical, for example) |
-| `staging-main` | Nothing: you ask for it | `baseBranch: "staging"`; `agent-kitchen` lets `claude-repo-guard` merge to `staging` |
+| Recipe               | Suggested by                           | What it adds                                                                                                                                              |
+| -------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm`, `pnpm`, `bun` | Their lockfile                         | The `deps` step, `trusted`, which installs without changing the lockfile                                                                                  |
+| `docker-compose`     | `compose.yaml` or `docker-compose.yml` | A Compose project and a block of ports per worktree: `up -d` on prepare and `down -v` on cleanup. The compose takes its ports from `ISSUE_FLOW_PORT_BASE` |
+| `direnv`             | `.envrc`                               | `direnv allow` in each worktree, so they load their environment and secrets (Infisical, for example)                                                      |
+| `staging-main`       | Nothing: you ask for it                | `baseBranch: "staging"`; `agent-kitchen` lets `claude-repo-guard` merge to `staging`                                                                      |
 
 The recipes' preparation steps are `trusted`: they run the worktree's code (the lockfile, the compose, the `.envrc`), so in a worktree with code that is not in the base branch, like `pr worktree`'s, they are skipped and the command says what to run once you have reviewed it.
 
@@ -262,14 +273,14 @@ The recipes' preparation steps are `trusted`: they run the worktree's code (the 
 
 They live in `skills/` and `skills-catalog.json` lists them. They are installed with [`skills-manager`](https://github.com/ramon-sg/skills-manager), which copies them to the repo's `.agents/skills/` so they reach the cloud too. They are written in Spanish, answer in the language you write to them in, and run `@ramon-sg/issue-flow` and `@ramon-sg/github-rest` with the runner and version of `.agents/runner.json` (`bun x --bun <package>@<version>` or `npx --yes <package>@<version>`). They always go with the scope: `issue-flow`, `github-rest` and `skills-manager` without the scope are other people's packages on npm.
 
-| Skill | Category | What it is for | Also brings |
-|---|---|---|---|
-| `github-issues` | Issues | A short issue with a three-line header, verifiable criteria and its branch slug; checks duplicates and the word cap, and splits into sub-issues one over the hours cap (8 h) | - |
-| `start-issue` | Issues | Starts an issue from a session with `issue-flow issue start`, locally, in a worktree or in the cloud | - |
-| `finish-pr` | PRs | Audit, up-to-date documents, ready, review and CI, and the check that it can be merged; stops before the merge with a report of what is missing, how to clean up and what comes next (another plan stage or sub-issue) | `pr-review-comments` |
-| `close-pr` | PRs | Runs `finish-pr` and, if it is ready, merges with a merge commit and cleans the branch and the worktree | `finish-pr` |
-| `pr-review-comments` | PRs | Verifies each comment and check against the code, proposes a plan, applies what is approved and answers the threads | `github-issues` |
-| `pr-worktree` | PRs | Reviews a PR in its worktree with `issue-flow pr worktree`, without touching the main checkout | `close-pr` |
+| Skill                | Category | What it is for                                                                                                                                                                                                         | Also brings          |
+| -------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `github-issues`      | Issues   | A short issue with a three-line header, verifiable criteria and its branch slug; checks duplicates and the word cap, and splits into sub-issues one over the hours cap (8 h)                                           | -                    |
+| `start-issue`        | Issues   | Starts an issue from a session with `issue-flow issue start`, locally, in a worktree or in the cloud                                                                                                                   | -                    |
+| `finish-pr`          | PRs      | Audit, up-to-date documents, ready, review and CI, and the check that it can be merged; stops before the merge with a report of what is missing, how to clean up and what comes next (another plan stage or sub-issue) | `pr-review-comments` |
+| `close-pr`           | PRs      | Runs `finish-pr` and, if it is ready, merges with a merge commit and cleans the branch and the worktree                                                                                                                | `finish-pr`          |
+| `pr-review-comments` | PRs      | Verifies each comment and check against the code, proposes a plan, applies what is approved and answers the threads                                                                                                    | `github-issues`      |
+| `pr-worktree`        | PRs      | Reviews a PR in its worktree with `issue-flow pr worktree`, without touching the main checkout                                                                                                                         | `close-pr`           |
 
 `agent-kitchen` installs them with the catalog at the tag of the workflow's version and moves them with it. `finish-pr` (and with it `close-pr`) and `pr-worktree` use `code-audit`, from the [`agent-skills`](https://github.com/ramon-sg/agent-skills) catalog: `agent-kitchen` offers both.
 
@@ -288,36 +299,46 @@ Everything is optional; without the file the defaults apply. An unknown key is a
     "template": "{type}/{number}-{slug}",
     "namer": "claude",
     "types": {
-      "labels": { "bug": "fix", "enhancement": "feat", "documentation": "docs", "spike": "spike" },
-      "titlePrefixes": { "bug:": "fix", "mejora:": "feat", "docs:": "docs", "spike:": "spike" }
+      "labels": {
+        "bug": "fix",
+        "enhancement": "feat",
+        "documentation": "docs",
+        "spike": "spike"
+      },
+      "titlePrefixes": {
+        "bug:": "fix",
+        "mejora:": "feat",
+        "docs:": "docs",
+        "spike:": "spike"
+      }
     }
   }
 }
 ```
 
-| Key | Default | What for |
-|---|---|---|
-| `repo` | `-R`, `GH_REPO` or `origin` | The repo on GitHub |
-| `baseBranch` | The repo's default branch | Where the work starts from |
-| `branch.template` | `{type}/{number}-{slug}` | Branch name; needs `{number}` and `{slug}` |
-| `branch.namer` | `claude` | `claude` or `title` |
-| `branch.claudeModel` | `haiku` | `claude -p`'s model |
-| `branch.types` | The ones above | Type by label and by prefix; each map replaces the default one. `github-issues` and `start-issue` take the type labels from `branch.types.labels` |
-| `worktrees.dir` | `.claude/worktrees` | Where the worktrees go |
-| `worktrees.setup`, `worktrees.teardown` | None | Steps to prepare and clean a worktree (see above) |
-| `worktrees.ports` | Off | `true` for blocks of 10 from 20000, or `{ start, blockSize, blocks }` |
-| `worktrees.dockerProjects` | None | Prefixes of the worktrees' Compose projects |
-| `start.commitMessage` | `chore: empieza el trabajo en la issue #{number} [skip ci]` | Initial empty commit |
-| `start.prBody` | `{keyword} #{number}`, the issue's URL (`{url}`) and "En progreso." | Draft PR body |
-| `start.prTitle` | The issue's title | Draft PR title; `{number}` and `{title}` are the issue's |
-| `start.prLanguage` | Off | Language of the PRs when it is not the issues' (`"English"`): the PR opens as `Issue #{number}` and the prompt asks for a title in that language |
-| `start.prompt`, `start.resumePrompt` | Summarize the issue and follow `start-issue`, or resume from `{plan}` | Prompt Claude opens with; `{githubRest}` is the `github-rest` command with the runner and version of `.agents/runner.json` (or, without them, the bare package name, and the prompt ends with a sentence pointing at that file) |
-| `start.summaryPrompt`, `start.summaryPlanPrompt` | Summarize and wait | `--plan`'s prompt; they also take `{githubRest}` |
-| `start.cloudPrompt` | `/start-issue {number} --yes{flags}` | What `--cloud` asks the session; `{flags}` is `--new` or `--resume <branch>` |
-| `plans.dirs` | `docs/plans`, `docs/specs` | Where to look for the issue's plan: what the branch touched, or the document whose `prs:` names its PR |
-| `art` | `true` | `false` turns off Kuro in the closing messages. It shows only in a terminal; `NO_COLOR` turns off color |
-| `colors` | `critical-path` and `P1:` red, `P2:` orange, `P3:` yellow, `P4:` cyan | Session color by label prefix; the first match wins |
-| `labels` | The 8 below | Labels `labels sync` creates; the repo's are added to the default (see below) |
+| Key                                              | Default                                                               | What for                                                                                                                                                                                                                        |
+| ------------------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repo`                                           | `-R`, `GH_REPO` or `origin`                                           | The repo on GitHub                                                                                                                                                                                                              |
+| `baseBranch`                                     | The repo's default branch                                             | Where the work starts from                                                                                                                                                                                                      |
+| `branch.template`                                | `{type}/{number}-{slug}`                                              | Branch name; needs `{number}` and `{slug}`                                                                                                                                                                                      |
+| `branch.namer`                                   | `claude`                                                              | `claude` or `title`                                                                                                                                                                                                             |
+| `branch.claudeModel`                             | `haiku`                                                               | `claude -p`'s model                                                                                                                                                                                                             |
+| `branch.types`                                   | The ones above                                                        | Type by label and by prefix; each map replaces the default one. `github-issues` and `start-issue` take the type labels from `branch.types.labels`                                                                               |
+| `worktrees.dir`                                  | `.claude/worktrees`                                                   | Where the worktrees go                                                                                                                                                                                                          |
+| `worktrees.setup`, `worktrees.teardown`          | None                                                                  | Steps to prepare and clean a worktree (see above)                                                                                                                                                                               |
+| `worktrees.ports`                                | Off                                                                   | `true` for blocks of 10 from 20000, or `{ start, blockSize, blocks }`                                                                                                                                                           |
+| `worktrees.dockerProjects`                       | None                                                                  | Prefixes of the worktrees' Compose projects                                                                                                                                                                                     |
+| `start.commitMessage`                            | `chore: empieza el trabajo en la issue #{number} [skip ci]`           | Initial empty commit                                                                                                                                                                                                            |
+| `start.prBody`                                   | `{keyword} #{number}`, the issue's URL (`{url}`) and "En progreso."   | Draft PR body                                                                                                                                                                                                                   |
+| `start.prTitle`                                  | The issue's title                                                     | Draft PR title; `{number}` and `{title}` are the issue's                                                                                                                                                                        |
+| `start.prLanguage`                               | Off                                                                   | Language of the PRs when it is not the issues' (`"English"`): the PR opens as `Issue #{number}` and the prompt asks for a title in that language                                                                                |
+| `start.prompt`, `start.resumePrompt`             | Summarize the issue and follow `start-issue`, or resume from `{plan}` | Prompt Claude opens with; `{githubRest}` is the `github-rest` command with the runner and version of `.agents/runner.json` (or, without them, the bare package name, and the prompt ends with a sentence pointing at that file) |
+| `start.summaryPrompt`, `start.summaryPlanPrompt` | Summarize and wait                                                    | `--plan`'s prompt; they also take `{githubRest}`                                                                                                                                                                                |
+| `start.cloudPrompt`                              | `/start-issue {number} --yes{flags}`                                  | What `--cloud` asks the session; `{flags}` is `--new` or `--resume <branch>`                                                                                                                                                    |
+| `plans.dirs`                                     | `docs/plans`, `docs/specs`                                            | Where to look for the issue's plan: what the branch touched, or the document whose `prs:` names its PR                                                                                                                          |
+| `art`                                            | `true`                                                                | `false` turns off Kuro in the closing messages. It shows only in a terminal; `NO_COLOR` turns off color                                                                                                                         |
+| `colors`                                         | `critical-path` and `P1:` red, `P2:` orange, `P3:` yellow, `P4:` cyan | Session color by label prefix; the first match wins                                                                                                                                                                             |
+| `labels`                                         | The 8 below                                                           | Labels `labels sync` creates; the repo's are added to the default (see below)                                                                                                                                                   |
 
 ## Labels: `issue-flow labels sync`
 
@@ -329,16 +350,16 @@ issue-flow labels sync --update    # also fixes color and description
 
 Creates on GitHub the `labels` the repo does not have. Names are compared case-insensitively, as GitHub does: a `Bug` counts as `bug` and is never renamed. One that exists with another color or description is only reported, except with `--update`. It never deletes. `--json` gives the list with each one's status: `created`, `updated`, `ok`, `differs`, or `to-create` and `to-update` with `--dry-run`. If GitHub rejects one, it carries on with the rest, marks it `failed` and exits 1.
 
-| Label | Color | Description |
-|---|---|---|
-| `bug` | `d73a4a` | Something isn't working |
-| `enhancement` | `a2eeef` | New feature or request |
+| Label           | Color    | Description                                |
+| --------------- | -------- | ------------------------------------------ |
+| `bug`           | `d73a4a` | Something isn't working                    |
+| `enhancement`   | `a2eeef` | New feature or request                     |
 | `documentation` | `0075ca` | Improvements or additions to documentation |
-| `spike` | `fbca04` | Time-boxed research before building |
-| `P1: urgent` | `B60205` | Breaks production or blocks work |
-| `P2: important` | `F9D0C4` | Real impact, with some slack |
-| `P3: minor` | `FEF2C0` | Default when in doubt |
-| `P4: low` | `BFDADC` | Nice-to-have |
+| `spike`         | `fbca04` | Time-boxed research before building        |
+| `P1: urgent`    | `B60205` | Breaks production or blocks work           |
+| `P2: important` | `F9D0C4` | Real impact, with some slack               |
+| `P3: minor`     | `FEF2C0` | Default when in doubt                      |
+| `P4: low`       | `BFDADC` | Nice-to-have                               |
 
 The first three are GitHub's, with their colors and texts. Unlike `branch.types` and `colors`, what the repo sets is **added** to the default: a name replaces the default one with that name, and `null` removes it. The repo's taxonomy goes here and not in `github-issues`' `project.md`, because with `claude-repo-guard` the agent cannot write to `.agents/skills/`:
 

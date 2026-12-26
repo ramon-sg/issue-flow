@@ -56,9 +56,14 @@ interface OrcaWorktree {
  * @example issueOfUrl("https://github.com/acme/widgets/issues/214#top", "acme/widgets") // 214
  */
 export function issueOfUrl(url: string, repo: string): number | null {
-  const found = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)(?:[/?#].*)?$/.exec(url);
+  const found =
+    /^https:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)(?:[/?#].*)?$/.exec(
+      url,
+    );
   if (found?.[1] === undefined || found[2] === undefined) return null;
-  return found[1].toLowerCase() === repo.toLowerCase() ? Number(found[2]) : null;
+  return found[1].toLowerCase() === repo.toLowerCase()
+    ? Number(found[2])
+    : null;
 }
 
 /**
@@ -71,12 +76,26 @@ export function issueOfUrl(url: string, repo: string): number | null {
  * @param out - Where a failure is said.
  * @returns The number, null if it came from no issue, or undefined if Orca could not be asked.
  */
-function orcaIssue(root: string, repo: string, out: Output): number | null | undefined {
+function orcaIssue(
+  root: string,
+  repo: string,
+  out: Output,
+): number | null | undefined {
   const bin = process.env.ISSUE_FLOW_ORCA_CLI ?? ORCA_CLI;
-  const result = bin.includes("/") ? (existsSync(bin) ? run(bin, root) : null) : inPath(bin) ? run(bin, root) : null;
+  const result = bin.includes("/")
+    ? existsSync(bin)
+      ? run(bin, root)
+      : null
+    : inPath(bin)
+      ? run(bin, root)
+      : null;
   let worktree: OrcaWorktree | undefined;
   try {
-    worktree = result === null ? undefined : (JSON.parse(result) as { result?: { worktree?: OrcaWorktree } }).result?.worktree;
+    worktree =
+      result === null
+        ? undefined
+        : (JSON.parse(result) as { result?: { worktree?: OrcaWorktree } })
+            .result?.worktree;
   } catch {
     worktree = undefined;
   }
@@ -87,7 +106,10 @@ function orcaIssue(root: string, repo: string, out: Output): number | null | und
   const item = worktree.linkedWorkItem;
   if (item !== undefined && item !== null)
     return typeof item.url === "string" ? issueOfUrl(item.url, repo) : null;
-  return typeof worktree.linkedIssue === "number" && Number.isInteger(worktree.linkedIssue) ? worktree.linkedIssue : null;
+  return typeof worktree.linkedIssue === "number" &&
+    Number.isInteger(worktree.linkedIssue)
+    ? worktree.linkedIssue
+    : null;
 }
 
 /**
@@ -97,7 +119,11 @@ function orcaIssue(root: string, repo: string, out: Output): number | null | und
  * @returns Its output, or null if it failed.
  */
 function run(bin: string, root: string): string | null {
-  const result = spawnSync(bin, ["worktree", "current", "--json"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const result = spawnSync(bin, ["worktree", "current", "--json"], {
+    cwd: root,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
   return result.status === 0 ? result.stdout : null;
 }
 
@@ -110,7 +136,11 @@ function run(bin: string, root: string): string | null {
  * @returns The exit code of `issue start`.
  * @throws What `issue start` throws.
  */
-function adopt(options: AdapterOptions, number: number, out: Output): Promise<number> {
+function adopt(
+  options: AdapterOptions,
+  number: number,
+  out: Output,
+): Promise<number> {
   return issueStart(
     {
       repo: options.repo(),
@@ -143,22 +173,40 @@ function adopt(options: AdapterOptions, number: number, out: Output): Promise<nu
  * @param root - The worktree.
  * @param out - Where to write.
  */
-async function linkedIssue(options: AdapterOptions, root: string, out: Output): Promise<void> {
+async function linkedIssue(
+  options: AdapterOptions,
+  root: string,
+  out: Output,
+): Promise<void> {
   const paseo = (process.env.PASEO_WORKTREE_PATH ?? "") !== "";
   let repo: string;
   try {
     repo = options.repo();
   } catch (error) {
-    warn(out, out.t.adapter.startFailed(error instanceof Error ? error.message : String(error)));
+    warn(
+      out,
+      out.t.adapter.startFailed(
+        error instanceof Error ? error.message : String(error),
+      ),
+    );
     return;
   }
-  const number = paseo ? issueOfBranch(currentBranch(root) ?? "") : orcaIssue(root, repo, out);
+  const number = paseo
+    ? issueOfBranch(currentBranch(root) ?? "")
+    : orcaIssue(root, repo, out);
   if (number === null || number === undefined) return;
   const retry = out.t.adapter.retry(repo, number, root);
   try {
     await adopt(options, number, out);
   } catch (error) {
-    warn(out, out.t.adapter.notStarted(number, error instanceof Error ? error.message : String(error), retry));
+    warn(
+      out,
+      out.t.adapter.notStarted(
+        number,
+        error instanceof Error ? error.message : String(error),
+        retry,
+      ),
+    );
   }
 }
 
@@ -170,7 +218,10 @@ async function linkedIssue(options: AdapterOptions, root: string, out: Output): 
  * @returns The worktree's place, or null.
  * @throws StartError outside git.
  */
-function linkedPlace(options: AdapterOptions, out: Output): ReturnType<typeof stepPlace> | null {
+function linkedPlace(
+  options: AdapterOptions,
+  out: Output,
+): ReturnType<typeof stepPlace> | null {
   const place = stepPlace(options, out);
   return place.root === place.mainRoot ? null : place;
 }
@@ -183,7 +234,10 @@ function linkedPlace(options: AdapterOptions, out: Output): ReturnType<typeof st
  * @throws StartError outside git; UsageError if `--only` names no step.
  * @example await adapterSetup(options, out)
  */
-export async function adapterSetup(options: AdapterOptions, out: Output): Promise<number> {
+export async function adapterSetup(
+  options: AdapterOptions,
+  out: Output,
+): Promise<number> {
   checkOnly(stepPlace(options, out), options.only);
   const place = linkedPlace(options, out);
   if (place === null) return 0;
@@ -201,14 +255,18 @@ export async function adapterSetup(options: AdapterOptions, out: Output): Promis
  * @throws StartError outside git or if the URL is not an issue of the repo.
  * @example await adapterIssue({ ...options, url: "https://github.com/acme/widgets/issues/214" }, out)
  */
-export async function adapterIssue(options: AdapterOptions, out: Output): Promise<number> {
+export async function adapterIssue(
+  options: AdapterOptions,
+  out: Output,
+): Promise<number> {
   const place = linkedPlace(options, out);
   if (options.url === null) {
     if (place !== null) await linkedIssue(options, place.root, out);
     return 0;
   }
   const number = issueOfUrl(options.url, options.repo());
-  if (number === null) throw new StartError(out.t.adapter.notIssue(options.url, options.repo()));
+  if (number === null)
+    throw new StartError(out.t.adapter.notIssue(options.url, options.repo()));
   if (place === null) throw new StartError(out.t.adapter.mainCheckout);
   return adopt(options, number, out);
 }
@@ -223,17 +281,28 @@ export async function adapterIssue(options: AdapterOptions, out: Output): Promis
  * @returns Always 0.
  * @example await adapterArchive(options, out)
  */
-export async function adapterArchive(options: AdapterOptions, out: Output): Promise<number> {
+export async function adapterArchive(
+  options: AdapterOptions,
+  out: Output,
+): Promise<number> {
   if (checkoutRoot(options.cwd) !== null) {
     const place = linkedPlace(options, out);
     if (place !== null) await teardownWorktree(place);
     return 0;
   }
-  const path = canonicalPath(process.env.ORCA_WORKTREE_PATH || process.env.PASEO_WORKTREE_PATH || options.cwd);
-  const main = process.env.ORCA_ROOT_PATH || process.env.PASEO_SOURCE_CHECKOUT_PATH || null;
+  const path = canonicalPath(
+    process.env.ORCA_WORKTREE_PATH ||
+      process.env.PASEO_WORKTREE_PATH ||
+      options.cwd,
+  );
+  const main =
+    process.env.ORCA_ROOT_PATH ||
+    process.env.PASEO_SOURCE_CHECKOUT_PATH ||
+    null;
   let config = DEFAULT_CONFIG;
   try {
-    if (main !== null && locateRepo(main) !== null) config = loadConfig(main, out.t);
+    if (main !== null && locateRepo(main) !== null)
+      config = loadConfig(main, out.t);
   } catch {
     warn(out, out.t.adapter.badConfig);
   }

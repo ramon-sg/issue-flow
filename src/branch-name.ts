@@ -102,7 +102,9 @@ export function hasBranchBlock(body: string): boolean {
  * @example isSlug("cart-total") // true
  */
 export function isSlug(value: unknown): value is string {
-  return typeof value === "string" && value.length <= SLUG_MAX && SLUG.test(value);
+  return (
+    typeof value === "string" && value.length <= SLUG_MAX && SLUG.test(value)
+  );
 }
 
 /**
@@ -114,9 +116,14 @@ export function isSlug(value: unknown): value is string {
  * @returns The reason, or null if it fits.
  * @example branchProblem("feat/21-x", 214) // "the suggested branch \"feat/21-x\" is not <prefix>/214-<slug>"
  */
-export function branchProblem(branch: string | null, number: number): string | null {
+export function branchProblem(
+  branch: string | null,
+  number: number,
+): string | null {
   if (branch === null) return 'the issue has no "Rama sugerida" block';
-  const fits = new RegExp(`^([a-z0-9][a-z0-9._-]*/)*${number}-[a-z0-9][a-z0-9._-]*$`);
+  const fits = new RegExp(
+    `^([a-z0-9][a-z0-9._-]*/)*${number}-[a-z0-9][a-z0-9._-]*$`,
+  );
   return fits.test(branch) && !branch.includes("..")
     ? null
     : `the suggested branch "${branch}" is not <prefix>/${number}-<slug>`;

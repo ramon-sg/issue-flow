@@ -20,7 +20,10 @@ function toolWorktree(s, branch) {
 }
 
 const branchAt = (s, dir) => s.git(dir, "rev-parse", "--abbrev-ref", "HEAD");
-const created = (s) => s.writes().filter((call) => call.method === "POST" && call.path.endsWith("/pulls"));
+const created = (s) =>
+  s
+    .writes()
+    .filter((call) => call.method === "POST" && call.path.endsWith("/pulls"));
 const edited = (s) => s.writes().filter((call) => call.method === "PATCH");
 
 test("usage errors of the cloud flags exit with 2 before calling GitHub", () => {
@@ -59,11 +62,20 @@ test("--adopt renames a just-made worktree's branch and publishes it, without as
   assert.equal(r.status, 0, r.err);
   assert.equal(branchAt(s, dir), BRANCH);
   assert.equal(s.git(s.main, "branch", "--list", "ramon/*"), "");
-  assert.match(r.out, /rename the branch ramon\/avisar-devoluciones to feat\/214-odoo-refund-notice/);
+  assert.match(
+    r.out,
+    /rename the branch ramon\/avisar-devoluciones to feat\/214-odoo-refund-notice/,
+  );
   assert.match(r.out, /Mode: {9}adopted worktree at /);
   assert.doesNotMatch(r.out, /Session:/);
-  assert.equal(s.git(dir, "log", "-1", "--format=%s"), "chore: empieza el trabajo en la issue #214 [skip ci]");
-  assert.equal(s.git(s.origin, "rev-parse", BRANCH), s.git(dir, "rev-parse", "HEAD"));
+  assert.equal(
+    s.git(dir, "log", "-1", "--format=%s"),
+    "chore: empieza el trabajo en la issue #214 [skip ci]",
+  );
+  assert.equal(
+    s.git(s.origin, "rev-parse", BRANCH),
+    s.git(dir, "rev-parse", "HEAD"),
+  );
   assert.equal(created(s)[0].body.head, BRANCH);
   assert.equal(created(s)[0].body.draft, true);
   assert.deepEqual(s.world.issues[214].assignees, [{ login: "me" }]);
@@ -103,9 +115,18 @@ test("--adopt in a new round names the branch with -2 and points to the plan lef
   const s = startSandbox();
   const head = s.pushBranch(BRANCH, { commit: true });
   s.git(s.origin, "branch", "-D", BRANCH);
-  s.pull({ number: 200, branch: BRANCH, state: "merged", body: "Closes #214", sha: head });
+  s.pull({
+    number: 200,
+    branch: BRANCH,
+    state: "merged",
+    body: "Closes #214",
+    sha: head,
+  });
   mkdirSync(join(s.main, "docs", "plans"), { recursive: true });
-  writeFileSync(join(s.main, "docs", "plans", "open.md"), "---\nstatus: in-progress\nprs: [200]\n---\n");
+  writeFileSync(
+    join(s.main, "docs", "plans", "open.md"),
+    "---\nstatus: in-progress\nprs: [200]\n---\n",
+  );
   s.git(s.main, "add", "docs/plans/open.md");
   s.git(s.main, "commit", "-q", "-m", "plan");
   s.git(s.main, "push", "-q", "origin", "main");
@@ -131,11 +152,17 @@ test("--adopt stops if the issue already has its branch elsewhere, and renames n
   const remote = s2.run(["214", "--adopt"], { cwd: onlyOrigin });
 
   assert.equal(taken.status, 1);
-  assert.ok(taken.err.includes(`already has branch ${BRANCH} (at ${other})`), taken.err);
+  assert.ok(
+    taken.err.includes(`already has branch ${BRANCH} (at ${other})`),
+    taken.err,
+  );
   assert.equal(branchAt(s, inWorktree), "ramon/duplicada");
   assert.deepEqual(created(s), []);
   assert.equal(remote.status, 1);
-  assert.ok(remote.err.includes(`already has branch ${BRANCH} (only in origin)`), remote.err);
+  assert.ok(
+    remote.err.includes(`already has branch ${BRANCH} (only in origin)`),
+    remote.err,
+  );
 });
 
 test("--adopt never renames a worktree that is not just made", () => {
@@ -147,13 +174,24 @@ test("--adopt never renames a worktree that is not just made", () => {
   const dirty = toolWorktree(s, "ramon/con-cambios");
   writeFileSync(join(dirty, ".gitignore"), "changed\n");
 
-  const results = [withCommit, pushed, dirty].map((dir) => s.run(["214", "--adopt"], { cwd: dir }));
+  const results = [withCommit, pushed, dirty].map((dir) =>
+    s.run(["214", "--adopt"], { cwd: dir }),
+  );
 
-  assert.deepEqual(results.map((r) => r.status), [1, 1, 1]);
+  assert.deepEqual(
+    results.map((r) => r.status),
+    [1, 1, 1],
+  );
   assert.match(results[0].err, /only a just-made worktree is adopted/);
   assert.match(results[1].err, /only a just-made worktree is adopted/);
-  assert.match(results[2].err, /has uncommitted changes: only a just-made worktree is adopted/);
-  assert.deepEqual([withCommit, pushed, dirty].map((dir) => branchAt(s, dir)), ["ramon/con-commits", "ramon/publicada", "ramon/con-cambios"]);
+  assert.match(
+    results[2].err,
+    /has uncommitted changes: only a just-made worktree is adopted/,
+  );
+  assert.deepEqual(
+    [withCommit, pushed, dirty].map((dir) => branchAt(s, dir)),
+    ["ramon/con-commits", "ramon/publicada", "ramon/con-cambios"],
+  );
 });
 
 test("--adopt resumes the issue's branch with commits, and untracked files do not stop it", () => {
@@ -198,7 +236,10 @@ test("--adopt stops in the main checkout and on a detached HEAD", () => {
   const detached = s.run(["214", "--adopt"], { cwd: dir });
 
   assert.equal(main.status, 1);
-  assert.match(main.err, /--adopt runs inside a worktree, not in the main checkout/);
+  assert.match(
+    main.err,
+    /--adopt runs inside a worktree, not in the main checkout/,
+  );
   assert.equal(detached.status, 1);
   assert.match(detached.err, /is not on a branch; not adopting it/);
 });
@@ -210,7 +251,10 @@ test("--adopt --dry-run shows the rename and does not do it", () => {
   const r = s.run(["214", "--adopt", "--dry-run"], { cwd: dir });
 
   assert.equal(r.status, 0, r.err);
-  assert.match(r.out, /rename the branch ramon\/ensayo to feat\/214-odoo-refund-notice/);
+  assert.match(
+    r.out,
+    /rename the branch ramon\/ensayo to feat\/214-odoo-refund-notice/,
+  );
   assert.equal(branchAt(s, dir), "ramon/ensayo");
   assert.deepEqual(s.writes(), []);
 });
@@ -236,10 +280,19 @@ test("--cloud opens the cloud session from the main checkout and creates nothing
   const r = s.run(["214", "--cloud"], { input: "y\n" });
 
   assert.equal(r.status, 0, r.err);
-  assert.deepEqual(s.claudeCalls().map((call) => [call.args, call.cwd]), [[["--cloud", "/start-issue 214 --yes"], s.main]]);
-  assert.match(r.out, /Mode: {9}cloud \(the session makes the branch and the PR\)/);
+  assert.deepEqual(
+    s.claudeCalls().map((call) => [call.args, call.cwd]),
+    [[["--cloud", "/start-issue 214 --yes"], s.main]],
+  );
+  assert.match(
+    r.out,
+    /Mode: {9}cloud \(the session makes the branch and the PR\)/,
+  );
   assert.doesNotMatch(r.out, /Session:/);
-  assert.match(r.out, /^ {2}To bring it here:\n {4}issue-flow issue start 214 --teleport$/m);
+  assert.match(
+    r.out,
+    /^ {2}To bring it here:\n {4}issue-flow issue start 214 --teleport$/m,
+  );
   assert.deepEqual(s.writes(), []);
   assert.equal(s.git(s.origin, "branch", "--list", "feat/*"), "");
   assert.equal(existsSync(join(s.main, WT)), false);
@@ -259,7 +312,10 @@ test("--cloud: no opens nothing, and without claude it says how to open it", () 
   assert.match(noLaunch.out, /To open the cloud session/);
   assert.deepEqual(noLaunchCalls, []);
   assert.equal(noClaude.status, 0, noClaude.err);
-  assert.match(noClaude.out, /To open the cloud session:\n {4}issue-flow issue start 214 --cloud/);
+  assert.match(
+    noClaude.out,
+    /To open the cloud session:\n {4}issue-flow issue start 214 --cloud/,
+  );
 });
 
 test("--cloud leaves a main checkout on another branch and dirty alone, with a warning", () => {
@@ -271,13 +327,25 @@ test("--cloud leaves a main checkout on another branch and dirty alone, with a w
 
   assert.equal(r.status, 0, r.err);
   assert.equal(branchAt(s, s.main), "other");
-  assert.match(r.err, /the main checkout is not on main: the session clones its current branch/);
+  assert.match(
+    r.err,
+    /the main checkout is not on main: the session clones its current branch/,
+  );
   assert.equal(s.claudeCalls().length, 1);
 });
 
 test("--cloud stops if the branch is checked out or only local, and a failed session exits 1", () => {
   const s = startSandbox();
-  s.git(s.main, "worktree", "add", "-q", join(s.main, WT), "-b", BRANCH, "origin/main");
+  s.git(
+    s.main,
+    "worktree",
+    "add",
+    "-q",
+    join(s.main, WT),
+    "-b",
+    BRANCH,
+    "origin/main",
+  );
   const local = startSandbox();
   local.git(local.main, "branch", BRANCH, "origin/main");
   local.git(local.main, "checkout", "-q", BRANCH);
@@ -287,13 +355,18 @@ test("--cloud stops if the branch is checked out or only local, and a failed ses
 
   const checkedOut = s.run(["214", "--cloud", "--yes"]);
   const onlyLocal = local.run(["214", "--cloud", "--yes"]);
-  const failed = failing.run(["214", "--cloud", "--yes"], { env: { FAKE_CLAUDE_EXIT: "1" } });
+  const failed = failing.run(["214", "--cloud", "--yes"], {
+    env: { FAKE_CLAUDE_EXIT: "1" },
+  });
 
   assert.equal(checkedOut.status, 1);
   assert.match(checkedOut.err, /is already at .*without --cloud/);
   assert.deepEqual(s.claudeCalls(), []);
   assert.equal(onlyLocal.status, 1);
-  assert.match(onlyLocal.err, /is only local: push it or go on without --cloud/);
+  assert.match(
+    onlyLocal.err,
+    /is only local: push it or go on without --cloud/,
+  );
   assert.equal(failed.status, 1);
   assert.match(failed.err, /could not open the cloud session/i);
 });
@@ -337,7 +410,10 @@ test("--cloud with one live branch passes --new only when asked", () => {
   assert.equal(plain.status, 0, plain.err);
   assert.deepEqual(plainArgs, ["--cloud", "/start-issue 214 --yes"]);
   assert.equal(fresh.status, 0, fresh.err);
-  assert.deepEqual(s.claudeCalls()[0].args, ["--cloud", "/start-issue 214 --yes --new"]);
+  assert.deepEqual(s.claudeCalls()[0].args, [
+    "--cloud",
+    "/start-issue 214 --yes --new",
+  ]);
 });
 
 test("resuming without --teleport opens the local session and tells how to bring the cloud one", () => {
@@ -348,7 +424,10 @@ test("resuming without --teleport opens the local session and tells how to bring
   const r = s.run(["214", "--yes"]);
 
   assert.equal(r.status, 0, r.err);
-  assert.match(r.out, /Cloud: {8}the issue has a cloud session \(https:\/\/claude\.ai\/code\/session_01TEST\)\. To bring it: issue-flow issue start 214 --teleport/);
+  assert.match(
+    r.out,
+    /Cloud: {8}the issue has a cloud session \(https:\/\/claude\.ai\/code\/session_01TEST\)\. To bring it: issue-flow issue start 214 --teleport/,
+  );
   const session = s.claudeCalls().find((call) => !call.args.includes("-p"));
   assert.equal(session.cwd, join(s.main, WT));
   assert.ok(session.args.includes("--resume"));
@@ -363,11 +442,26 @@ test("--teleport brings the session noted in the PR to the worktree, with the pe
   const r = s.run(["214", "--teleport", "--yes", "--free"]);
 
   assert.equal(r.status, 0, r.err);
-  assert.match(r.out, /Session: {6}cloud session_01TEST \(brought with teleport\)/);
+  assert.match(
+    r.out,
+    /Session: {6}cloud session_01TEST \(brought with teleport\)/,
+  );
   assert.match(r.out, /To resume it later:\n {4}claude --resume/);
-  assert.deepEqual(s.claudeCalls().map((call) => [call.args, call.cwd]), [
-    [["--settings", '{"sandbox":{"enabled":false}}', "--dangerously-skip-permissions", "--teleport", "session_01TEST"], join(s.main, WT)],
-  ]);
+  assert.deepEqual(
+    s.claudeCalls().map((call) => [call.args, call.cwd]),
+    [
+      [
+        [
+          "--settings",
+          '{"sandbox":{"enabled":false}}',
+          "--dangerously-skip-permissions",
+          "--teleport",
+          "session_01TEST",
+        ],
+        join(s.main, WT),
+      ],
+    ],
+  );
 });
 
 test("--teleport without a session in the PR opens the list, and without a branch stops", () => {
@@ -382,7 +476,10 @@ test("--teleport without a session in the PR opens the list, and without a branc
   assert.match(list.out, /Session: {6}cloud \(chosen from teleport's list\)/);
   assert.deepEqual(s.claudeCalls()[0].args, ["--teleport"]);
   assert.equal(noBranch.status, 1);
-  assert.match(noBranch.err, /issue #214 has no branch: start it with 'issue-flow issue start 214 --cloud'/i);
+  assert.match(
+    noBranch.err,
+    /issue #214 has no branch: start it with 'issue-flow issue start 214 --cloud'/i,
+  );
 });
 
 test("--here starts the issue in this checkout, notes the cloud session in the PR and prints the prompt", () => {
@@ -392,10 +489,19 @@ test("--here starts the issue in this checkout, notes the cloud session in the P
 
   assert.equal(r.status, 0, r.err);
   assert.equal(branchAt(s, s.main), BRANCH);
-  assert.equal(s.git(s.origin, "log", "-1", "--format=%s", BRANCH), "chore: empieza el trabajo en la issue #214 [skip ci]");
-  assert.equal(s.git(s.main, "rev-parse", "--abbrev-ref", "@{u}"), `origin/${BRANCH}`);
+  assert.equal(
+    s.git(s.origin, "log", "-1", "--format=%s", BRANCH),
+    "chore: empieza el trabajo en la issue #214 [skip ci]",
+  );
+  assert.equal(
+    s.git(s.main, "rev-parse", "--abbrev-ref", "@{u}"),
+    `origin/${BRANCH}`,
+  );
   assert.equal(created(s)[0].body.draft, true);
-  assert.equal(s.world.pulls[0].body, `Closes #214\n\nIssue: https://github.com/acme/widgets/issues/214\n\nEn progreso.\n\n${NOTE}`);
+  assert.equal(
+    s.world.pulls[0].body,
+    `Closes #214\n\nIssue: https://github.com/acme/widgets/issues/214\n\nEn progreso.\n\n${NOTE}`,
+  );
   assert.match(r.out, /Mode: {9}this session \(--here\)/);
   assert.match(r.out, /note the session in the PR/);
   assert.match(r.out, /\nPrompt: Issue #214\. Lee la issue/);
@@ -413,7 +519,10 @@ test("--here with .git/config locked resumes a branch from origin", () => {
 
   assert.equal(r.status, 0, r.err);
   assert.equal(branchAt(s, s.main), BRANCH);
-  assert.equal(s.git(s.main, "rev-parse", "HEAD"), s.git(s.origin, "rev-parse", BRANCH));
+  assert.equal(
+    s.git(s.main, "rev-parse", "HEAD"),
+    s.git(s.origin, "rev-parse", BRANCH),
+  );
 });
 
 test("--here again in the same session adds no PR and does not touch the body", () => {
@@ -427,7 +536,10 @@ test("--here again in the same session adds no PR and does not touch the body", 
 
   assert.equal(r.status, 0, r.err);
   assert.equal(branchAt(s, s.main), BRANCH);
-  assert.equal(s.git(s.main, "rev-parse", "HEAD"), s.git(s.origin, "rev-parse", BRANCH));
+  assert.equal(
+    s.git(s.main, "rev-parse", "HEAD"),
+    s.git(s.origin, "rev-parse", BRANCH),
+  );
   assert.deepEqual(s.writes(), []);
   assert.equal(s.world.pulls[0].body, body);
   assert.doesNotMatch(r.out, /note the session in the PR/);
@@ -437,11 +549,16 @@ test("--here in another session replaces the link, keeping one line and the rest
   const s = startSandbox();
   s.run(["214", "--here", "--yes"], { env: SESSION_ENV });
 
-  const r = s.run(["214", "--here", "--yes"], { env: { CLAUDE_CODE_REMOTE_SESSION_ID: "cse_02OTHER" } });
+  const r = s.run(["214", "--here", "--yes"], {
+    env: { CLAUDE_CODE_REMOTE_SESSION_ID: "cse_02OTHER" },
+  });
 
   assert.equal(r.status, 0, r.err);
   assert.match(r.out, /note the session in the PR/);
-  assert.equal(s.world.pulls[0].body, "Closes #214\n\nIssue: https://github.com/acme/widgets/issues/214\n\nEn progreso.\n\nCloud session: https://claude.ai/code/session_02OTHER");
+  assert.equal(
+    s.world.pulls[0].body,
+    "Closes #214\n\nIssue: https://github.com/acme/widgets/issues/214\n\nEn progreso.\n\nCloud session: https://claude.ai/code/session_02OTHER",
+  );
 });
 
 test("--here resumes from a clone of one branch, like the cloud's", () => {
@@ -452,7 +569,16 @@ test("--here resumes from a clone of one branch, like the cloud's", () => {
   s.git(s.main, "commit", "-q", "--allow-empty", "-m", "main moved on");
   s.git(s.main, "push", "-q", "origin", "main");
   const clone = join(s.tmp, "cloud");
-  s.git(s.tmp, "clone", "-q", "--single-branch", "--branch", "claude/start-x", s.origin, clone);
+  s.git(
+    s.tmp,
+    "clone",
+    "-q",
+    "--single-branch",
+    "--branch",
+    "claude/start-x",
+    s.origin,
+    clone,
+  );
   s.git(clone, "remote", "set-url", "origin", URL);
   s.git(clone, "config", `url.${s.origin}.insteadOf`, URL);
 
@@ -461,7 +587,10 @@ test("--here resumes from a clone of one branch, like the cloud's", () => {
   assert.equal(r.status, 0, r.err);
   assert.equal(branchAt(s, clone), BRANCH);
   assert.equal(s.git(clone, "rev-parse", "HEAD"), tip);
-  assert.equal(s.git(clone, "rev-parse", "origin/main"), s.git(s.main, "rev-parse", "main"));
+  assert.equal(
+    s.git(clone, "rev-parse", "origin/main"),
+    s.git(s.main, "rev-parse", "main"),
+  );
   assert.deepEqual(created(s), []);
 });
 
@@ -522,7 +651,10 @@ test("--here stops if the issue's branch is only local, from another checkout", 
   const r = s.run(["214", "--here", "--yes"]);
 
   assert.equal(r.status, 1);
-  assert.match(r.err, /is only local \(on another machine or checkout\): push it from there/);
+  assert.match(
+    r.err,
+    /is only local \(on another machine or checkout\): push it from there/,
+  );
   assert.equal(branchAt(s, s.main), "main");
 });
 
@@ -595,10 +727,16 @@ test("--cloud never puts a branch with shell characters in the session's prompt"
 test("--here prints a prompt that runs github-rest with the runner of runner.json", () => {
   const s = startSandbox();
   mkdirSync(join(s.main, ".agents"), { recursive: true });
-  writeFileSync(join(s.main, ".agents", "runner.json"), '{"runner":"node","tools":{"@ramon-sg/github-rest":"0.6.0"}}\n');
+  writeFileSync(
+    join(s.main, ".agents", "runner.json"),
+    '{"runner":"node","tools":{"@ramon-sg/github-rest":"0.6.0"}}\n',
+  );
 
   const r = s.run(["214", "--here"], { input: "y\n", env: SESSION_ENV });
 
   assert.equal(r.status, 0, r.err);
-  assert.match(r.out, /\nPrompt: .*`npx --yes @ramon-sg\/github-rest@0\.6\.0 issue view 214`/);
+  assert.match(
+    r.out,
+    /\nPrompt: .*`npx --yes @ramon-sg\/github-rest@0\.6\.0 issue view 214`/,
+  );
 });

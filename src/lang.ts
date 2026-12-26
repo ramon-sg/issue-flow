@@ -38,8 +38,12 @@ function isLang(value: string): value is Lang {
  * @throws LangError if the value is neither `es` nor `en`.
  * @example resolveLang(undefined, { ISSUE_FLOW_LANG: "en" }) // "en"
  */
-export function resolveLang(flag: string | undefined, env: NodeJS.ProcessEnv): Lang {
-  const fromEnv = env.ISSUE_FLOW_LANG?.trim() === "" ? undefined : env.ISSUE_FLOW_LANG;
+export function resolveLang(
+  flag: string | undefined,
+  env: NodeJS.ProcessEnv,
+): Lang {
+  const fromEnv =
+    env.ISSUE_FLOW_LANG?.trim() === "" ? undefined : env.ISSUE_FLOW_LANG;
   const source = flag !== undefined ? "--lang" : "ISSUE_FLOW_LANG";
   const value = flag ?? fromEnv;
   if (value === undefined) return "es";

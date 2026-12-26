@@ -125,7 +125,8 @@ export function dirName(branch: string): string {
  */
 export function nextBranch(proposed: string, used: string[]): string {
   let candidate = proposed;
-  for (let round = 2; used.includes(candidate); round += 1) candidate = `${proposed}-${round}`;
+  for (let round = 2; used.includes(candidate); round += 1)
+    candidate = `${proposed}-${round}`;
   return candidate;
 }
 
@@ -138,7 +139,10 @@ export function nextBranch(proposed: string, used: string[]): string {
  * @example fill("#{number}", { number: "4" }) // "#4"
  */
 export function fill(template: string, values: Record<string, string>): string {
-  return template.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
+  return template.replace(
+    /\{(\w+)\}/g,
+    (whole, name: string) => values[name] ?? whole,
+  );
 }
 
 /** The draft PR's title when the PRs go in another language and there is no template. */
@@ -158,7 +162,8 @@ export function prTitle(
   number: number,
   title: string,
 ): string {
-  const template = start.prTitle ?? (start.prLanguage === null ? "{title}" : NEUTRAL_PR_TITLE);
+  const template =
+    start.prTitle ?? (start.prLanguage === null ? "{title}" : NEUTRAL_PR_TITLE);
   return fill(template, { number: String(number), title });
 }
 
@@ -192,7 +197,7 @@ export function titleDrift(
 
 /** What the prompt adds when the PRs go in another language. */
 const PR_LANGUAGE_PROMPT =
-  "El PR va en {language}: si su título no está en {language}, ponle un título en {language} que diga qué hace, con `{githubRest} pr edit <pr> --title \"…\"`.";
+  'El PR va en {language}: si su título no está en {language}, ponle un título en {language} que diga qué hace, con `{githubRest} pr edit <pr> --title "…"`.';
 
 /**
  * The session's prompt, with the request for a PR title when the PRs go in another language.
@@ -202,9 +207,14 @@ const PR_LANGUAGE_PROMPT =
  * @returns The prompt.
  * @example withPrLanguage("Issue #4.", null) // "Issue #4."
  */
-export function withPrLanguage(prompt: string, language: string | null, githubRest?: string): string {
+export function withPrLanguage(
+  prompt: string,
+  language: string | null,
+  githubRest?: string,
+): string {
   if (language === null) return prompt;
-  const values: Record<string, string> = githubRest === undefined ? { language } : { language, githubRest };
+  const values: Record<string, string> =
+    githubRest === undefined ? { language } : { language, githubRest };
   return `${prompt} ${fill(PR_LANGUAGE_PROMPT, values)}`;
 }
 
@@ -217,8 +227,17 @@ export function withPrLanguage(prompt: string, language: string | null, githubRe
  * @returns The body.
  * @example prBody("{keyword} #{number}", 4, "part", url) // "Part of #4"
  */
-export function prBody(template: string, number: number, kind: PrKind, url: string): string {
-  return fill(template, { keyword: kind === "part" ? "Part of" : "Closes", number: String(number), url });
+export function prBody(
+  template: string,
+  number: number,
+  kind: PrKind,
+  url: string,
+): string {
+  return fill(template, {
+    keyword: kind === "part" ? "Part of" : "Closes",
+    number: String(number),
+    url,
+  });
 }
 
 /**
@@ -266,7 +285,9 @@ export function sameCloudSession(one: string | null, other: string): boolean {
  * @returns True if it is.
  */
 function isSessionLine(text: string): boolean {
-  return [CLOUD_SESSION_LABEL, ...LEGACY_CLOUD_SESSION_LABELS].some((label) => text.includes(label));
+  return [CLOUD_SESSION_LABEL, ...LEGACY_CLOUD_SESSION_LABELS].some((label) =>
+    text.includes(label),
+  );
 }
 
 /**
@@ -277,7 +298,9 @@ function isSessionLine(text: string): boolean {
  */
 export function cloudSessionOf(body: string): string | null {
   const found = body.split("\n").find(isSessionLine);
-  return found === undefined ? null : (CLOUD_SESSION_ID.exec(found)?.[0] ?? null);
+  return found === undefined
+    ? null
+    : (CLOUD_SESSION_ID.exec(found)?.[0] ?? null);
 }
 
 /**
@@ -292,8 +315,13 @@ export function withCloudSession(body: string, id: string): string {
   const note = `${CLOUD_SESSION_LABEL} ${cloudSessionUrl(id)}`;
   const lines = body.split("\n");
   const first = lines.findIndex(isSessionLine);
-  if (first === -1) return body === "" ? note : `${body.replace(/\n+$/, "")}\n\n${note}`;
-  return lines.flatMap((text, index) => (index === first ? [note] : isSessionLine(text) ? [] : [text])).join("\n");
+  if (first === -1)
+    return body === "" ? note : `${body.replace(/\n+$/, "")}\n\n${note}`;
+  return lines
+    .flatMap((text, index) =>
+      index === first ? [note] : isSessionLine(text) ? [] : [text],
+    )
+    .join("\n");
 }
 
 /**

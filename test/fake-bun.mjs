@@ -9,5 +9,9 @@ if (args.length === 1 && args[0] === "--version") {
   process.stdout.write("1.4.4\n");
   process.exit(0);
 }
-if (process.env.FAKE_NPX_LOG) appendFileSync(process.env.FAKE_NPX_LOG, `${JSON.stringify({ program, args, cwd: process.cwd() })}\n`);
+if (process.env.FAKE_NPX_LOG)
+  appendFileSync(
+    process.env.FAKE_NPX_LOG,
+    `${JSON.stringify({ program, args, cwd: process.cwd() })}\n`,
+  );
 process.exit(1);

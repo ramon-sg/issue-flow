@@ -15,7 +15,8 @@ export interface GitResult {
 }
 
 /** What git says when origin asked for credentials it does not have. */
-const NO_CREDENTIALS = /terminal prompts disabled|could not read (username|password)|authentication failed|invalid username or (password|token)/i;
+const NO_CREDENTIALS =
+  /terminal prompts disabled|could not read (username|password)|authentication failed|invalid username or (password|token)/i;
 
 /**
  * Runs git and returns whether it worked, with its output trimmed at the end. It never asks
@@ -27,7 +28,11 @@ const NO_CREDENTIALS = /terminal prompts disabled|could not read (username|passw
  * @example git("/repo", ["rev-parse", "HEAD"]).out
  */
 export function git(cwd: string, args: string[]): GitResult {
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
+  const env = {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: "0",
+    GCM_INTERACTIVE: "never",
+  };
   const run = spawnSync("git", args, { cwd, encoding: "utf8", env });
   return {
     ok: run.status === 0,
@@ -56,7 +61,9 @@ export function lacksCredentials(result: GitResult): boolean {
  * @example failure("could not fetch origin", git(root, ["fetch", "origin"]), t)
  */
 export function failure(what: string, result: GitResult, t: Messages): string {
-  const why = lacksCredentials(result) ? t.git.noCredentials : result.err || result.out;
+  const why = lacksCredentials(result)
+    ? t.git.noCredentials
+    : result.err || result.out;
   return why === "" ? what : `${what}: ${why}`;
 }
 
@@ -93,9 +100,20 @@ export function hasRef(cwd: string, ref: string): boolean {
  * @example trackOrigin("/repo", "feat/42-x")
  */
 export function trackOrigin(cwd: string, branch: string): boolean {
-  const upstream = git(cwd, ["rev-parse", "-q", "--symbolic-full-name", `${branch}@{u}`]);
-  if (upstream.ok && upstream.out === `refs/remotes/origin/${branch}`) return true;
-  return git(cwd, ["branch", "-q", `--set-upstream-to=origin/${branch}`, branch]).ok;
+  const upstream = git(cwd, [
+    "rev-parse",
+    "-q",
+    "--symbolic-full-name",
+    `${branch}@{u}`,
+  ]);
+  if (upstream.ok && upstream.out === `refs/remotes/origin/${branch}`)
+    return true;
+  return git(cwd, [
+    "branch",
+    "-q",
+    `--set-upstream-to=origin/${branch}`,
+    branch,
+  ]).ok;
 }
 
 /**
@@ -171,8 +189,11 @@ export interface WorktreeEntry {
  */
 export function worktrees(cwd: string): WorktreeEntry[] {
   const found: WorktreeEntry[] = [];
-  for (const line of git(cwd, ["worktree", "list", "--porcelain"]).out.split("\n")) {
-    if (line.startsWith("worktree ")) found.push({ path: real(line.slice(9)), branch: null, lock: null });
+  for (const line of git(cwd, ["worktree", "list", "--porcelain"]).out.split(
+    "\n",
+  )) {
+    if (line.startsWith("worktree "))
+      found.push({ path: real(line.slice(9)), branch: null, lock: null });
     const current = found.at(-1);
     if (current === undefined) continue;
     if (line.startsWith("branch refs/heads/")) current.branch = line.slice(18);
@@ -201,7 +222,9 @@ export function checkedOutAt(cwd: string, branch: string): string | null {
  * @example worktreeLock("/repo", "/repo/.claude/worktrees/feat+42-x")
  */
 export function worktreeLock(cwd: string, path: string): string | null {
-  return worktrees(cwd).find((entry) => entry.path === real(path))?.lock ?? null;
+  return (
+    worktrees(cwd).find((entry) => entry.path === real(path))?.lock ?? null
+  );
 }
 
 /**
@@ -212,7 +235,11 @@ export function worktreeLock(cwd: string, path: string): string | null {
  * @example isClean("/repo")
  */
 export function isClean(cwd: string, untracked = true): boolean {
-  const args = ["status", "--porcelain", ...(untracked ? [] : ["--untracked-files=no"])];
+  const args = [
+    "status",
+    "--porcelain",
+    ...(untracked ? [] : ["--untracked-files=no"]),
+  ];
   const result = git(cwd, args);
   return result.ok && result.out === "";
 }
@@ -236,8 +263,14 @@ export function currentBranch(cwd: string): string | null {
  * @returns The common git dir and the main checkout, or null outside git.
  * @example locateRepo(process.cwd())?.mainRoot
  */
-export function locateRepo(cwd: string): { commonDir: string; mainRoot: string } | null {
-  const result = git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+export function locateRepo(
+  cwd: string,
+): { commonDir: string; mainRoot: string } | null {
+  const result = git(cwd, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-common-dir",
+  ]);
   if (!result.ok) return null;
   const commonDir = real(result.out);
   return { commonDir, mainRoot: worktrees(cwd)[0]?.path ?? dirname(commonDir) };
@@ -265,9 +298,19 @@ export function checkoutRoot(cwd: string): string | null {
  * @returns True if it is safe.
  * @example safeToDelete("/repo", "feat/42-x", "")
  */
-export function safeToDelete(cwd: string, branch: string, head: string): boolean {
-  if (git(cwd, ["rev-list", "--count", branch, "--not", "--remotes=origin"]).out === "0") return true;
-  return head !== "" && git(cwd, ["merge-base", "--is-ancestor", branch, head]).ok;
+export function safeToDelete(
+  cwd: string,
+  branch: string,
+  head: string,
+): boolean {
+  if (
+    git(cwd, ["rev-list", "--count", branch, "--not", "--remotes=origin"])
+      .out === "0"
+  )
+    return true;
+  return (
+    head !== "" && git(cwd, ["merge-base", "--is-ancestor", branch, head]).ok
+  );
 }
 
 /**
@@ -287,13 +330,21 @@ export async function updateBase(
   mainRoot: string,
   base: string,
   t: Messages,
-  fetch: (args: string[]) => Promise<GitResult> = async (args) => git(mainRoot, args),
+  fetch: (args: string[]) => Promise<GitResult> = async (args) =>
+    git(mainRoot, args),
 ): Promise<string | null> {
   const remote = `refs/remotes/origin/${base}`;
   const local = `refs/heads/${base}`;
-  const fetched = await fetch(["fetch", "-q", "origin", `+refs/heads/${base}:${remote}`]);
+  const fetched = await fetch([
+    "fetch",
+    "-q",
+    "origin",
+    `+refs/heads/${base}:${remote}`,
+  ]);
   if (!fetched.ok)
-    return lacksCredentials(fetched) ? `${t.git.updateFetch(base)} ${t.git.noCredentials}` : t.git.updateFetch(base);
+    return lacksCredentials(fetched)
+      ? `${t.git.updateFetch(base)} ${t.git.noCredentials}`
+      : t.git.updateFetch(base);
   if (!hasRef(mainRoot, local)) return null;
   const from = git(mainRoot, ["rev-parse", local]).out;
   const to = git(mainRoot, ["rev-parse", remote]).out;
@@ -302,7 +353,11 @@ export async function updateBase(
     return t.git.updateAhead(base);
   const at = checkedOutAt(mainRoot, base);
   if (at === null)
-    return git(mainRoot, ["update-ref", local, to, from]).ok ? null : t.git.updateMove(base);
+    return git(mainRoot, ["update-ref", local, to, from]).ok
+      ? null
+      : t.git.updateMove(base);
   if (!isClean(at, false)) return t.git.updateDirty(base, at);
-  return git(at, ["merge", "-q", "--ff-only", remote]).ok ? null : t.git.updateMerge(base, at);
+  return git(at, ["merge", "-q", "--ff-only", remote]).ok
+    ? null
+    : t.git.updateMerge(base, at);
 }

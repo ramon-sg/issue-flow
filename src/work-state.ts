@@ -40,17 +40,30 @@ const unique = (names: string[]): string[] => [...new Set(names)].sort();
  */
 export function workState(entry: IssueEntry): WorkState {
   const work = "work" in entry ? entry.work : { prs: [], branches: [] };
-  const local = "local" in entry ? entry.local : { branches: [], worktrees: [] };
+  const local =
+    "local" in entry ? entry.local : { branches: [], worktrees: [] };
   const own = work.prs.filter((pr) => !pr.fork);
-  const merged = work.branches.filter((branch) => branch.merged).map((branch) => branch.name);
+  const merged = work.branches
+    .filter((branch) => branch.merged)
+    .map((branch) => branch.name);
   return {
-    prs: own.map(({ number, branch, state, head }) => ({ number, branch, state, head })),
+    prs: own.map(({ number, branch, state, head }) => ({
+      number,
+      branch,
+      state,
+      head,
+    })),
     forks: work.prs.filter((pr) => pr.fork).map((pr) => pr.number),
     mergedPrs: own.filter((pr) => pr.state === "MERGED").map((pr) => pr.number),
     mergedBranches: merged,
-    known: unique([...work.branches.map((branch) => branch.name), ...local.branches]),
+    known: unique([
+      ...work.branches.map((branch) => branch.name),
+      ...local.branches,
+    ]),
     candidates: unique([
-      ...work.branches.filter((branch) => !branch.merged && branch.remote).map((branch) => branch.name),
+      ...work.branches
+        .filter((branch) => !branch.merged && branch.remote)
+        .map((branch) => branch.name),
       ...local.branches.filter((branch) => !merged.includes(branch)),
       ...own.filter((pr) => pr.state === "OPEN").map((pr) => pr.branch),
     ]),
@@ -73,7 +86,9 @@ export function branchPr(
   const open = mine.find((pr) => pr.state === "OPEN");
   if (open !== undefined) return { number: open.number, state: "OPEN" };
   const closed = mine.find((pr) => pr.state === "CLOSED");
-  return closed === undefined ? null : { number: closed.number, state: "CLOSED" };
+  return closed === undefined
+    ? null
+    : { number: closed.number, state: "CLOSED" };
 }
 
 /**
@@ -84,5 +99,7 @@ export function branchPr(
  * @example openPrsElsewhere(prs, "feat/42-x") // [150]
  */
 export function openPrsElsewhere(prs: IssuePr[], branch: string): number[] {
-  return prs.filter((pr) => pr.state === "OPEN" && pr.branch !== branch).map((pr) => pr.number);
+  return prs
+    .filter((pr) => pr.state === "OPEN" && pr.branch !== branch)
+    .map((pr) => pr.number);
 }

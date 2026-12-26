@@ -11,7 +11,13 @@
  * keeps the original, so a session whose terminal was closed is put back on the next
  * `issue start` of the branch.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { git } from "./git.js";
 import { noteFile } from "./launch.js";
@@ -29,7 +35,9 @@ export interface Lifted {
 }
 
 /** The settings, as far as the deny rules go. */
-type Settings = { permissions?: { deny?: unknown[] } & Record<string, unknown> } & Record<string, unknown>;
+type Settings = {
+  permissions?: { deny?: unknown[] } & Record<string, unknown>;
+} & Record<string, unknown>;
 
 /**
  * The settings without `permissions.deny` (and without `permissions` if nothing else is
@@ -45,7 +53,8 @@ export function withoutDeny(text: string): string | null {
   if (!Array.isArray(deny) || deny.length === 0) return null;
   const { deny: _dropped, ...permissions } = settings.permissions ?? {};
   const { permissions: _old, ...rest } = settings;
-  const result = Object.keys(permissions).length === 0 ? rest : { ...rest, permissions };
+  const result =
+    Object.keys(permissions).length === 0 ? rest : { ...rest, permissions };
   return `${JSON.stringify(result, null, 2)}\n`;
 }
 
@@ -60,7 +69,9 @@ export function withoutDeny(text: string): string | null {
 export function withDeny(text: string, original: string): string {
   const settings = JSON.parse(text) as Settings;
   const deny = (JSON.parse(original) as Settings).permissions?.deny ?? [];
-  const now = Array.isArray(settings.permissions?.deny) ? settings.permissions.deny : [];
+  const now = Array.isArray(settings.permissions?.deny)
+    ? settings.permissions.deny
+    : [];
   const merged = [...deny, ...now.filter((rule) => !deny.includes(rule))];
   return `${JSON.stringify({ ...settings, permissions: { ...settings.permissions, deny: merged } }, null, 2)}\n`;
 }
@@ -76,9 +87,15 @@ export function withDeny(text: string, original: string): string {
  * @returns What happened, for the person, and what to put back (null if nothing was taken).
  * @example liftRepoDeny(wt, "/repo/.git", "feat/42-x", t).message
  */
-export function liftRepoDeny(workDir: string, commonDir: string, branch: string, t: Messages): { message: string; saved: Lifted | null } {
+export function liftRepoDeny(
+  workDir: string,
+  commonDir: string,
+  branch: string,
+  t: Messages,
+): { message: string; saved: Lifted | null } {
   const file = join(workDir, REPO_SETTINGS);
-  if (!existsSync(file)) return { message: t.denyRepo.noFile(REPO_SETTINGS), saved: null };
+  if (!existsSync(file))
+    return { message: t.denyRepo.noFile(REPO_SETTINGS), saved: null };
   const original = readFileSync(file, "utf8");
   let lifted: string | null;
   try {
@@ -86,7 +103,8 @@ export function liftRepoDeny(workDir: string, commonDir: string, branch: string,
   } catch {
     return { message: t.denyRepo.invalidJson(REPO_SETTINGS), saved: null };
   }
-  if (lifted === null) return { message: t.denyRepo.noRules(REPO_SETTINGS), saved: null };
+  if (lifted === null)
+    return { message: t.denyRepo.noRules(REPO_SETTINGS), saved: null };
   const saved: Lifted = { original, lifted };
   const note = noteFile(commonDir, branch);
   mkdirSync(dirname(note), { recursive: true });
@@ -109,7 +127,13 @@ export function liftRepoDeny(workDir: string, commonDir: string, branch: string,
  * @returns A warning, or null if there was nothing to say.
  * @example restoreRepoDeny("/repo/.git", "feat/42-x", wt, null, t) // null
  */
-export function restoreRepoDeny(commonDir: string, branch: string, workDir: string, saved: Lifted | null, t: Messages): string | null {
+export function restoreRepoDeny(
+  commonDir: string,
+  branch: string,
+  workDir: string,
+  saved: Lifted | null,
+  t: Messages,
+): string | null {
   const note = noteFile(commonDir, branch);
   let from = saved;
   if (from === null) {

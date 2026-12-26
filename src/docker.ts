@@ -35,9 +35,15 @@ const PROJECT_LABEL = "com.docker.compose.project";
  * @example sanitizeLabel("feat+214_Odoo") // "feat-214-odoo"
  */
 export function sanitizeLabel(value: string): string {
-  const clean = value.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "");
+  const clean = value
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
   if (clean.length <= MAX_LABEL) return clean;
-  const trimmed = clean.slice(0, MAX_LABEL - HASH_LENGTH - 1).replace(/-+$/, "");
+  const trimmed = clean
+    .slice(0, MAX_LABEL - HASH_LENGTH - 1)
+    .replace(/-+$/, "");
   return `${trimmed}-${sha256(clean).slice(0, HASH_LENGTH)}`;
 }
 
@@ -76,7 +82,11 @@ export function canonicalPath(path: string): string {
  * @returns The output, trimmed.
  */
 function docker(args: string[], timeout?: number): string | null {
-  const result = spawnSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...(timeout === undefined ? {} : { timeout }) });
+  const result = spawnSync("docker", args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    ...(timeout === undefined ? {} : { timeout }),
+  });
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
@@ -91,9 +101,18 @@ function removeProject(project: string): "none" | "removed" | "failed" {
   let ok = true;
   let found = false;
   for (const [list, remove] of [
-    [["ps", "-aq"], ["rm", "-f"]],
-    [["volume", "ls", "-q"], ["volume", "rm"]],
-    [["network", "ls", "-q"], ["network", "rm"]],
+    [
+      ["ps", "-aq"],
+      ["rm", "-f"],
+    ],
+    [
+      ["volume", "ls", "-q"],
+      ["volume", "rm"],
+    ],
+    [
+      ["network", "ls", "-q"],
+      ["network", "rm"],
+    ],
   ] as const) {
     const ids = docker([...list, ...filter]);
     if (ids === null) ok = false;
@@ -115,7 +134,12 @@ function removeProject(project: string): "none" | "removed" | "failed" {
  * @example projectAlive("/repo/.claude/worktrees/feat+42-x/infra")
  */
 export function projectAlive(dir: string): boolean {
-  return dir !== "" && existsSync(dir) && readdirSync(dir).length > 0 && checkoutRoot(dir) !== null;
+  return (
+    dir !== "" &&
+    existsSync(dir) &&
+    readdirSync(dir).length > 0 &&
+    checkoutRoot(dir) !== null
+  );
 }
 
 /** What the cleanup did. */
@@ -136,20 +160,37 @@ export interface CleanupResult {
  * @returns What was deleted, what failed, and whether Docker runs at all.
  * @example dockerCleanup(["acme-dev"], null)
  */
-export function dockerCleanup(prefixes: string[], path: string | null): CleanupResult {
-  const result: CleanupResult = { dockerRunning: false, removed: [], failed: [] };
+export function dockerCleanup(
+  prefixes: string[],
+  path: string | null,
+): CleanupResult {
+  const result: CleanupResult = {
+    dockerRunning: false,
+    removed: [],
+    failed: [],
+  };
   if (prefixes.length === 0) return { ...result, dockerRunning: true };
   if (docker(["info"], DOCKER_INFO_TIMEOUT_MS) === null) return result;
   result.dockerRunning = true;
   const forced = path === null ? null : canonicalPath(path);
-  const listed = docker(["ps", "-a", "--filter", `label=${PROJECT_LABEL}`, "--format", `{{.Label "${PROJECT_LABEL}"}}\t{{.Label "${PROJECT_LABEL}.working_dir"}}`]) ?? "";
+  const listed =
+    docker([
+      "ps",
+      "-a",
+      "--filter",
+      `label=${PROJECT_LABEL}`,
+      "--format",
+      `{{.Label "${PROJECT_LABEL}"}}\t{{.Label "${PROJECT_LABEL}.working_dir"}}`,
+    ]) ?? "";
   const projects = new Set<string>();
   for (const line of listed.split("\n")) {
     const [project = "", dir = ""] = line.split("\t");
     if (!prefixes.some((prefix) => project.startsWith(`${prefix}-`))) continue;
-    if (forced !== null ? canonicalPath(dir) === forced : !projectAlive(dir)) projects.add(project);
+    if (forced !== null ? canonicalPath(dir) === forced : !projectAlive(dir))
+      projects.add(project);
   }
-  if (forced !== null) for (const prefix of prefixes) projects.add(dockerProject(prefix, forced));
+  if (forced !== null)
+    for (const prefix of prefixes) projects.add(dockerProject(prefix, forced));
   for (const project of projects) {
     const outcome = removeProject(project);
     if (outcome !== "none") result[outcome].push(project);

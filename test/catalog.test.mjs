@@ -16,7 +16,9 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The catalog under test. */
-const CATALOG = JSON.parse(readFileSync(join(ROOT, "skills-catalog.json"), "utf8"));
+const CATALOG = JSON.parse(
+  readFileSync(join(ROOT, "skills-catalog.json"), "utf8"),
+);
 
 /** Names of the projects these skills came from; none may appear in them. */
 const PROJECT_NAMES = /kaname|abastio|clean ?queen|rsat\//i;
@@ -58,17 +60,26 @@ describe("skills-catalog.json", () => {
       const text = readFileSync(join(ROOT, skill.path, "SKILL.md"), "utf8");
 
       assert.equal(frontmatterField(text, "name"), skill.name, skill.path);
-      assert.ok(frontmatterField(text, "description") !== undefined, `${skill.name} has no description`);
+      assert.ok(
+        frontmatterField(text, "description") !== undefined,
+        `${skill.name} has no description`,
+      );
     }
   });
 
   test("every skill folder is listed, and every requires names a listed skill", () => {
     const listed = CATALOG.skills.map((skill) => skill.name);
 
-    assert.deepEqual(readdirSync(join(ROOT, "skills")).sort(), [...listed].sort());
+    assert.deepEqual(
+      readdirSync(join(ROOT, "skills")).sort(),
+      [...listed].sort(),
+    );
     for (const skill of CATALOG.skills) {
       for (const name of skill.requires ?? []) {
-        assert.ok(listed.includes(name), `${skill.name} requires ${name}, which is not listed`);
+        assert.ok(
+          listed.includes(name),
+          `${skill.name} requires ${name}, which is not listed`,
+        );
       }
     }
   });
@@ -76,8 +87,14 @@ describe("skills-catalog.json", () => {
   test("every editable file has its template and is not shipped itself", () => {
     for (const skill of CATALOG.skills) {
       for (const file of skill.editable ?? []) {
-        assert.ok(existsSync(join(ROOT, skill.path, `${file}.template`)), `${skill.name}: missing ${file}.template`);
-        assert.ok(!existsSync(join(ROOT, skill.path, file)), `${skill.name}: ships ${file} instead of a template`);
+        assert.ok(
+          existsSync(join(ROOT, skill.path, `${file}.template`)),
+          `${skill.name}: missing ${file}.template`,
+        );
+        assert.ok(
+          !existsSync(join(ROOT, skill.path, file)),
+          `${skill.name}: ships ${file} instead of a template`,
+        );
       }
     }
   });
@@ -86,33 +103,62 @@ describe("skills-catalog.json", () => {
 describe("skill contents", () => {
   test("relative links resolve, to a skill this one ships or requires", () => {
     for (const skill of CATALOG.skills) {
-      for (const file of files(join(ROOT, skill.path)).filter((path) => path.endsWith(".md"))) {
-        for (const [, target] of readFileSync(file, "utf8").matchAll(RELATIVE_LINK)) {
+      for (const file of files(join(ROOT, skill.path)).filter((path) =>
+        path.endsWith(".md"),
+      )) {
+        for (const [, target] of readFileSync(file, "utf8").matchAll(
+          RELATIVE_LINK,
+        )) {
           const resolved = join(dirname(file), target);
-          const owner = resolved.split(`${join(ROOT, "skills")}/`)[1]?.split("/")[0];
+          const owner = resolved
+            .split(`${join(ROOT, "skills")}/`)[1]
+            ?.split("/")[0];
 
-          assert.ok(existsSync(resolved), `${file} links to ${target}, which does not exist`);
-          assert.ok([skill.name, ...(skill.requires ?? [])].includes(owner), `${file} links to ${owner}, which ${skill.name} does not require`);
+          assert.ok(
+            existsSync(resolved),
+            `${file} links to ${target}, which does not exist`,
+          );
+          assert.ok(
+            [skill.name, ...(skill.requires ?? [])].includes(owner),
+            `${file} links to ${owner}, which ${skill.name} does not require`,
+          );
         }
       }
     }
   });
 
   test("every issue-flow command a skill names is in the CLI's usage", () => {
-    const usage = spawnSync(process.execPath, [join(ROOT, "dist", "cli.js"), "--help"], { encoding: "utf8" }).stdout;
+    const usage = spawnSync(
+      process.execPath,
+      [join(ROOT, "dist", "cli.js"), "--help"],
+      { encoding: "utf8" },
+    ).stdout;
 
     for (const file of files(join(ROOT, "skills"))) {
-      for (const [, command] of readFileSync(file, "utf8").matchAll(ISSUE_FLOW_COMMAND)) {
-        assert.match(usage, new RegExp(`issue-flow ${command}(\\s|$)`, "m"), `${file} runs 'issue-flow ${command}', which the CLI does not have`);
+      for (const [, command] of readFileSync(file, "utf8").matchAll(
+        ISSUE_FLOW_COMMAND,
+      )) {
+        assert.match(
+          usage,
+          new RegExp(`issue-flow ${command}(\\s|$)`, "m"),
+          `${file} runs 'issue-flow ${command}', which the CLI does not have`,
+        );
       }
     }
   });
 
   test("every skill tells the agent to answer in the user's language, right after the frontmatter", () => {
     for (const skill of CATALOG.skills) {
-      const text = readFileSync(join(ROOT, "skills", skill.name, "SKILL.md"), "utf8");
+      const text = readFileSync(
+        join(ROOT, "skills", skill.name, "SKILL.md"),
+        "utf8",
+      );
       const body = text.split(/^---$/m)[2] ?? "";
-      assert.match(body.replace(/^\n+/, ""), /^Responde al usuario en el idioma en que te escribe\.\n/, skill.name);
+      assert.match(
+        body.replace(/^\n+/, ""),
+        /^Responde al usuario en el idioma en que te escribe\.\n/,
+        skill.name,
+      );
     }
   });
 
@@ -124,23 +170,40 @@ describe("skill contents", () => {
 
   test("no skill runs npx", () => {
     for (const file of files(join(ROOT, "skills"))) {
-      assert.doesNotMatch(readFileSync(file, "utf8"), /\bnpx @ramon-sg\//, file);
+      assert.doesNotMatch(
+        readFileSync(file, "utf8"),
+        /\bnpx @ramon-sg\//,
+        file,
+      );
     }
   });
 
   test("every skill that runs a tool explains how", () => {
     for (const skill of CATALOG.skills) {
-      const text = readFileSync(join(ROOT, "skills", skill.name, "SKILL.md"), "utf8");
-      const blocks = [...text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map((match) => match[1]).join("\n");
-      if (/\b(github-rest|issue-flow) /.test(blocks)) assert.match(text, /\.agents\/runner\.json/, skill.name);
+      const text = readFileSync(
+        join(ROOT, "skills", skill.name, "SKILL.md"),
+        "utf8",
+      );
+      const blocks = [...text.matchAll(/```[^\n]*\n([\s\S]*?)```/g)]
+        .map((match) => match[1])
+        .join("\n");
+      if (/\b(github-rest|issue-flow) /.test(blocks))
+        assert.match(text, /\.agents\/runner\.json/, skill.name);
     }
   });
 
   test("no source nor README writes a fixed npx for the flow's tools", () => {
-    const sources = files(join(ROOT, "src")).filter((file) => file.endsWith(".ts"));
-    const readmes = readdirSync(ROOT).filter((name) => /^README.*\.md$/.test(name)).map((name) => join(ROOT, name));
+    const sources = files(join(ROOT, "src")).filter((file) =>
+      file.endsWith(".ts"),
+    );
+    const readmes = readdirSync(ROOT)
+      .filter((name) => /^README.*\.md$/.test(name))
+      .map((name) => join(ROOT, name));
     for (const file of [...sources, ...readmes]) {
-      const text = readFileSync(file, "utf8").split("\n").filter((line) => !line.includes("npx -y ${pkg}@1 setup")).join("\n");
+      const text = readFileSync(file, "utf8")
+        .split("\n")
+        .filter((line) => !line.includes("npx -y ${pkg}@1 setup"))
+        .join("\n");
       assert.doesNotMatch(text, /npx (--yes )?@ramon-sg\//, file);
       assert.doesNotMatch(text, /npx \$\{pkg\}/, file);
     }

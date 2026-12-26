@@ -16,14 +16,21 @@ import {
   toolCommandText,
 } from "@ramon-sg/runner";
 import type { Messages } from "./messages/index.js";
-import { FREE_SCRIPT, GITHUB_REST, LEGACY_SCRIPTS, START_SCRIPT, isNewer } from "./package-edits.js";
+import {
+  FREE_SCRIPT,
+  GITHUB_REST,
+  LEGACY_SCRIPTS,
+  START_SCRIPT,
+  isNewer,
+} from "./package-edits.js";
 import { type OwnVersions, PACKAGE, SetupError } from "./setup-files.js";
 
 /** What marks a script as the flow's: the `writeScripts` `owned` text. */
 export const FLOW_OWNED = `${PACKAGE}@`;
 
 /** An exact version, as `runner.json` demands. */
-const EXACT = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?$/;
+const EXACT =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?$/;
 
 /**
  * Reads the repo's `runner.json` without creating it.
@@ -57,8 +64,13 @@ export const GITHUB_REST_NOTE = `(Corre ${GITHUB_REST} con el ejecutor y la vers
 export function githubRestCommand(root: string): string {
   try {
     const config = readRunnerFile(root);
-    const version = config !== null && Object.hasOwn(config.tools, GITHUB_REST) ? config.tools[GITHUB_REST] : undefined;
-    return config === null || version === undefined ? GITHUB_REST_FALLBACK : toolCommandText(effectiveRunner(config), GITHUB_REST, version);
+    const version =
+      config !== null && Object.hasOwn(config.tools, GITHUB_REST)
+        ? config.tools[GITHUB_REST]
+        : undefined;
+    return config === null || version === undefined
+      ? GITHUB_REST_FALLBACK
+      : toolCommandText(effectiveRunner(config), GITHUB_REST, version);
   } catch (error) {
     if (error instanceof SetupError) return GITHUB_REST_FALLBACK;
     throw error;
@@ -73,7 +85,9 @@ export function githubRestCommand(root: string): string {
  * @example applyCommand("node", "0.6.0") // "npx --yes", then the package at 0.6.0 and "apply"
  */
 export function applyCommand(runner: Runner | null, version: string): string {
-  return runner === null ? `${PACKAGE}@${version} apply` : toolCommandText(runner, PACKAGE, version, ["apply"]);
+  return runner === null
+    ? `${PACKAGE}@${version} apply`
+    : toolCommandText(runner, PACKAGE, version, ["apply"]);
 }
 
 /**
@@ -86,13 +100,21 @@ export function applyCommand(runner: Runner | null, version: string): string {
 export async function loadRunnerFile(
   root: string,
   ask: (() => Promise<Runner | null>) | undefined,
-): Promise<{ config: RunnerConfig; created: boolean; warning: string | null } | null> {
+): Promise<{
+  config: RunnerConfig;
+  created: boolean;
+  warning: string | null;
+} | null> {
   try {
     const found = readRunnerFile(root);
     if (found !== null) return { config: found, created: false, warning: null };
     const chosen = await chooseRunner({ ask });
     if (chosen === null) return null;
-    return { config: { runner: chosen.runner, tools: {}, extra: {} }, created: true, warning: chosen.warning };
+    return {
+      config: { runner: chosen.runner, tools: {}, extra: {} },
+      created: true,
+      warning: chosen.warning,
+    };
   } catch (error) {
     if (error instanceof RunnerFileError) throw new SetupError(error.message);
     throw error;
@@ -124,7 +146,13 @@ export function withFlowTools(
     if (result.changed) changes.push(t.setup.toolPinned(name, from, version));
   };
   pin(PACKAGE, versions.issueFlow, false);
-  pin(GITHUB_REST, legacyRest !== null && EXACT.test(legacyRest) ? legacyRest : versions.githubRest, true);
+  pin(
+    GITHUB_REST,
+    legacyRest !== null && EXACT.test(legacyRest)
+      ? legacyRest
+      : versions.githubRest,
+    true,
+  );
   const rest = next.tools[GITHUB_REST];
   if (rest !== undefined && isNewer(versions.githubRest, rest))
     kept.push(t.setup.keptRest(GITHUB_REST, rest, versions.githubRest));
@@ -138,8 +166,12 @@ export function withFlowTools(
  * @returns Script name to command.
  * @example flowScripts("bun", "0.6.0")["issue:start"] // "bun x --bun @ramon-sg/issue-flow@0.6.0 issue start"
  */
-export function flowScripts(runner: Runner, version: string): Record<string, string> {
-  const run = (...args: string[]): string => toolCommandText(runner, PACKAGE, version, args);
+export function flowScripts(
+  runner: Runner,
+  version: string,
+): Record<string, string> {
+  const run = (...args: string[]): string =>
+    toolCommandText(runner, PACKAGE, version, args);
   return {
     [START_SCRIPT]: run("issue", "start"),
     [FREE_SCRIPT]: run("issue", "start", "--free"),
@@ -153,10 +185,16 @@ export function flowScripts(runner: Runner, version: string): Record<string, str
  * @param pkg - The package.json.
  * @returns The scripts that are strings.
  */
-function scriptsOf(pkg: Record<string, unknown> | null): Record<string, string> {
+function scriptsOf(
+  pkg: Record<string, unknown> | null,
+): Record<string, string> {
   const scripts = pkg?.scripts;
   if (typeof scripts !== "object" || scripts === null) return {};
-  return Object.fromEntries(Object.entries(scripts).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+  return Object.fromEntries(
+    Object.entries(scripts).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
+  );
 }
 
 /**
@@ -169,14 +207,21 @@ function scriptsOf(pkg: Record<string, unknown> | null): Record<string, string> 
 export function withoutLegacy(
   pkg: Record<string, unknown>,
   t: Messages,
-): { pkg: Record<string, unknown>; changes: string[]; removedDependencies: boolean } {
+): {
+  pkg: Record<string, unknown>;
+  changes: string[];
+  removedDependencies: boolean;
+} {
   const next: Record<string, unknown> = { ...pkg };
   const changes: string[] = [];
   let removedDependencies = false;
   for (const field of ["dependencies", "devDependencies"]) {
     const deps = next[field];
-    if (typeof deps !== "object" || deps === null || Array.isArray(deps)) continue;
-    const rest: Record<string, unknown> = { ...(deps as Record<string, unknown>) };
+    if (typeof deps !== "object" || deps === null || Array.isArray(deps))
+      continue;
+    const rest: Record<string, unknown> = {
+      ...(deps as Record<string, unknown>),
+    };
     for (const name of [PACKAGE, GITHUB_REST]) {
       if (!Object.hasOwn(rest, name)) continue;
       delete rest[name];
@@ -188,11 +233,16 @@ export function withoutLegacy(
     else next[field] = rest;
   }
   const scripts = next.scripts;
-  if (typeof scripts === "object" && scripts !== null && !Array.isArray(scripts)) {
+  if (
+    typeof scripts === "object" &&
+    scripts !== null &&
+    !Array.isArray(scripts)
+  ) {
     const left: Record<string, unknown> = {};
     const legacy = Object.values(LEGACY_SCRIPTS);
     for (const [name, command] of Object.entries(scripts)) {
-      if (typeof command === "string" && legacy.includes(command)) changes.push(t.setup.droppedScript(name));
+      if (typeof command === "string" && legacy.includes(command))
+        changes.push(t.setup.droppedScript(name));
       else left[name] = command;
     }
     if (Object.keys(left).length !== Object.keys(scripts).length) {
@@ -222,7 +272,8 @@ export function predictScripts(
   for (const [name, command] of Object.entries(scripts)) {
     const found = Object.hasOwn(current, name) ? current[name] : undefined;
     if (found === command) continue;
-    if (found === undefined || found.includes(FLOW_OWNED)) changes.push(t.setup.scriptSet(name));
+    if (found === undefined || found.includes(FLOW_OWNED))
+      changes.push(t.setup.scriptSet(name));
     else clashes.push(name);
   }
   return { changes, clashes };
@@ -243,9 +294,17 @@ export function pickScripts(
 ): { scripts: Record<string, string>; kept: string[] } {
   const current = scriptsOf(pkg);
   const flows = (command: string | undefined): boolean =>
-    command !== undefined && (command.includes(FLOW_OWNED) || Object.values(LEGACY_SCRIPTS).includes(command));
+    command !== undefined &&
+    (command.includes(FLOW_OWNED) ||
+      Object.values(LEGACY_SCRIPTS).includes(command));
   const start = current[START_SCRIPT];
-  if (start === undefined || flows(start)) return { scripts: { ...scripts }, kept: [] };
+  if (start === undefined || flows(start))
+    return { scripts: { ...scripts }, kept: [] };
   const { [FREE_SCRIPT]: _free, ...offered } = scripts;
-  return { scripts: offered, kept: flows(current[FREE_SCRIPT]) ? [t.setup.keptFree(FREE_SCRIPT, START_SCRIPT)] : [] };
+  return {
+    scripts: offered,
+    kept: flows(current[FREE_SCRIPT])
+      ? [t.setup.keptFree(FREE_SCRIPT, START_SCRIPT)]
+      : [],
+  };
 }

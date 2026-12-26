@@ -10,7 +10,13 @@
  * range, since the hooks need an exact one. The skills, `agent-cloud-kit` and
  * `claude-repo-guard` are `agent-kitchen`'s, which runs this command.
  */
-import { effectiveRunner, RUNNER_FILE, type Runner, writeRunnerConfig, writeScripts } from "@ramon-sg/runner";
+import {
+  effectiveRunner,
+  RUNNER_FILE,
+  type Runner,
+  writeRunnerConfig,
+  writeScripts,
+} from "@ramon-sg/runner";
 import { confirm } from "../ask.js";
 import { CONFIG_PATH, isObject } from "../config-base.js";
 import { parseConfig } from "../config.js";
@@ -18,10 +24,37 @@ import { checkoutRoot, locateRepo } from "../git.js";
 import { type Messages, messages } from "../messages/index.js";
 import { emitJson, type Output, UsageError, warn } from "../output.js";
 import { dependencyVersion, GITHUB_REST, isNewer } from "../package-edits.js";
-import { applyRecipe, detectedRecipes, loadRecipes, projectPrefix, type Recipe } from "../recipes.js";
-import { FLOW_OWNED, applyCommand, flowScripts, loadRunnerFile, pickScripts, predictScripts, readRunnerFile, withFlowTools, withoutLegacy } from "../runner-file.js";
+import {
+  applyRecipe,
+  detectedRecipes,
+  loadRecipes,
+  projectPrefix,
+  type Recipe,
+} from "../recipes.js";
+import {
+  FLOW_OWNED,
+  applyCommand,
+  flowScripts,
+  loadRunnerFile,
+  pickScripts,
+  predictScripts,
+  readRunnerFile,
+  withFlowTools,
+  withoutLegacy,
+} from "../runner-file.js";
 import { hookVersions, registerHooks } from "../settings-hooks.js";
-import { isStaleSchema, type OwnVersions, ownVersions, PACKAGE, packageManager, readJson, schemaUrl, SETTINGS_FILE, SetupError, writeJson } from "../setup-files.js";
+import {
+  isStaleSchema,
+  type OwnVersions,
+  ownVersions,
+  PACKAGE,
+  packageManager,
+  readJson,
+  schemaUrl,
+  SETTINGS_FILE,
+  SetupError,
+  writeJson,
+} from "../setup-files.js";
 
 /** Options of `issue-flow apply`. */
 export interface ApplyOptions {
@@ -58,7 +91,11 @@ const MIGRATIONS: Migration[] = [];
  * @param t - The messages.
  * @returns The config and what changed.
  */
-function migrate(raw: Record<string, unknown>, version: string, t: Messages): { raw: Record<string, unknown>; changes: string[] } {
+function migrate(
+  raw: Record<string, unknown>,
+  version: string,
+  t: Messages,
+): { raw: Record<string, unknown>; changes: string[] } {
   let next = raw;
   const changes: string[] = [];
   for (const migration of MIGRATIONS) {
@@ -81,13 +118,19 @@ function migrate(raw: Record<string, unknown>, version: string, t: Messages): { 
  * @param t - The messages.
  * @returns The config and what it took from `paseo.json`.
  */
-function freshConfig(root: string, version: string, t: Messages): { raw: Record<string, unknown>; changes: string[] } {
+function freshConfig(
+  root: string,
+  version: string,
+  t: Messages,
+): { raw: Record<string, unknown>; changes: string[] } {
   const raw: Record<string, unknown> = { $schema: schemaUrl(version) };
   const issues = readJson(root, "paseo.json", t)?.project;
-  const paseo = isObject(issues) && isObject(issues.issues) ? issues.issues : null;
+  const paseo =
+    isObject(issues) && isObject(issues.issues) ? issues.issues : null;
   if (paseo === null) return { raw, changes: [t.apply.freshNew] };
   const branch: Record<string, unknown> = {};
-  if (typeof paseo.branchTemplate === "string") branch.template = paseo.branchTemplate;
+  if (typeof paseo.branchTemplate === "string")
+    branch.template = paseo.branchTemplate;
   if (isObject(paseo.types)) branch.types = paseo.types;
   if (Object.keys(branch).length > 0) raw.branch = branch;
   return { raw, changes: [t.apply.freshPaseo] };
@@ -104,11 +147,25 @@ function freshConfig(root: string, version: string, t: Messages): { raw: Record<
  * @returns The recipes, or null when it would have to ask and cannot.
  * @throws UsageError if `--recipe` names one that does not exist.
  */
-async function pickRecipes(root: string, options: ApplyOptions, fresh: boolean, out: Output, t: Messages): Promise<Recipe[] | null> {
+async function pickRecipes(
+  root: string,
+  options: ApplyOptions,
+  fresh: boolean,
+  out: Output,
+  t: Messages,
+): Promise<Recipe[] | null> {
   const recipes = loadRecipes();
   if (options.recipes !== null) {
-    const unknown = options.recipes.find((name) => !recipes.some((recipe) => recipe.name === name));
-    if (unknown !== undefined) throw new UsageError(t.apply.unknownRecipe(unknown, recipes.map((recipe) => recipe.name).join(", ")));
+    const unknown = options.recipes.find(
+      (name) => !recipes.some((recipe) => recipe.name === name),
+    );
+    if (unknown !== undefined)
+      throw new UsageError(
+        t.apply.unknownRecipe(
+          unknown,
+          recipes.map((recipe) => recipe.name).join(", "),
+        ),
+      );
     return recipes.filter((recipe) => options.recipes?.includes(recipe.name));
   }
   if (!fresh) return [];
@@ -118,7 +175,17 @@ async function pickRecipes(root: string, options: ApplyOptions, fresh: boolean, 
   if (options.yes || options.dryRun || suggested.length === 0) return suggested;
   if (!out.interactive) return null;
   const picked: Recipe[] = [];
-  for (const recipe of suggested) if (await confirm(out, t.apply.askRecipe(recipe.name, t.recipeDescription(recipe.name, recipe.description)))) picked.push(recipe);
+  for (const recipe of suggested)
+    if (
+      await confirm(
+        out,
+        t.apply.askRecipe(
+          recipe.name,
+          t.recipeDescription(recipe.name, recipe.description),
+        ),
+      )
+    )
+      picked.push(recipe);
   return picked;
 }
 
@@ -134,20 +201,35 @@ async function pickRecipes(root: string, options: ApplyOptions, fresh: boolean, 
 function checkVersion(root: string, versions: OwnVersions, t: Messages): void {
   const pinned = dependencyVersion(readJson(root, "package.json", t), PACKAGE);
   if (pinned !== null && !EXACT.test(pinned))
-    throw new SetupError(t.apply.notExact(pinned, versions.issueFlow, applyCommand(null, "<that version>")));
+    throw new SetupError(
+      t.apply.notExact(
+        pinned,
+        versions.issueFlow,
+        applyCommand(null, "<that version>"),
+      ),
+    );
   const config = readRunnerFile(root);
   const runner = config === null ? null : effectiveRunner(config);
   const tool = config?.tools[PACKAGE];
   const found = [
     ...(tool === undefined ? [] : [{ where: RUNNER_FILE, version: tool }]),
-    ...(pinned === null ? [] : [{ where: "package.json", version: pinned.replace(/^=/, "") }]),
+    ...(pinned === null
+      ? []
+      : [{ where: "package.json", version: pinned.replace(/^=/, "") }]),
     ...Object.values(hookVersions(readJson(root, SETTINGS_FILE, t)))
       .filter((version): version is string => version !== null)
       .map((version) => ({ where: t.apply.hookOf(SETTINGS_FILE), version })),
   ];
   const newer = found.find((item) => isNewer(item.version, versions.issueFlow));
   if (newer !== undefined)
-    throw new SetupError(t.apply.newer(newer.where, newer.version, versions.issueFlow, applyCommand(runner, newer.version)));
+    throw new SetupError(
+      t.apply.newer(
+        newer.where,
+        newer.version,
+        versions.issueFlow,
+        applyCommand(runner, newer.version),
+      ),
+    );
 }
 
 /** A file `apply` writes, with what changes in it and what it keeps as the repo had it. */
@@ -169,23 +251,47 @@ interface Planned {
  * @returns The two writes of package.json (the clean-up and the shortcuts), and whether the
  * clean-up removed a dependency while the repo still has others to install.
  */
-function planPackage(root: string, runner: Runner, versions: OwnVersions, t: Messages): { files: Planned[]; installable: boolean } {
+function planPackage(
+  root: string,
+  runner: Runner,
+  versions: OwnVersions,
+  t: Messages,
+): { files: Planned[]; installable: boolean } {
   const pkg = readJson(root, "package.json", t);
   const legacy = pkg === null ? null : withoutLegacy(pkg, t);
   const cleaned = legacy?.pkg ?? null;
-  const picked = pickScripts(cleaned, flowScripts(runner, versions.issueFlow), t);
+  const picked = pickScripts(
+    cleaned,
+    flowScripts(runner, versions.issueFlow),
+    t,
+  );
   const predicted = predictScripts(cleaned, picked.scripts, t);
   const files: Planned[] = [];
   if (legacy !== null && legacy.changes.length > 0)
-    files.push({ path: "package.json", changes: legacy.changes, kept: [], write: (dir) => writeJson(dir, "package.json", legacy.pkg) });
+    files.push({
+      path: "package.json",
+      changes: legacy.changes,
+      kept: [],
+      write: (dir) => writeJson(dir, "package.json", legacy.pkg),
+    });
   files.push({
     path: "package.json",
     changes: predicted.changes,
-    kept: [...picked.kept, ...predicted.clashes.map((name) => t.setup.keptScript(name))],
+    kept: [
+      ...picked.kept,
+      ...predicted.clashes.map((name) => t.setup.keptScript(name)),
+    ],
     write: (dir) => void writeScripts(dir, runner, picked.scripts, FLOW_OWNED),
   });
-  const has = (field: unknown): boolean => isObject(field) && Object.keys(field).length > 0;
-  return { files, installable: legacy !== null && legacy.removedDependencies && (has(legacy.pkg.dependencies) || has(legacy.pkg.devDependencies)) };
+  const has = (field: unknown): boolean =>
+    isObject(field) && Object.keys(field).length > 0;
+  return {
+    files,
+    installable:
+      legacy !== null &&
+      legacy.removedDependencies &&
+      (has(legacy.pkg.dependencies) || has(legacy.pkg.devDependencies)),
+  };
 }
 
 /**
@@ -199,9 +305,21 @@ function planPackage(root: string, runner: Runner, versions: OwnVersions, t: Mes
  * the answer was no.
  * @throws ConfigError if the resulting config is invalid; SetupError if a file is broken.
  */
-async function plan(root: string, versions: OwnVersions, options: ApplyOptions, out: Output, t: Messages): Promise<{ files: Planned[]; installable: boolean } | null> {
-  const mayAsk = out.interactive && !options.yes && !options.dryRun && !options.json;
-  const loaded = await loadRunnerFile(root, mayAsk ? async () => ((await confirm(out, t.apply.askNode)) ? "node" : null) : undefined);
+async function plan(
+  root: string,
+  versions: OwnVersions,
+  options: ApplyOptions,
+  out: Output,
+  t: Messages,
+): Promise<{ files: Planned[]; installable: boolean } | null> {
+  const mayAsk =
+    out.interactive && !options.yes && !options.dryRun && !options.json;
+  const loaded = await loadRunnerFile(
+    root,
+    mayAsk
+      ? async () => ((await confirm(out, t.apply.askNode)) ? "node" : null)
+      : undefined,
+  );
   if (loaded === null) {
     warn(out, t.apply.nothingWrittenRunner);
     return null;
@@ -213,32 +331,70 @@ async function plan(root: string, versions: OwnVersions, options: ApplyOptions, 
     warn(out, t.apply.nothingWritten);
     return null;
   }
-  const start = existing === null ? freshConfig(root, versions.issueFlow, t) : migrate(existing, versions.issueFlow, t);
+  const start =
+    existing === null
+      ? freshConfig(root, versions.issueFlow, t)
+      : migrate(existing, versions.issueFlow, t);
   let { raw } = start;
   const configChanges = [...start.changes];
   const configKept: string[] = [];
   for (const recipe of recipes) {
     const applied = applyRecipe(raw, recipe, projectPrefix(root), t);
     raw = applied.raw;
-    configChanges.push(...applied.changes.map((change) => `${recipe.name}: ${change}`));
-    configKept.push(...applied.kept.map((change) => `${change} (${recipe.name})`));
+    configChanges.push(
+      ...applied.changes.map((change) => `${recipe.name}: ${change}`),
+    );
+    configKept.push(
+      ...applied.kept.map((change) => `${change} (${recipe.name})`),
+    );
   }
   parseConfig(raw, t);
-  const pinned = withFlowTools(loaded.config, versions, dependencyVersion(readJson(root, "package.json", t), GITHUB_REST), t);
+  const pinned = withFlowTools(
+    loaded.config,
+    versions,
+    dependencyVersion(readJson(root, "package.json", t), GITHUB_REST),
+    t,
+  );
   const runner = effectiveRunner(pinned.config);
-  const hooks = registerHooks(readJson(root, SETTINGS_FILE, t), runner, versions.issueFlow, t);
-  const runnerChanges = [...(loaded.created ? [`runner: ${runner}`] : []), ...pinned.changes];
+  const hooks = registerHooks(
+    readJson(root, SETTINGS_FILE, t),
+    runner,
+    versions.issueFlow,
+    t,
+  );
+  const runnerChanges = [
+    ...(loaded.created ? [`runner: ${runner}`] : []),
+    ...pinned.changes,
+  ];
   const packaged = planPackage(root, runner, versions, t);
-  const file = (path: string, changes: string[], kept: string[], write: (dir: string) => void): Planned => ({ path, changes, kept, write });
+  const file = (
+    path: string,
+    changes: string[],
+    kept: string[],
+    write: (dir: string) => void,
+  ): Planned => ({ path, changes, kept, write });
   // NOTE: the settings go first: the sandbox of claude-repo-guard is likeliest to block them,
   // and then nothing else has been written.
   const files = [
-    file(SETTINGS_FILE, hooks.changes, [], (dir) => writeJson(dir, SETTINGS_FILE, hooks.settings)),
-    file(RUNNER_FILE, runnerChanges, pinned.kept, (dir) => writeRunnerConfig(dir, pinned.config)),
-    file(CONFIG_PATH, configChanges, configKept, (dir) => writeJson(dir, CONFIG_PATH, raw)),
+    file(SETTINGS_FILE, hooks.changes, [], (dir) =>
+      writeJson(dir, SETTINGS_FILE, hooks.settings),
+    ),
+    file(RUNNER_FILE, runnerChanges, pinned.kept, (dir) =>
+      writeRunnerConfig(dir, pinned.config),
+    ),
+    file(CONFIG_PATH, configChanges, configKept, (dir) =>
+      writeJson(dir, CONFIG_PATH, raw),
+    ),
     ...packaged.files,
   ];
-  return { files: files.map((item) => ({ ...item, changes: item.changes.map((line) => `${item.path}: ${line}`), kept: item.kept.map((line) => `${item.path}: ${line}`) })), installable: packaged.installable };
+  return {
+    files: files.map((item) => ({
+      ...item,
+      changes: item.changes.map((line) => `${item.path}: ${line}`),
+      kept: item.kept.map((line) => `${item.path}: ${line}`),
+    })),
+    installable: packaged.installable,
+  };
 }
 
 /**
@@ -269,18 +425,29 @@ function write(root: string, file: Planned, done: string[], t: Messages): void {
  * version; ConfigError if the config would be invalid; UsageError for an unknown recipe.
  * @example await apply({ cwd, yes: true, dryRun: false, json: false, recipes: null }, out)
  */
-export async function apply(options: ApplyOptions, out: Output): Promise<number> {
+export async function apply(
+  options: ApplyOptions,
+  out: Output,
+): Promise<number> {
   // NOTE: --json carries the changes and the hints as text, so it is always in English.
   const t = options.json ? messages("en") : out.t;
   const located = locateRepo(options.cwd);
   if (located === null) throw new SetupError(t.apply.insideCheckout);
-  if (checkoutRoot(options.cwd) !== located.mainRoot) throw new SetupError(t.apply.mainCheckout(located.mainRoot));
+  if (checkoutRoot(options.cwd) !== located.mainRoot)
+    throw new SetupError(t.apply.mainCheckout(located.mainRoot));
   const root = located.mainRoot;
   const versions = ownVersions();
   checkVersion(root, versions, t);
   const planned = await plan(root, versions, options, out, t);
   if (planned === null) {
-    if (options.json) emitJson(out, { version: versions.issueFlow, changes: [], kept: [], written: false, next: [t.apply.passYes] });
+    if (options.json)
+      emitJson(out, {
+        version: versions.issueFlow,
+        changes: [],
+        kept: [],
+        written: false,
+        next: [t.apply.passYes],
+      });
     return 1;
   }
   const files = planned.files.filter((file) => file.changes.length > 0);
@@ -294,14 +461,29 @@ export async function apply(options: ApplyOptions, out: Output): Promise<number>
       write(root, file, done, t);
       if (!done.includes(file.path)) done.push(file.path);
     }
-  const install = planned.installable ? `${packageManager(root, readJson(root, "package.json", t))} install` : null;
-  const next = files.length === 0 ? [] : [...(install === null ? [] : [install]), t.apply.reviewCommit];
+  const install = planned.installable
+    ? `${packageManager(root, readJson(root, "package.json", t))} install`
+    : null;
+  const next =
+    files.length === 0
+      ? []
+      : [...(install === null ? [] : [install]), t.apply.reviewCommit];
   if (options.json) {
-    emitJson(out, { version: versions.issueFlow, changes, kept, written, next });
+    emitJson(out, {
+      version: versions.issueFlow,
+      changes,
+      kept,
+      written,
+      next,
+    });
     return 0;
   }
-  if (changes.length === 0) out.stdout(`${t.apply.already(versions.issueFlow)}\n`);
-  else out.stdout(`${options.dryRun ? t.apply.wouldWrite(versions.issueFlow) : t.apply.writes(versions.issueFlow)}\n${changes.map((line) => `  ${line}\n`).join("")}`);
+  if (changes.length === 0)
+    out.stdout(`${t.apply.already(versions.issueFlow)}\n`);
+  else
+    out.stdout(
+      `${options.dryRun ? t.apply.wouldWrite(versions.issueFlow) : t.apply.writes(versions.issueFlow)}\n${changes.map((line) => `  ${line}\n`).join("")}`,
+    );
   if (written) out.stdout(`${t.apply.next(install)}\n`);
   return 0;
 }

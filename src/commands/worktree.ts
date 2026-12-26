@@ -12,7 +12,16 @@ import { fromOrigin } from "../credentials.js";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { canonicalPath, dockerCleanup } from "../docker.js";
-import { checkoutRoot, git, isClean, locateRepo, safeToDelete, updateBase, type WorktreeEntry, worktrees } from "../git.js";
+import {
+  checkoutRoot,
+  git,
+  isClean,
+  locateRepo,
+  safeToDelete,
+  updateBase,
+  type WorktreeEntry,
+  worktrees,
+} from "../git.js";
 import { openSiblings, readFamily } from "../family.js";
 import { issueOfBranch } from "../issue-text.js";
 import { forgetSession } from "../launch.js";
@@ -21,7 +30,12 @@ import { type Output, warn } from "../output.js";
 import { claimPortBase, nextPortBase, portBase } from "../ports.js";
 import { isStale, LOCK_REASON } from "../session-lock.js";
 import { StartError } from "../start-state.js";
-import { checkOnly, runSetup, type StepPlace, teardownWorktree } from "../worktree-steps.js";
+import {
+  checkOnly,
+  runSetup,
+  type StepPlace,
+  teardownWorktree,
+} from "../worktree-steps.js";
 
 /** The reason `claude --worktree` locks the worktrees it makes while its session lives. */
 const CLAUDE_LOCK_REASON = "claude session";
@@ -46,8 +60,15 @@ export interface WorktreeOptions {
  */
 export function baseBranch(config: FlowConfig, mainRoot: string): string {
   if (config.baseBranch !== null) return config.baseBranch;
-  const head = git(mainRoot, ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"]);
-  return head.ok && head.out.startsWith("origin/") ? head.out.slice("origin/".length) : "main";
+  const head = git(mainRoot, [
+    "symbolic-ref",
+    "-q",
+    "--short",
+    "refs/remotes/origin/HEAD",
+  ]);
+  return head.ok && head.out.startsWith("origin/")
+    ? head.out.slice("origin/".length)
+    : "main";
 }
 
 /**
@@ -58,12 +79,23 @@ export function baseBranch(config: FlowConfig, mainRoot: string): string {
  * @throws StartError outside git.
  * @example placeOf(options, out).root
  */
-export function stepPlace(options: Pick<WorktreeOptions, "config" | "cwd">, out: Output): StepPlace {
+export function stepPlace(
+  options: Pick<WorktreeOptions, "config" | "cwd">,
+  out: Output,
+): StepPlace {
   const located = locateRepo(options.cwd);
   const root = checkoutRoot(options.cwd);
-  if (located === null || root === null) throw new StartError(out.t.worktree.insideCheckout);
+  if (located === null || root === null)
+    throw new StartError(out.t.worktree.insideCheckout);
   const { mainRoot } = located;
-  return { root, mainRoot, base: baseBranch(options.config, mainRoot), config: options.config, out, remote: process.env.CLAUDE_CODE_REMOTE === "true" };
+  return {
+    root,
+    mainRoot,
+    base: baseBranch(options.config, mainRoot),
+    config: options.config,
+    out,
+    remote: process.env.CLAUDE_CODE_REMOTE === "true",
+  };
 }
 
 /**
@@ -74,7 +106,10 @@ export function stepPlace(options: Pick<WorktreeOptions, "config" | "cwd">, out:
  * @throws UsageError if `--only` names no step.
  * @example await worktreeSetup(options, out)
  */
-export async function worktreeSetup(options: WorktreeOptions, out: Output): Promise<number> {
+export async function worktreeSetup(
+  options: WorktreeOptions,
+  out: Output,
+): Promise<number> {
   const place = stepPlace(options, out);
   checkOnly(place, options.only);
   return (await runSetup(place, options.only)) ? 0 : 1;
@@ -90,11 +125,21 @@ export async function worktreeSetup(options: WorktreeOptions, out: Output): Prom
  * @throws StartError for the main checkout or a folder that is not a worktree.
  * @example await worktreeTeardown(options, out)
  */
-export async function worktreeTeardown(options: WorktreeOptions, out: Output): Promise<number> {
+export async function worktreeTeardown(
+  options: WorktreeOptions,
+  out: Output,
+): Promise<number> {
   const place = stepPlace(options, out);
-  const root = options.path === null ? place.root : canonicalPath(resolve(options.cwd, options.path));
-  if (root === place.mainRoot) throw new StartError(out.t.worktree.teardownMain);
-  if (existsSync(root) && !worktrees(place.mainRoot).some((entry) => entry.path === root))
+  const root =
+    options.path === null
+      ? place.root
+      : canonicalPath(resolve(options.cwd, options.path));
+  if (root === place.mainRoot)
+    throw new StartError(out.t.worktree.teardownMain);
+  if (
+    existsSync(root) &&
+    !worktrees(place.mainRoot).some((entry) => entry.path === root)
+  )
     throw new StartError(out.t.worktree.notOfRepo(root));
   return (await teardownWorktree({ ...place, root })) ? 0 : 1;
 }
@@ -108,12 +153,18 @@ export async function worktreeTeardown(options: WorktreeOptions, out: Output): P
  * @throws StartError without ports in the config, in the main checkout, or with no free block.
  * @example await worktreePorts(options, out)
  */
-export async function worktreePorts(options: WorktreeOptions, out: Output): Promise<number> {
+export async function worktreePorts(
+  options: WorktreeOptions,
+  out: Output,
+): Promise<number> {
   const ports = options.config.worktrees.ports;
   if (ports === null) throw new StartError(out.t.worktree.noPorts);
   const place = stepPlace(options, out);
-  if (place.root === place.mainRoot) throw new StartError(out.t.worktree.portsMain);
-  const start = options.next ? nextPortBase(ports, portBase(ports, place.root)) : null;
+  if (place.root === place.mainRoot)
+    throw new StartError(out.t.worktree.portsMain);
+  const start = options.next
+    ? nextPortBase(ports, portBase(ports, place.root))
+    : null;
   const base = await claimPortBase(ports, place.root, start);
   if (base === null) throw new StartError(out.t.steps.noFreeBlock);
   if (options.next) warn(out, out.t.worktree.movedBlock(base));
@@ -130,13 +181,18 @@ export async function worktreePorts(options: WorktreeOptions, out: Output): Prom
  * @example worktreeCleanup(options, out)
  */
 export function worktreeCleanup(options: WorktreeOptions, out: Output): number {
-  const result = dockerCleanup(options.config.worktrees.dockerProjects, options.path);
+  const result = dockerCleanup(
+    options.config.worktrees.dockerProjects,
+    options.path,
+  );
   if (!result.dockerRunning) {
     warn(out, out.t.worktree.dockerOff);
     return 0;
   }
-  for (const project of result.removed) out.stdout(`${out.t.worktree.deleted(project)}\n`);
-  for (const project of result.failed) warn(out, out.t.worktree.dockerStuck(project));
+  for (const project of result.removed)
+    out.stdout(`${out.t.worktree.deleted(project)}\n`);
+  for (const project of result.failed)
+    warn(out, out.t.worktree.dockerStuck(project));
   return result.failed.length === 0 ? 0 : 1;
 }
 
@@ -150,9 +206,7 @@ function lockedReason(entry: WorktreeEntry, t: Messages): string | null {
   const { lock, path } = entry;
   if (lock === null) return null;
   if (lock.startsWith(`${LOCK_REASON} `))
-    return isStale(lock)
-      ? t.worktree.lockedGone(path)
-      : t.worktree.inUse(path);
+    return isStale(lock) ? t.worktree.lockedGone(path) : t.worktree.inUse(path);
   if (lock.startsWith(CLAUDE_LOCK_REASON)) return t.worktree.inUse(path);
   return t.worktree.locked(lock, path);
 }
@@ -172,9 +226,19 @@ interface Doomed {
  * @returns True if it did not change.
  */
 function unchanged(mainRoot: string, doomed: Doomed): boolean {
-  const tip = git(mainRoot, ["rev-parse", "-q", "--verify", `refs/heads/${doomed.branch}`]).out;
+  const tip = git(mainRoot, [
+    "rev-parse",
+    "-q",
+    "--verify",
+    `refs/heads/${doomed.branch}`,
+  ]).out;
   const entry = worktrees(mainRoot).find((item) => item.path === doomed.path);
-  return tip === doomed.tip && isClean(doomed.path) && entry !== undefined && entry.lock === null;
+  return (
+    tip === doomed.tip &&
+    isClean(doomed.path) &&
+    entry !== undefined &&
+    entry.lock === null
+  );
 }
 
 /**
@@ -186,7 +250,11 @@ function unchanged(mainRoot: string, doomed: Doomed): boolean {
  * @param mainRoot - The main checkout.
  * @returns The mother and its open sub-issues, "unread" if GitHub did not say, or null.
  */
-function heldByFamily(repo: string, branch: string, mainRoot: string): { head: number; open: number[] } | "unread" | null {
+function heldByFamily(
+  repo: string,
+  branch: string,
+  mainRoot: string,
+): { head: number; open: number[] } | "unread" | null {
   const issue = issueOfBranch(branch);
   if (issue === null) return null;
   const family = readFamily(repo, issue, mainRoot);
@@ -204,9 +272,14 @@ function heldByFamily(repo: string, branch: string, mainRoot: string): { head: n
  * @param out - Where to write.
  * @returns The worktrees.
  */
-async function pruneCandidates(options: WorktreeOptions, mainRoot: string, out: Output): Promise<Doomed[]> {
+async function pruneCandidates(
+  options: WorktreeOptions,
+  mainRoot: string,
+  out: Output,
+): Promise<Doomed[]> {
   const only = options.only === null ? null : checkoutRoot(options.only);
-  if (options.only !== null && only === null) throw new StartError(out.t.worktree.notWorktree(options.only));
+  if (options.only !== null && only === null)
+    throw new StartError(out.t.worktree.notWorktree(options.only));
   const found: Doomed[] = [];
   const unread: string[] = [];
   for (const entry of worktrees(mainRoot).slice(1)) {
@@ -217,11 +290,15 @@ async function pruneCandidates(options: WorktreeOptions, mainRoot: string, out: 
       out.stdout(`${locked}\n`);
       continue;
     }
-    const pr = options.repo === null ? null : await findPr(options.repo, branch).catch(() => {
-      unread.push(branch);
-      return null;
-    });
-    if (pr === null || (pr.state !== "MERGED" && pr.state !== "CLOSED")) continue;
+    const pr =
+      options.repo === null
+        ? null
+        : await findPr(options.repo, branch).catch(() => {
+            unread.push(branch);
+            return null;
+          });
+    if (pr === null || (pr.state !== "MERGED" && pr.state !== "CLOSED"))
+      continue;
     if (!isClean(path)) {
       out.stdout(`${out.t.worktree.dirty(pr.state, path)}\n`);
       continue;
@@ -230,13 +307,22 @@ async function pruneCandidates(options: WorktreeOptions, mainRoot: string, out: 
       out.stdout(`${out.t.worktree.unpushed(pr.state, path)}\n`);
       continue;
     }
-    const held = options.repo === null ? null : heldByFamily(options.repo, branch, mainRoot);
+    const held =
+      options.repo === null
+        ? null
+        : heldByFamily(options.repo, branch, mainRoot);
     if (held !== null) {
-      out.stdout(`${held === "unread" ? out.t.worktree.familyUnread(pr.state, path) : out.t.worktree.family(pr.state, path, held.head, held.open.map((sub) => `#${sub}`).join(", "))}\n`);
+      out.stdout(
+        `${held === "unread" ? out.t.worktree.familyUnread(pr.state, path) : out.t.worktree.family(pr.state, path, held.head, held.open.map((sub) => `#${sub}`).join(", "))}\n`,
+      );
       continue;
     }
     out.stdout(`${out.t.worktree.candidate(pr.state, path, branch)}\n`);
-    found.push({ path, branch, tip: git(mainRoot, ["rev-parse", `refs/heads/${branch}`]).out });
+    found.push({
+      path,
+      branch,
+      tip: git(mainRoot, ["rev-parse", `refs/heads/${branch}`]).out,
+    });
   }
   if (unread.length > 0) warn(out, out.t.worktree.unread(unread.join(", ")));
   return found;
@@ -255,7 +341,10 @@ async function pruneCandidates(options: WorktreeOptions, mainRoot: string, out: 
  * @throws StartError outside git.
  * @example await worktreePrune(options, out)
  */
-export async function worktreePrune(options: WorktreeOptions, out: Output): Promise<number> {
+export async function worktreePrune(
+  options: WorktreeOptions,
+  out: Output,
+): Promise<number> {
   const place = stepPlace(options, out);
   const { mainRoot } = place;
   const doomed = await pruneCandidates(options, mainRoot, out);
@@ -279,12 +368,18 @@ export async function worktreePrune(options: WorktreeOptions, out: Output): Prom
       warn(out, out.t.worktree.removeFailed(item.path));
       continue;
     }
-    if (!git(mainRoot, ["branch", "-q", "-D", item.branch]).ok) warn(out, out.t.worktree.branchFailed(item.branch));
+    if (!git(mainRoot, ["branch", "-q", "-D", item.branch]).ok)
+      warn(out, out.t.worktree.branchFailed(item.branch));
     forgetSession(commonDir, item.branch);
     out.stdout(`${out.t.worktree.deleted(`${item.path} (${item.branch})`)}\n`);
     deleted += 1;
   }
-  const stale = deleted === 0 ? null : await updateBase(mainRoot, place.base, out.t, (args) => fromOrigin(out, options.config, mainRoot, args));
+  const stale =
+    deleted === 0
+      ? null
+      : await updateBase(mainRoot, place.base, out.t, (args) =>
+          fromOrigin(out, options.config, mainRoot, args),
+        );
   if (stale !== null) warn(out, stale);
   return 0;
 }
