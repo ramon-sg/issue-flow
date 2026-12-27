@@ -31,7 +31,13 @@
     "prepublishOnly": "npm test",
     "lint": "oxlint",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "issue:start": "bun x --bun @ramon-sg/issue-flow@0.9.0 issue start",
+    "issue:start:free": "bun x --bun @ramon-sg/issue-flow@0.9.0 issue start --free",
+    "worktree:prune": "bun x --bun @ramon-sg/issue-flow@0.9.0 worktree prune",
+    "pr:worktree": "bun x --bun @ramon-sg/issue-flow@0.9.0 pr worktree",
+    "claude:auto": "claude --settings .claude/repo-guard.auto-mode.json --permission-mode auto",
+    "claude:free": "echo 'claude:free: sin sandbox y sin preguntas de permisos, solo en esta sesión.' >&2 && claude --settings '{\"sandbox\":{\"enabled\":false}}' --dangerously-skip-permissions"
   },
   "devDependencies": {
     "@ramon-sg/eslint-plugin": "0.1.0",

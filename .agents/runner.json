@@ -1,0 +1,11 @@
+{
+  "$schema": "https://cdn.jsdelivr.net/npm/@ramon-sg/runner@1.0.1/runner.schema.json",
+  "runner": "bun",
+  "tools": {
+    "@ramon-sg/claude-repo-guard": "0.8.1",
+    "@ramon-sg/github-rest": "0.9.0",
+    "@ramon-sg/issue-flow": "0.9.0",
+    "@ramon-sg/skills-manager": "1.5.2",
+    "agent-cloud-kit": "1.0.2"
+  }
+}

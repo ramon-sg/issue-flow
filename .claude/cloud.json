@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/agent-cloud-kit@1.0.2/schema.json",
+  "aptRepos": [],
+  "apt": [],
+  "docker": {
+    "pull": "auto"
+  },
+  "setup": [],
+  "session": [],
+  "requiredEnv": [],
+  "domains": []
+}

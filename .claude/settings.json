@@ -1,0 +1,85 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun x --bun @ramon-sg/skills-manager@1.5.2 session-notice"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun x --bun @ramon-sg/issue-flow@0.9.0 session # runs agent-cloud-kit session in the cloud",
+            "timeout": 600
+          }
+        ]
+      }
+    ],
+    "WorktreeCreate": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun x --bun @ramon-sg/issue-flow@0.9.0 hook worktree-create",
+            "timeout": 600
+          }
+        ]
+      }
+    ],
+    "WorktreeRemove": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun x --bun @ramon-sg/issue-flow@0.9.0 hook worktree-remove",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "allowUnsandboxedCommands": false,
+    "enableWeakerNetworkIsolation": true,
+    "filesystem": {
+      "allowWrite": [
+        "/private/var/folders",
+        "~/.npm/_cacache",
+        "~/.npm/_npx",
+        "~/.bun/install/cache"
+      ]
+    },
+    "network": {
+      "allowedDomains": [
+        "registry.npmjs.org",
+        "registry.yarnpkg.com",
+        "github.com",
+        "api.github.com",
+        "codeload.github.com",
+        "objects.githubusercontent.com",
+        "raw.githubusercontent.com"
+      ],
+      "allowLocalBinding": true
+    }
+  },
+  "permissions": {
+    "ask": [
+      "Bash(git commit-tree*)",
+      "Bash(git merge-tree*)",
+      "Bash(git update-ref*)",
+      "Bash(git hash-object*)",
+      "Bash(git read-tree*)",
+      "Bash(git push --no-verify*)"
+    ],
+    "deny": [
+      "Edit(/.husky/**)",
+      "Edit(/.agents/flow.json)",
+      "Edit(/.agents/runner.json)"
+    ]
+  }
+}
