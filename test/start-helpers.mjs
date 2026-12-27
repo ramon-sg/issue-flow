@@ -61,6 +61,7 @@ export function rawIssue(number, extra = {}) {
     html_url: `https://github.com/acme/widgets/issues/${number}`,
     labels: [{ name: "enhancement" }, { name: "P1: urgent" }],
     assignees: [],
+    user: { login: "me" },
     ...extra,
   };
 }

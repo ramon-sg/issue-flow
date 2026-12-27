@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { resolveRepo } from "@ramon-sg/github-rest";
 import type { Flags } from "../cli-flags.js";
+import { read } from "../family.js";
 import { locateRepo } from "../git.js";
 import { launchOf } from "../launch-as.js";
 import { AUTO_MODE_FILE, inPath, permissionArgs } from "../launch.js";
@@ -228,6 +229,24 @@ async function lookForIssue(
 }
 
 /**
+ * Whether whoever uses `gh` here wrote an issue. Being new does not prove that this run
+ * created it: anyone can open one with the label in those seconds.
+ * @param number - The number of the issue.
+ * @param cwd - Where to run gh.
+ * @param repo - As `owner/repo`.
+ * @returns True only if GitHub gave both and they are the same.
+ */
+function isMine(number: number, cwd: string, repo: string): boolean {
+  const issue = read(cwd, `repos/${repo}/issues/${number}`);
+  const user = read(cwd, "user");
+  if (!("data" in issue) || !("data" in user)) return false;
+  const author = (issue.data as { user?: { login?: unknown } | null }).user;
+  const { login } = user.data as { login?: unknown };
+
+  return typeof login === "string" && author?.login === login;
+}
+
+/**
  * Takes the lock of a topic, so two runs at once do not both create its issue.
  * @param lock - The folder of its lock.
  * @returns How to release it, or null if another run holds it.
@@ -287,7 +306,10 @@ async function createIssue(
     return { refused: start.createdButFailed(issue.number, failed, command) };
   }
 
-  return { ...found, created: !before.has(issue.number) };
+  return {
+    ...found,
+    created: !before.has(issue.number) && isMine(issue.number, cwd, repo),
+  };
 }
 
 /**

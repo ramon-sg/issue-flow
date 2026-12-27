@@ -384,6 +384,22 @@ test("the lock of a process that died is taken over, and released after creating
   assert.deepEqual(readdirSync(dirname(lockOf(s))), []);
 });
 
+test("an issue someone else opened while creating is asked about first", () => {
+  for (const user of [{ login: "stranger" }, null]) {
+    const s = sandbox();
+
+    const r = start(
+      s,
+      ["connect-mac"],
+      creating(issueOf(300, "connect-mac", { user })),
+    );
+
+    assert.equal(r.status, 1, r.all);
+    assert.match(r.err, /Start the issue\?/);
+    assert.deepEqual(sessions(s), []);
+  }
+});
+
 test("an issue another run created before the lock was taken is not created again", () => {
   const s = sandbox();
   s.world.issues[300] = issueOf(300, "connect-mac", { hiddenLists: 1 });

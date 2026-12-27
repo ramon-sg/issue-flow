@@ -37,8 +37,9 @@ export interface Family {
  * @param cwd - Where to run gh.
  * @param path - The path, without a leading `/`.
  * @returns The data; `missing` on a 404; neither if GitHub could not be read.
+ * @example read("/repo", "user")
  */
-function read(
+export function read(
   cwd: string,
   path: string,
 ): { data: unknown } | { missing: boolean } {
