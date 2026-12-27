@@ -1173,8 +1173,10 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
           `${path} no tiene la skill topics, con la que Claude crea la issue en ${repo}: instálala ahí con skills-manager.`,
         noGuard: (repo: string, path: string): string =>
           `para crear la issue en ${repo}, Claude corre sin nadie que responda sus preguntas de permisos, y ${path} no tiene claude-repo-guard: instálalo ahí. Si aceptas que corra sin preguntar nada, usa --free.`,
-        noLabel: (repo: string, path: string): string =>
-          `a ${repo} le falta el label «topic», con el que se reconoce la issue: ejecuta «issue-flow labels sync» en ${path}.`,
+        noLabel: (repo: string, path: string, command: string): string =>
+          `a ${repo} le falta el label «topic», con el que se reconoce la issue: ejecuta «${command}» en ${path}.`,
+        badTexts: (folder: string): string =>
+          `${folder} no es una carpeta, y ahí va el texto del tema mientras Claude crea la issue: bórralo y vuelve a intentarlo.`,
         noClaude: "no está claude en el PATH: instálalo.",
         creating: (id: string, repo: string, path: string): string =>
           `El tema «${id}» no tiene issue: Claude la crea en ${repo}, desde ${path}.`,
@@ -1197,6 +1199,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `el tema «${id}» no existe en la rama base: no está en docs/topics/.`,
       unread: (id: string, repo: string): string =>
         `no se pudo leer todo lo de ${repo}, y el tema «${id}» podría tener ya su issue ahí: vuelve a intentarlo.`,
+      otherMain: (origin: string, repo: string): string =>
+        `el origin de este checkout es ${origin}, no ${repo}, y de ahí se leen los temas: ejecútalo en un checkout de ${repo}, o quita -R y GH_REPO.`,
       moreVisible: (
         work: { repo: string; visibility: string },
         main: { repo: string; visibility: string },

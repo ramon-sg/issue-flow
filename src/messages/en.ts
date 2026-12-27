@@ -1074,8 +1074,10 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
           `${path} has no topics skill, with which Claude creates the issue in ${repo}: install it there with skills-manager.`,
         noGuard: (repo, path) =>
           `to create the issue in ${repo}, Claude runs with nobody to answer its permission prompts, and ${path} has no claude-repo-guard: install it there. If you accept that it runs without asking anything, use --free.`,
-        noLabel: (repo, path) =>
-          `${repo} lacks the label "topic", by which the issue is recognized: run "issue-flow labels sync" in ${path}.`,
+        noLabel: (repo, path, command) =>
+          `${repo} lacks the label "topic", by which the issue is recognized: run "${command}" in ${path}.`,
+        badTexts: (folder) =>
+          `${folder} is not a folder, and the text of the topic goes there while Claude creates the issue: delete it and try again.`,
         noClaude: "claude is not in the PATH: install it.",
         creating: (id, repo, path) =>
           `Topic "${id}" has no issue: Claude creates it in ${repo}, from ${path}.`,
@@ -1093,6 +1095,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `topic «${id}» does not exist in the base branch: it is not in docs/topics/.`,
       unread: (id, repo) =>
         `could not read everything of ${repo}, and topic «${id}» may already have its issue there: try again.`,
+      otherMain: (origin, repo) =>
+        `this checkout's origin is ${origin}, not ${repo}, and the topics are read from it: run it in a checkout of ${repo}, or drop -R and GH_REPO.`,
       moreVisible: (work, main) =>
         `more people see ${work.repo} (${work.visibility}) than ${main.repo} (${main.visibility}), and the issue would publish the text of the topic there. Plan it in a group of ${work.repo}.`,
       visibilityUnread: (unread, repo) =>

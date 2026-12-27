@@ -3,7 +3,7 @@
  * the files of the topics are not: a private file inside the `.git` of that repo, which is
  * there only while Claude runs.
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { type Topic, TOPICS_DIR } from "./parse.js";
 
@@ -15,6 +15,20 @@ const OWN_FOLDER = 0o700;
 
 /** The signals that end the run and leave time to delete the file. */
 const SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
+
+/** How long a signal waits for what runs to end, in milliseconds. */
+const END_MS = 5000;
+
+/**
+ * Whether a folder can hold the file: it is not there yet, or is a real one. A link would
+ * take the text out of the `.git`.
+ * @param folder - Its path.
+ * @returns False for a link, a file or anything else.
+ * @example canHold("/repo/.git/issue-flow-topic-texts")
+ */
+export function canHold(folder: string): boolean {
+  return lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() ?? true;
+}
 
 /**
  * The full text of a topic and of the README of its group, each after a comment that names
@@ -42,8 +56,9 @@ export function topicText(
 }
 
 /**
- * Writes a file for as long as something runs. It is deleted at the end, also on an error
- * or a signal; a signal then ends this process as if it had not been caught.
+ * Writes a file for as long as something runs. It is deleted at the end, also on an error,
+ * and at once on a signal. The signal ends this process too, but once what runs has ended or
+ * some seconds later: until then the locks of this process are held.
  * @param file - Its path. What a killed run left there is replaced.
  * @param text - Its content.
  * @param use - What runs meanwhile; it gets whom to pass a signal to.
@@ -59,16 +74,26 @@ export async function withTextFile<Result>(
   ) => Promise<Result>,
 ): Promise<Result> {
   let stop: ((signal: NodeJS.Signals) => void) | null = null;
+  let received: NodeJS.Signals | null = null;
+  let limit: NodeJS.Timeout | undefined;
+
+  /** Stops waiting and listening and, after a signal, ends this process by it. */
+  const finish = (): void => {
+    clearTimeout(limit);
+    for (const signal of SIGNALS) process.off(signal, end);
+    rmSync(file, { force: true });
+    if (received !== null) process.kill(process.pid, received);
+  };
 
   /**
-   * Stops what runs, deletes the file and ends by the same signal.
+   * Passes a signal to what runs, deletes the file and gives it some time to end.
    * @param signal - The one received.
    */
   const end = (signal: NodeJS.Signals): void => {
     stop?.(signal);
     rmSync(file, { force: true });
-    for (const one of SIGNALS) process.off(one, end);
-    process.kill(process.pid, signal);
+    received ??= signal;
+    limit ??= setTimeout(finish, END_MS);
   };
 
   for (const signal of SIGNALS) process.on(signal, end);
@@ -81,7 +106,6 @@ export async function withTextFile<Result>(
       stop = given;
     });
   } finally {
-    for (const signal of SIGNALS) process.off(signal, end);
-    rmSync(file, { force: true });
+    finish();
   }
 }

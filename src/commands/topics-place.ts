@@ -4,6 +4,7 @@
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { effectiveRunner } from "@ramon-sg/runner";
 import { checkoutOf, originOf } from "../board-config.js";
 import type { Flags } from "../cli-flags.js";
 import { CONFIG_PATH, ConfigError } from "../config-base.js";
@@ -12,13 +13,13 @@ import { locateRepo } from "../git.js";
 import { type Launch, launchOf } from "../launch-as.js";
 import { AUTO_MODE_FILE, inPath } from "../launch.js";
 import type { Messages } from "../messages/index.js";
-import { applyCommand } from "../runner-file.js";
-import { ownVersions } from "../setup-files.js";
-import { StartError } from "../start-state.js";
+import { applyCommand, readRunnerFile } from "../runner-file.js";
+import { ownVersions, PACKAGE, SetupError } from "../setup-files.js";
+import { flowCommand, StartError } from "../start-state.js";
 import { hasLabel, issuesOfMain } from "../topics/github.js";
 import type { Topic } from "../topics/parse.js";
 import { TOPIC_LABEL, type TopicIssue } from "../topics/status.js";
-import { issueName, otherRepoOf } from "./topics-creatable.js";
+import { issueName, mainObstacle, otherRepoOf } from "./topics-creatable.js";
 import type { TopicsRun } from "./topics.js";
 
 /** The skill Claude creates the issue with, where it is installed. */
@@ -92,6 +93,29 @@ function originObstacle(root: string, repo: string, t: Messages): string[] {
 }
 
 /**
+ * The command that leaves a checkout ready for issue-flow, to copy and run in it: with the
+ * runner and the version it pins or, without a `runner.json` that can be used, with npx.
+ * @param root - The checkout.
+ * @returns The command line.
+ * @throws whatever reading it throws that is not its content's fault.
+ */
+function applyIn(root: string): string {
+  const own = ownVersions().issueFlow;
+
+  try {
+    const pinned = readRunnerFile(root);
+
+    return pinned === null
+      ? applyCommand("node", own)
+      : applyCommand(effectiveRunner(pinned), pinned.tools[PACKAGE] ?? own);
+  } catch (error) {
+    if (!(error instanceof SetupError)) throw error;
+
+    return applyCommand("node", own);
+  }
+}
+
+/**
  * Reads the config of the checkout of another repo.
  * @param root - The checkout.
  * @param repo - The repo it has to be of.
@@ -107,9 +131,7 @@ function configOf(
   const { other } = t.topics.start;
 
   if (!existsSync(join(root, CONFIG_PATH))) {
-    const command = applyCommand(null, ownVersions().issueFlow);
-
-    return { refused: other.noFlow(repo, root, command) };
+    return { refused: other.noFlow(repo, root, applyIn(root)) };
   }
 
   let config: FlowConfig;
@@ -157,8 +179,7 @@ export function placeOfTopic(
     return { repo: main, mainRepo: null, cwd, config, launchedAs, ...located };
   }
 
-  // NOTE: the topics were read from this checkout, and the issue will say they are of main.
-  const [wrong] = originObstacle(located.mainRoot, main, out.t);
+  const [wrong] = mainObstacle(run);
 
   if (wrong !== undefined) return { refused: wrong };
   const found = checkoutOf(other, out.t);
@@ -204,7 +225,13 @@ async function missingThere(place: Place, t: Messages): Promise<string[]> {
       : [other.noSkill(repo, mainRoot)]),
     ...((await hasLabel(repo, TOPIC_LABEL))
       ? []
-      : [other.noLabel(repo, mainRoot)]),
+      : [
+          other.noLabel(
+            repo,
+            mainRoot,
+            flowCommand(mainRoot, ["labels", "sync"]),
+          ),
+        ]),
   ];
 }
 

@@ -2,6 +2,8 @@
  * @file `issue-flow topics creatable <id>`: whether the issue of a topic can be created, in
  * the main repo or in the one it is worked in. `topics start` asks the same before creating.
  */
+import { originOf } from "../board-config.js";
+import { locateRepo } from "../git.js";
 import type { Messages } from "../messages/index.js";
 import { warn } from "../output.js";
 import { TOPICS_DIR, type Topic } from "../topics/parse.js";
@@ -38,6 +40,29 @@ export function otherRepoOf(
  */
 export function issueName(number: number, other: string | null): string {
   return `${other ?? ""}#${number}`;
+}
+
+/**
+ * Why a topic of another repo cannot be judged from this checkout. The topics are read from
+ * its origin, so it has to be the main repo: with `-R` or `GH_REPO` it may be another one,
+ * whose visibility and issues say nothing of these topics.
+ * @param run - Where the command runs.
+ * @returns The reason, or nothing.
+ * @example mainObstacle(run) // []
+ */
+export function mainObstacle(run: TopicsRun): string[] {
+  const { out, cwd, repo } = run;
+  const root = locateRepo(cwd)?.mainRoot ?? cwd;
+  const origin = originOf(root);
+
+  return origin?.toLowerCase() === repo.toLowerCase()
+    ? []
+    : [
+        out.t.topics.creatable.otherMain(
+          origin ?? out.t.start.error.notOnGithub,
+          repo,
+        ),
+      ];
 }
 
 /**
@@ -103,17 +128,17 @@ function formatProblems(id: string, state: TopicsState): string[] {
  * nothing else stops it, and only for a topic of another repo.
  * @param id - The id of the topic.
  * @param state - What was read.
- * @param main - The main repo, as `owner/repo`.
- * @param t - What to say it with.
+ * @param run - Where the command runs.
  * @returns The reasons; none if it is free and well written.
- * @example await obstacles("connect-mac", state, "acme/widgets", messages("es").topics)
+ * @example await obstacles("connect-mac", state, run)
  */
 export async function obstacles(
   id: string,
   state: TopicsState,
-  main: string,
-  t: Messages["topics"],
+  run: TopicsRun,
 ): Promise<string[]> {
+  const { repo: main } = run;
+  const t = run.out.t.topics;
   const status = state.statuses.get(id);
   const topic = state.parsed.topics.find((one) => one.id === id);
 
@@ -124,6 +149,9 @@ export async function obstacles(
   }
 
   const other = otherRepoOf(topic, main);
+  const wrong = other === null ? [] : mainObstacle(run);
+
+  if (wrong.length > 0) return wrong;
   const reasons = [
     ...stateObstacle(topic, status, main, t),
     // NOTE: the issue of a topic of another repo is not in this list; if that repo's came
@@ -149,9 +177,9 @@ export async function topicsCreatable(
   id: string,
   run: TopicsRun,
 ): Promise<number> {
-  const { out, repo } = run;
+  const { out } = run;
   const state = await readState(run);
-  const reasons = await obstacles(id, state, repo, out.t.topics);
+  const reasons = await obstacles(id, state, run);
 
   for (const warning of state.warnings) warn(out, warning);
   for (const reason of reasons) warn(out, reason);

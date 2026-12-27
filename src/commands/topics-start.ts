@@ -164,7 +164,7 @@ export async function topicsStart(
     topic === undefined ? { open: [], cut: false } : openOf(topic, state, repo);
 
   if (topic === undefined || found.open.length === 0) {
-    const reasons = await obstacles(id, state, repo, out.t.topics);
+    const reasons = await obstacles(id, state, run);
 
     if (topic === undefined || reasons.length > 0) return refuse(reasons, run);
   }

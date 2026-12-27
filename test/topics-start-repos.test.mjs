@@ -11,6 +11,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -287,7 +288,7 @@ for (const [what, prepare, why] of [
   [
     "has no flow.json",
     (s) => rmSync(join(s.work, ".agents/flow.json")),
-    /has no \.agents\/flow\.json.*issue-flow@\S+ apply/,
+    /has no \.agents\/flow\.json.*run "npx --yes @ramon-sg\/issue-flow@\d\S* apply"/,
   ],
   [
     "has a broken flow.json",
@@ -624,10 +625,13 @@ function launch(s, env) {
   for (const stream of [child.stdout, child.stderr]) {
     stream.setEncoding("utf8").on("data", (text) => (all += text));
   }
+  const exited = new Promise((resolve) =>
+    child.on("exit", (status, signal) => resolve(signal)),
+  );
   const ended = new Promise((resolve) =>
     child.on("close", (status, signal) => resolve({ status, signal, all })),
   );
-  return { child, ended };
+  return { child, ended, exited };
 }
 
 test("two starts at once create one issue", SLOW, async () => {
@@ -665,3 +669,115 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     },
   );
 }
+
+// Starts one that hangs while creating, and waits until Claude is there.
+async function hanging(s, endsIn) {
+  const env = s.environment({
+    env: { FAKE_CLAUDE_HANG: "1", FAKE_CLAUDE_ENDS_IN: endsIn },
+  });
+  const run = launch(s, env);
+  for (let wait = 0; wait < 200 && creations(s).length === 0; wait += 1)
+    await sleep(50);
+  assert.equal(creations(s).length, 1);
+  // It is logged a moment before it listens to the signals.
+  await sleep(300);
+  return { ...run, file: creations(s)[0].file.path };
+}
+
+test("after a signal the lock stays until Claude ends", SLOW, async () => {
+  const s = sandbox();
+  const { child, ended, file } = await hanging(s, "2500");
+
+  child.kill("SIGTERM");
+  await sleep(700);
+
+  assert.ok(!existsSync(file));
+  assert.equal(child.exitCode ?? child.signalCode, null);
+  assert.deepEqual(locks(s), [LOCK]);
+  const pid = readFileSync(
+    join(s.work, ".git/issue-flow-topic-locks", LOCK, "pid"),
+    "utf8",
+  );
+  assert.equal(Number(pid), child.pid);
+  assert.equal((await ended).signal, "SIGTERM");
+});
+
+test("a Claude that does not end is not waited for long", SLOW, async () => {
+  const s = sandbox();
+  const { child, ended, exited } = await hanging(s, "9000");
+  const from = Date.now();
+
+  child.kill("SIGTERM");
+
+  assert.equal(await exited, "SIGTERM");
+  const took = Date.now() - from;
+  assert.ok(took > 4000 && took < 8500, `${took} ms`);
+  await ended;
+});
+
+function pin(s, version) {
+  write(
+    s.work,
+    ".agents/runner.json",
+    JSON.stringify({
+      runner: "node",
+      tools: { "@ramon-sg/issue-flow": version },
+    }),
+  );
+}
+
+test("the fixes use the runner and version of the other repo", () => {
+  const s = sandbox();
+  pin(s, "0.7.0");
+  s.far.noLabel = true;
+  refused(
+    s,
+    start(s),
+    /run "npx --yes @ramon-sg\/issue-flow@0\.7\.0 labels sync" in/,
+  );
+
+  rmSync(join(s.work, ".agents/flow.json"));
+  refused(
+    s,
+    start(s),
+    /run "npx --yes @ramon-sg\/issue-flow@0\.7\.0 apply" in/,
+  );
+});
+
+test("a texts folder that is a link or a file is refused", () => {
+  const s = sandbox();
+  const folder = join(s.work, ".git/issue-flow-topic-texts");
+  const target = join(s.tmp, "elsewhere");
+  mkdirSync(target);
+
+  for (const make of [
+    () => symlinkSync(target, folder),
+    () => symlinkSync(join(s.tmp, "gone"), folder),
+    () => writeFileSync(folder, ""),
+  ]) {
+    make();
+    const r = start(s, ["push-api"], creating(issueOf(300)));
+
+    assert.equal(r.status, 1, r.all);
+    assert.match(r.all, /issue-flow-topic-texts is not a folder/);
+    assert.deepEqual(s.claudeCalls(), []);
+    assert.deepEqual(readdirSync(target), []);
+    rmSync(folder);
+  }
+});
+
+test("creatable from a checkout of another main repo compares no visibility", () => {
+  const s = sandbox();
+  s.world.repo = "acme/other";
+
+  for (const [args, env] of [
+    [["-R", "acme/other"], {}],
+    [[], { GH_REPO: "acme/other" }],
+  ]) {
+    const r = s.cli(["topics", "creatable", "push-api", ...args], { env });
+
+    assert.equal(r.status, 1, r.all);
+    assert.match(r.err, /origin is acme\/widgets, not acme\/other/);
+    assert.ok(!s.ghCalls().some(({ path }) => path === "repos/acme/other"));
+  }
+});

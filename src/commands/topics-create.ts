@@ -13,7 +13,7 @@ import { permissionArgs } from "../launch.js";
 import { flowCommand } from "../start-state.js";
 import { readTopicIssues } from "../topics/github.js";
 import { openIssuesOf, type TopicIssue } from "../topics/status.js";
-import { withTextFile } from "../topics/text-file.js";
+import { canHold, withTextFile } from "../topics/text-file.js";
 import { tryLock } from "../worktree-steps.js";
 import { type Job, nameIn, ownIssues, type Place } from "./topics-place.js";
 
@@ -247,11 +247,18 @@ async function createHeld(job: Job, text: string): Promise<Creation> {
  */
 export async function createIssue(job: Job, text: string): Promise<Creation> {
   const { topic, place, run } = job;
+  const { start } = run.out.t.topics;
+  const texts = join(place.commonDir, TEXTS_DIR);
+
+  if (place.mainRepo !== null && !canHold(texts)) {
+    return { refused: start.other.badTexts(texts) };
+  }
+
   const lock = join(place.commonDir, LOCKS_DIR, keyOfTopic(job));
   const release = lockTopic(lock);
 
   if (release === null) {
-    return { refused: run.out.t.topics.start.busy(topic.id, lock) };
+    return { refused: start.busy(topic.id, lock) };
   }
 
   try {
