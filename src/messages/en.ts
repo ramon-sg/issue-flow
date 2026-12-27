@@ -31,6 +31,7 @@ export const en: Messages = {
   issue-flow topics start <id> [--free] [-R owner/repo]
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
   issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<branch>...]
+  issue-flow topics setup [--dry-run] [--json]
   issue-flow --version [--json]
 
 On any command: [--lang es|en] picks the language of the messages (Spanish by default;
@@ -78,6 +79,11 @@ devDependencies (it removes the old ones); it never lowers a version, and refuse
 issue-flow or a range in package.json. doctor checks them. agent-kitchen apply runs apply at the version
 it picks, along with the skills, agent-cloud-kit and claude-repo-guard. init and upgrade still
 run apply, with a warning, until 0.4.0.
+
+topics setup leaves a checkout ready for topics with the runner and version of
+.agents/runner.json: docs/topics/README.md, .github/workflows/topics.yml and a line at the end
+of the repo's pre-push (the one of core.hooksPath if it is inside, or .husky/pre-push; it
+creates no hook). It overwrites nothing and says what it leaves; --dry-run writes nothing.
 
 topics list shows the topics of docs/topics/ in the base branch of origin (it fetches it
 first) and where each one stands, from its issues and PRs; with a group, only its own.
@@ -835,6 +841,28 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
   },
   recipeDescription: (_name, fallback) => fallback,
   topics: {
+    setup: {
+      created: (path: string): string => `${path}: created`,
+      appended: (path: string): string => `${path}: check added at the end`,
+      writes: "topics setup wrote:",
+      wouldWrite: "topics setup would write:",
+      nothing: "Nothing to write.",
+      keptReadme: (path: string): string =>
+        `${path}: already there, left as it is.`,
+      keptWorkflow: (path: string): string =>
+        `${path}: already there without the check, left as it is: add the step of "In CI" from issue-flow's README.`,
+      noHook: (path: string): string =>
+        `there is no pre-push hook (${path}) and none is created: \`pr mark ready\` and CI still check.`,
+      keptLeaves: (path: string, line: string): string =>
+        `${path}: ends with exit or exec, left as it is: add this line before it: "${line}".`,
+      keptShell: (path: string, line: string): string =>
+        `${path}: not a sh script, left as it is: make it run "${line}" and fail when that does.`,
+      noRunner: (apply: string): string =>
+        `.agents/runner.json is missing or does not pin issue-flow: run apply first (agent-kitchen apply, or ${apply} with your runner).`,
+      noCheckout: "run topics setup inside a checkout of the repo.",
+      link: (path: string): string =>
+        `${path} is a symbolic link: nothing is written through it.`,
+    },
     list: {
       state: {
         free: "free",

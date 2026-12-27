@@ -101,6 +101,20 @@ export function ownVersions(): OwnVersions {
 }
 
 /**
+ * Reads a text file that ships in the package.
+ * @param path - The file, from the package's root.
+ * @returns Its content.
+ * @example ownText("skills/topics/rules.md")
+ */
+export function ownText(path: string): string {
+  // NOTE: this file and the bundle are both one folder below the package's root.
+  return readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "..", path),
+    "utf8",
+  );
+}
+
+/**
  * Reads a JSON object of the repo.
  * @param root - The repo.
  * @param path - The file, relative to the repo.

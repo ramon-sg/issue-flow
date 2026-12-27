@@ -8,6 +8,7 @@ import {
 } from "./commands/topics.js";
 import { topicsStart } from "./commands/topics-start.js";
 import { topicsCheck } from "./commands/topics-check.js";
+import { topicsSetup } from "./commands/topics-setup.js";
 import { loadConfig } from "./config.js";
 import { type Output, UsageError } from "./output.js";
 import { repoOf } from "./repo-of.js";
@@ -20,6 +21,7 @@ export const TOPICS_COMMANDS = [
   "concessions",
   "check",
   "start",
+  "setup",
 ];
 
 /** The number of a PR. */
@@ -71,6 +73,33 @@ function startCommand(rest: string[], flags: Flags, out: Output): Command {
   if (!SLUG.test(id)) throw new UsageError(out.t.cli.topicsBadId(id));
 
   return (run) => topicsStart(id, flags, run);
+}
+
+/**
+ * Runs `topics setup`, which only needs the checkout: no config and no GitHub repo.
+ * @param rest - The positionals.
+ * @param flags - As parsed.
+ * @param run - Where it writes and runs.
+ * @param run.out - Where to write.
+ * @param run.cwd - Where it runs.
+ * @returns The exit code.
+ * @throws UsageError with a positional; SetupError when it cannot.
+ */
+function setupCommand(
+  rest: string[],
+  flags: Flags,
+  run: { out: Output; cwd: string },
+): number {
+  if (rest.length > 0) {
+    throw new UsageError(run.out.t.cli.takesNoArguments("topics setup"));
+  }
+
+  const options = {
+    dryRun: flags["dry-run"] ?? false,
+    json: flags.json ?? false,
+  };
+
+  return topicsSetup(options, run);
 }
 
 /**
@@ -137,6 +166,10 @@ export function runTopics(
   run: { out: Output; cwd: string },
 ): Promise<number> {
   const { out, cwd } = run;
+  if (sub === "setup") {
+    return Promise.resolve(setupCommand(rest, flags, run));
+  }
+
   const command = commandOf(sub, rest, flags, out);
   const config = loadConfig(cwd, out.t);
 

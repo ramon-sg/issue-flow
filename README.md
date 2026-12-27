@@ -214,6 +214,7 @@ issue-flow topics creatable <id>              # si se puede crear su issue y, si
 issue-flow topics start <id> [--free]         # crea la issue si falta y la empieza
 issue-flow topics concessions [--due] [--json] # lo entregado a medias; con --due, lo que ya toca retomar
 issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<rama>...]
+issue-flow topics setup [--dry-run] [--json]  # deja el repo listo para los temas
 issue-flow pr mark ready|blocked|clear        # la marca del PR que espera a la persona
 ```
 
@@ -221,6 +222,22 @@ issue-flow pr mark ready|blocked|clear        # la marca del PR que espera a la 
 - **`start`** crea la issue con `claude -p "/topics <id> --create"` en el checkout principal y la empieza como `issue start`, con Remote Control: en el teléfono la sesión se llama como el tema. Para crearla pide `claude-repo-guard` o `--free`. Solo se salta la pregunta con la issue que acaba de crear; si ya existía, pregunta antes. No empieza una con `needs-human`.
 - **`check`** revisa la forma de los temas y lo que la rama de un tema tiene que traer: sus decisiones, sus concesiones y los stubs conectados. Sin `--committed` lee el disco; con él, `HEAD`. Sin `--strict`, si no puede leer git o GitHub avisa y sigue. Las dependencias que revisa son las de `package.json`: en otros lenguajes, agrega su manifiesto (`**/go.mod`, `**/pyproject.toml`…) a `topics.decisionPaths`, sin quitar las rutas de por defecto.
 - **Autopilot:** una issue con el label `autopilot` la trabaja el agente sin preguntar, y termina con un resumen que espera tu «ok». Nunca mergea sin él ([guía](skills/start-issue/autopilot.md)).
+
+### Preparar un repo: `topics setup`
+
+```sh
+issue-flow topics setup [--dry-run] [--json]
+```
+
+Con el ejecutor y la versión de `.agents/runner.json` (sin él, corre antes `apply`), deja en el checkout:
+
+| Archivo                        | Contenido                                                                            | Si ya existe                              |
+| ------------------------------ | ------------------------------------------------------------------------------------ | ----------------------------------------- |
+| `docs/topics/README.md`        | Qué es un tema, los comandos y las [reglas de sentido común](skills/topics/rules.md) | Se deja                                   |
+| `.github/workflows/topics.yml` | El paso de «En la CI»; con Node usa `setup-node` y `npx --yes`                       | Se deja, y lo dice si no corre el chequeo |
+| El `pre-push` del repo         | Una línea al final, que revisa la rama actual con `topics check --committed`         | Se agrega una sola vez                    |
+
+El `pre-push` es el de `core.hooksPath` si está dentro del repo; si no, `.husky/pre-push` (también con husky 9, que apunta git a `.husky/_`). No crea ningún hook: sin él quedan `pr mark ready` y la CI. Un hook que termina con `exit` o `exec`, o que no es de `sh`, no se toca y se dice qué línea agregar. La línea empieza con `[ $? -eq 0 ] || exit 1;` para que el fallo del último comando siga frenando el push. No sobrescribe nada, rechaza enlaces simbólicos y sale con 1 si no puede. `--json` da `{ changes, kept, written }`, en inglés.
 
 ### Un grupo de ejemplo
 

@@ -214,6 +214,7 @@ issue-flow topics creatable <id>              # whether its issue can be created
 issue-flow topics start <id> [--free]         # creates the issue if there is none, and starts it
 issue-flow topics concessions [--due] [--json] # what was delivered short; with --due, what is time to take up again
 issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<branch>...]
+issue-flow topics setup [--dry-run] [--json]  # leaves the repo ready for topics
 issue-flow pr mark ready|blocked|clear        # the mark of a PR that waits for the person
 ```
 
@@ -221,6 +222,22 @@ issue-flow pr mark ready|blocked|clear        # the mark of a PR that waits for 
 - **`start`** creates the issue with `claude -p "/topics <id> --create"` in the main checkout and starts it as `issue start` does, with Remote Control: on the phone the session is named after the topic. To create it, it needs `claude-repo-guard` or `--free`. It skips the question only for the issue it has just created; if there already was one, it asks first. It does not start one with `needs-human`.
 - **`check`** checks the shape of the topics and what a topic's branch has to bring: its decisions, its concessions and the stubs connected. Without `--committed` it reads the disk; with it, `HEAD`. Without `--strict`, if it cannot read git or GitHub it warns and goes on. The dependencies it checks are those of `package.json`: for other languages, add their manifest (`**/go.mod`, `**/pyproject.toml`…) to `topics.decisionPaths`, keeping the default paths.
 - **Autopilot:** the agent works on an issue with the `autopilot` label without asking, and ends with a summary that waits for your "ok". It never merges without it ([guide](skills/start-issue/autopilot.md), in Spanish).
+
+### Preparing a repo: `topics setup`
+
+```sh
+issue-flow topics setup [--dry-run] [--json]
+```
+
+With the runner and version of `.agents/runner.json` (without it, run `apply` first), it leaves in the checkout:
+
+| File                           | Content                                                                            | If it already exists                                       |
+| ------------------------------ | ---------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `docs/topics/README.md`        | What a topic is, the commands and the [common-sense rules](skills/topics/rules.md) | Left as it is                                              |
+| `.github/workflows/topics.yml` | The step of "In CI"; with Node it uses `setup-node` and `npx --yes`                | Left as it is, and it says so if it does not run the check |
+| The repo's `pre-push`          | A line at the end, which checks the current branch with `topics check --committed` | Added only once                                            |
+
+The `pre-push` is the one of `core.hooksPath` if it is inside the repo; if not, `.husky/pre-push` (also with husky 9, which points git at `.husky/_`). It creates no hook: without one, `pr mark ready` and CI remain. A hook that ends with `exit` or `exec`, or that is not for `sh`, is left alone and it says which line to add. The line starts with `[ $? -eq 0 ] || exit 1;` so that the failure of the last command still stops the push. It overwrites nothing, refuses symbolic links and exits with 1 if it cannot. `--json` gives `{ changes, kept, written }`, in English.
 
 ### An example group
 

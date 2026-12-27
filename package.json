@@ -10,7 +10,8 @@
   "files": [
     "bundle",
     "schema.json",
-    "recipes"
+    "recipes",
+    "skills/topics/rules.md"
   ],
   "engines": {
     "node": ">=20"
