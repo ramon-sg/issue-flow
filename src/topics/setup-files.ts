@@ -29,6 +29,9 @@ export const README_PATH = `${TOPICS_DIR}/README.md`;
 /** The CI workflow of the check. */
 export const WORKFLOW_PATH = ".github/workflows/topics.yml";
 
+/** The machine a new workflow runs on. */
+const RUNS_ON = "ubicloud-standard-2-ubuntu-2404";
+
 /** The hook used when `core.hooksPath` does not give one inside the repo. */
 const HUSKY_HOOK = ".husky/pre-push";
 
@@ -111,10 +114,15 @@ ${ownText("skills/topics/rules.md")}`;
  * `edited`, which is how a change of base arrives.
  * @param runner - The repo's runner.
  * @param version - The version to run.
+ * @param runsOn - The machine it runs on.
  * @returns The YAML.
  * @example workflowText("bun", "0.7.0")
  */
-export function workflowText(runner: Runner, version: string): string {
+export function workflowText(
+  runner: Runner,
+  version: string,
+  runsOn: string = RUNS_ON,
+): string {
   const setup =
     runner === "bun"
       ? "      - uses: oven-sh/setup-bun@v2"
@@ -131,7 +139,7 @@ export function workflowText(runner: Runner, version: string): string {
 permissions: { contents: read, issues: read, pull-requests: read }
 jobs:
   topics:
-    runs-on: ubuntu-latest
+    runs-on: ${runsOn}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }

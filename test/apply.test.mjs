@@ -732,6 +732,19 @@ for (const [from, to, before, after] of [
   });
 }
 
+test("apply keeps the machine an otherwise untouched workflow runs on", () => {
+  const s = applied();
+  useRunner(s, "node");
+  const on = (content) =>
+    content.replace(/runs-on: .+/, "runs-on: ubuntu-latest");
+  put(s, WORKFLOW, on(workflowText("bun", OLD)));
+
+  const done = applyJson(s);
+
+  assert.deepEqual(done.kept, []);
+  assert.equal(text(s, WORKFLOW), on(workflowText("node", VERSION)));
+});
+
 // The workflow `topics setup` wrote before it named the repo and ran on an edit.
 const earlierWorkflow = (version) => `on: pull_request
 permissions: { contents: read, issues: read, pull-requests: read }

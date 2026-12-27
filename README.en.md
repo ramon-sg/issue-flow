@@ -315,7 +315,7 @@ on:
 permissions: { contents: read, issues: read, pull-requests: read }
 jobs:
   topics:
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-2-ubuntu-2404
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -326,6 +326,7 @@ jobs:
           GH_TOKEN: "${{ github.token }}"
 ```
 
+- **`runs-on`** is an [Ubicloud](https://www.ubicloud.com) machine, which needs its GitHub app with access to the repo: without it, the check stays queued. If you do not use it, or the repo is public and GitHub Actions is free for you, put `ubuntu-latest`: `apply` keeps what you put.
 - **`fetch-depth: 0`** is needed to compare with the base branch.
 - **Use `pull_request`, never `pull_request_target`:** the latter would give a PR from a fork a token with rights on the repo, while the check reads its files.
 - **`-R "$GITHUB_REPOSITORY"`** fixes the repo: without it, the `repo` of the branch's `.agents/flow.json` wins over origin and the PR would be read from another.
@@ -412,7 +413,7 @@ With Node, it is the same command with `npx --yes` instead of `bun x --bun`. Aft
 
 `apply` leaves the repo as the version it runs requires, and running it again changes nothing. The version is chosen by whoever updates, by choosing which one to run: `apply` does not change the version of any other package.
 
-In the lines `topics setup` leaves, `apply` moves only the runner and the version, and `doctor` checks the version; an untouched workflow is rewritten whole for the new runner, and it never writes through a link: it says what to put by hand.
+In the lines `topics setup` leaves, `apply` moves only the runner and the version, and `doctor` checks the version; a workflow that is untouched, or only changed its `runs-on`, is rewritten whole for the new runner and keeps its `runs-on`, and it never writes through a link: it says what to put by hand.
 
 1. **`.agents/flow.json`:** if it does not exist, it creates it with this version's `$schema` and, if the repo has `paseo.json`, with its branch template and its types. That first time it proposes the recipes that the repo's files suggest (with `--yes`, all of them; with no terminal and no `--yes`, it writes nothing and says so). If it already exists, it does not ask: it runs this version's migrations, moves the `$schema` and adds the `--recipe` recipes.
 2. **`.agents/runner.json` and `package.json`:** `runner.json` stores the repo's runner (`bun` by default, or `node`) and the exact versions of `@ramon-sg/issue-flow` (the one that runs) and `@ramon-sg/github-rest`; it never goes down a version, and a newer `github-rest` stays, with a warning if it does not reach the one the skills need. In `package.json` it leaves the `issue:start`, `issue:start:free`, `worktree:prune` and `pr:worktree` shortcuts, which call those tools with the runner and version of `runner.json` (the repo has no flow devDependencies: it removes the old ones). `issue:start:free` is not added if the repo has its own `issue:start`, which it would skip.

@@ -315,7 +315,7 @@ on:
 permissions: { contents: read, issues: read, pull-requests: read }
 jobs:
   topics:
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-2-ubuntu-2404
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -326,6 +326,7 @@ jobs:
           GH_TOKEN: "${{ github.token }}"
 ```
 
+- **`runs-on`** es un servidor de [Ubicloud](https://www.ubicloud.com), que necesita su app de GitHub con acceso al repo: sin ella, el chequeo queda en cola. Si no lo usas, o el repo es público y GitHub Actions te sale gratis, pon `ubuntu-latest`: `apply` conserva lo que pongas.
 - **`fetch-depth: 0`** hace falta para comparar con la rama base.
 - **Usa `pull_request`, nunca `pull_request_target`:** este daría a un PR de un fork un token con permisos sobre el repo, mientras el chequeo lee sus archivos.
 - **`-R "$GITHUB_REPOSITORY"`** fija el repo: sin él, el `repo` del `.agents/flow.json` de la rama gana sobre origin y el PR se leería de otro.
@@ -412,7 +413,7 @@ Con Node, es el mismo comando con `npx --yes` en lugar de `bun x --bun`. Despué
 
 `apply` deja el repo como lo pide la versión que corre, y correrlo otra vez no cambia nada. La versión la elige quien actualiza, al elegir cuál correr: `apply` no cambia la versión de ningún otro paquete.
 
-En las líneas que deja `topics setup`, `apply` mueve solo el ejecutor y la versión, y `doctor` revisa la versión; un workflow sin cambios se reescribe entero para el ejecutor nuevo, y nunca escribe a través de un enlace: dice qué poner a mano.
+En las líneas que deja `topics setup`, `apply` mueve solo el ejecutor y la versión, y `doctor` revisa la versión; un workflow sin cambios, o que solo cambió su `runs-on`, se reescribe entero para el ejecutor nuevo y conserva su `runs-on`, y nunca escribe a través de un enlace: dice qué poner a mano.
 
 1. **`.agents/flow.json`:** si no existe, lo crea con el `$schema` de esta versión y, si el repo tiene `paseo.json`, con su plantilla de rama y sus tipos. Esa primera vez propone las recetas que sugieren los archivos del repo (con `--yes`, todas; sin terminal y sin `--yes`, no escribe nada y lo dice). Si ya existe, no pregunta: corre las migraciones de esta versión, mueve el `$schema` y suma las recetas de `--recipe`.
 2. **`.agents/runner.json` y `package.json`:** `runner.json` guarda el ejecutor del repo (`bun` por defecto, o `node`) y las versiones exactas de `@ramon-sg/issue-flow` (la que corre) y `@ramon-sg/github-rest`; nunca baja una versión, y un `github-rest` más nuevo se queda, con un aviso si no llega a la que necesitan las skills. En `package.json` deja los atajos `issue:start`, `issue:start:free`, `worktree:prune` y `pr:worktree`, que llaman a esas herramientas con el ejecutor y la versión de `runner.json` (el repo no tiene dependencias de desarrollo del flujo: quita las antiguas). `issue:start:free` no se agrega si el repo tiene su propio `issue:start`, que se saltaría.

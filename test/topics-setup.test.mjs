@@ -188,6 +188,7 @@ describe("what it writes", () => {
     const workflow = read(s.repo, WORKFLOW);
 
     assert.match(workflow, /run: bunx --bun .*-R "\$GITHUB_REPOSITORY"$/m);
+    assert.match(workflow, /^ {4}runs-on: ubicloud-standard-2-ubuntu-2404$/m);
     assert.match(
       workflow,
       /^ {4}types: \[opened, synchronize, reopened, edited\]$/m,

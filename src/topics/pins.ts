@@ -22,6 +22,9 @@ const RUNNER_COMMAND =
 /** A runner's command that can be changed for the other runner's: no flags but its own. */
 const PLAIN_COMMAND = /^(?:(?:bunx|bun x)(?: --bun)?|npx(?: --yes| -y)?)$/u;
 
+/** The machine of a workflow. */
+const MACHINE = /^ {4}runs-on: (.+)$/mu;
+
 /** A file moved to another runner and version. */
 interface Repinned {
   text: string;
@@ -93,7 +96,8 @@ function moveLine(
 
 /**
  * Moves the lines of ours to a runner and version. A workflow that nobody touched since
- * `topics setup` is rewritten whole, so its setup step moves too.
+ * `topics setup`, or only to run on another machine, is rewritten whole, so its setup step
+ * moves too and its machine stays.
  * @param file - What to move.
  * @param file.path - From the root.
  * @param file.text - Its content, read as latin1 so that it is written back as it was.
@@ -105,16 +109,17 @@ function repin(file: { path: string; text: string }, target: Target): Repinned {
   const { path, text } = file;
   const lines = ourLines(text);
   const workflow = path === WORKFLOW_PATH;
+  const machine = MACHINE.exec(text)?.[1];
   const written = lines.flatMap((line) =>
     (["bun", "node"] as const).map((old) => ({
       old,
-      text: workflowText(old, line.version),
+      text: workflowText(old, line.version, machine),
     })),
   );
 
   if (workflow && written.some((item) => item.text === text)) {
     return {
-      text: workflowText(runner, version),
+      text: workflowText(runner, version, machine),
       review: null,
       unpinned: [],
     };
