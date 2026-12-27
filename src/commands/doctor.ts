@@ -25,6 +25,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Output } from "../output.js";
 import { dependencyVersion, GITHUB_REST, reaches } from "../package-edits.js";
+import { usedInCode } from "../package-use.js";
 import {
   FLOW_OWNED,
   applyCommand,
@@ -384,7 +385,7 @@ function hookChecks(
 function legacyCheck(root: string, hint: string, t: Messages): Check {
   const pkg = readJson(root, "package.json", t);
   const left = [PACKAGE, GITHUB_REST].filter(
-    (name) => dependencyVersion(pkg, name) !== null,
+    (name) => dependencyVersion(pkg, name) !== null && !usedInCode(root, name),
   );
 
   return {
