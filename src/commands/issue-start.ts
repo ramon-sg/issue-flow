@@ -81,7 +81,12 @@ import {
 } from "../start-state.js";
 import { describeBranch, stepPlaceOf, summary } from "../start-summary.js";
 import { SLUG } from "../topics/parse.js";
-import { hasTopicLabel, ownTopicLine, topicOfIssue } from "../topics/status.js";
+import {
+  hasTopicLabel,
+  ownTopicLine,
+  topicOfForeignIssue,
+  topicOfIssue,
+} from "../topics/status.js";
 import { runSetup } from "../worktree-steps.js";
 import { branchPr, type WorkState, workState } from "../work-state.js";
 
@@ -578,15 +583,19 @@ function liftForSession(state: StartState, lock: Lock): Lifted | null {
 
 /**
  * The name of the session on the phone: the id of the topic, only for an issue with the
- * label of the topics that names one of this repo. The body is anyone's text and the name
- * is an argument of a process, so nothing but a slug passes.
+ * label of the topics that names one of this repo, or of the main repo it was started from.
+ * The body is anyone's text and the name is an argument of a process, so nothing but a slug
+ * passes.
  * @param state - The start.
  * @returns The id, or null.
  */
 function remoteControlOf(state: StartState): string | null {
   if (!hasTopicLabel(state.labels)) return null;
-  const body = ownTopicLine(state.issue.body, state.options.repo);
-  const id = topicOfIssue(body);
+  const { repo, mainRepo } = state.options;
+  const id =
+    mainRepo === undefined
+      ? topicOfIssue(ownTopicLine(state.issue.body, repo))
+      : topicOfForeignIssue(state.issue.body, mainRepo);
 
   return id !== null && SLUG.test(id) ? id : null;
 }

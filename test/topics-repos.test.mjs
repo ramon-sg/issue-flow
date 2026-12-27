@@ -107,7 +107,7 @@ test("each topic has the state of its repo, and a wait crosses repos", () => {
   assert.equal(topics(s, ["creatable", "screen"]).status, 0);
   const far = topics(s, ["creatable", "server"]);
   assert.equal(far.status, 1, far.all);
-  assert.match(far.err, /acme\/api.*groups of several repos/);
+  assert.match(far.err, /already done in issue acme\/api#7/);
   assert.equal(topics(s, ["start", "server"]).status, 1);
   assert.deepEqual(s.writes(), []);
 });

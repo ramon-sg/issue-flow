@@ -1140,10 +1140,10 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
     start: {
       several: (issues: string): string =>
         `${issues} Cierra las que sobran y vuelve a intentarlo.`,
-      cutWithIssue: (issue: number, command: string): string =>
-        `GitHub no entregó todas las issues y, además de la #${issue}, el tema puede tener otra abierta: vuelve a intentarlo, o empiézala con «${command}».`,
-      needsHuman: (issue: number): string =>
-        `la issue #${issue} tiene «needs-human»: la trabaja una persona y no se empieza con un agente.`,
+      cutWithIssue: (issue: string, command: string): string =>
+        `GitHub no entregó todas las issues y, además de la ${issue}, el tema puede tener otra abierta: vuelve a intentarlo, o empiézala con «${command}».`,
+      needsHuman: (issue: string): string =>
+        `la issue ${issue} tiene «needs-human»: la trabaja una persona y no se empieza con un agente.`,
       noGuard: (id: string): string =>
         `para crear la issue, Claude corre sin nadie que responda sus preguntas de permisos, y este repo no tiene claude-repo-guard. Instálalo, o escribe «/topics ${id}» en una sesión de Claude. Si aceptas que corra sin preguntar nada, usa --free.`,
       noClaude: (id: string): string =>
@@ -1153,15 +1153,39 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       nothingCreated: (id: string, ended: string | null): string =>
         `${ended === null ? "claude terminó" : `claude falló (${ended})`} y no hay ninguna issue abierta del tema «${id}» (etiqueta «topic» y línea «Tema:»). Antes de repetir, mira en GitHub que no haya quedado a medias; si no la hay, escribe «/topics ${id}» en una sesión de Claude para ver qué la frena.`,
       createdButFailed: (
-        issue: number,
+        issue: string,
         ended: string,
         command: string,
       ): string =>
-        `claude creó la issue #${issue} y después falló (${ended}). No crees otra: revísala y empiézala con «${command}».`,
+        `claude creó la issue ${issue} y después falló (${ended}). No crees otra: revísala y empiézala con «${command}».`,
       goOn: (command: string): string =>
         `Para empezarla, revísala y ejecuta «${command}».`,
       busy: (id: string, lock: string): string =>
         `otra ejecución está creando la issue del tema «${id}»: espera a que termine y vuelve a intentarlo. Si no hay ninguna otra activa, borra la carpeta del bloqueo: ${lock}`,
+      other: {
+        noFlow: (repo: string, path: string, command: string): string =>
+          `${path} no tiene .agents/flow.json, así que no se empieza nada de ${repo} ahí: ejecuta en esa carpeta «${command}».`,
+        badFlow: (path: string, why: string): string =>
+          `la configuración de ${path} no se puede usar: ${why}`,
+        otherFlow: (path: string, configured: string, repo: string): string =>
+          `el .agents/flow.json de ${path} dice que su repo es ${configured}, no ${repo}: corrige «repo» ahí, o bórralo.`,
+        noSkill: (repo: string, path: string): string =>
+          `${path} no tiene la skill topics, con la que Claude crea la issue en ${repo}: instálala ahí con skills-manager.`,
+        noGuard: (repo: string, path: string): string =>
+          `para crear la issue en ${repo}, Claude corre sin nadie que responda sus preguntas de permisos, y ${path} no tiene claude-repo-guard: instálalo ahí. Si aceptas que corra sin preguntar nada, usa --free.`,
+        noLabel: (repo: string, path: string): string =>
+          `a ${repo} le falta el label «topic», con el que se reconoce la issue: ejecuta «issue-flow labels sync» en ${path}.`,
+        noClaude: "no está claude en el PATH: instálalo.",
+        creating: (id: string, repo: string, path: string): string =>
+          `El tema «${id}» no tiene issue: Claude la crea en ${repo}, desde ${path}.`,
+        nothingCreated: (
+          topic: string,
+          repo: string,
+          ended: string | null,
+          command: string,
+        ): string =>
+          `${ended === null ? "claude terminó" : `claude falló (${ended})`} y no hay ninguna issue abierta con la etiqueta «topic» y la línea «Tema: \`${topic}\`» en ${repo}. Antes de repetir, mira ahí que no haya quedado a medias; si no la hay, ejecuta «${command}».`,
+      },
     },
     creatable: {
       issuesCut:
@@ -1171,13 +1195,20 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `«${id}» es un grupo y no un tema: sus temas salen con «issue-flow topics list ${id}».`,
       unknown: (id: string): string =>
         `el tema «${id}» no existe en la rama base: no está en docs/topics/.`,
-      otherRepo: (id: string, repo: string): string =>
-        `el tema «${id}» se trabaja en ${repo}: se podrá con grupos de varios repos.`,
+      unread: (id: string, repo: string): string =>
+        `no se pudo leer todo lo de ${repo}, y el tema «${id}» podría tener ya su issue ahí: vuelve a intentarlo.`,
+      moreVisible: (
+        work: { repo: string; visibility: string },
+        main: { repo: string; visibility: string },
+      ): string =>
+        `${work.repo} (${work.visibility}) lo ve más gente que ${main.repo} (${main.visibility}), y la issue publicaría ahí el texto del tema. Planéalo en un grupo de ${work.repo}.`,
+      visibilityUnread: (unread: string, repo: string): string =>
+        `no se pudo leer quién ve ${unread}, y la issue podría publicar el texto del tema: vuelve a intentarlo. Si ${repo} lo ve más gente que el repo principal, planéalo en un grupo de ${repo}.`,
       waits: (ids: string): string => `espera a: ${ids}.`,
-      hasIssue: (issue: number): string => `ya tiene issue: #${issue}.`,
-      done: (issue: number): string => `ya está hecho en la issue #${issue}.`,
-      discarded: (issue: number): string =>
-        `se descartó en la issue #${issue}; para retomarlo, reabre esa.`,
+      hasIssue: (issue: string): string => `ya tiene issue: ${issue}.`,
+      done: (issue: string): string => `ya está hecho en la issue ${issue}.`,
+      discarded: (issue: string): string =>
+        `se descartó en la issue ${issue}; para retomarlo, reabre esa.`,
     },
     parse: {
       unclosedFence:

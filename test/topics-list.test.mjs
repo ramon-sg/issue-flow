@@ -344,7 +344,7 @@ test("creatable says why not", () => {
     ["ghost", /does not exist/],
     ["broken", /docs\/topics\/broken\.md: /],
     ["inside", /docs\/topics\/bad-group: /],
-    ["far", /acme\/other.*groups of several repos/],
+    ["far", /could not read everything of acme\/other/],
   ]) {
     const r = topics(s, ["creatable", id]);
     assert.equal(r.status, 1, `${id}: ${r.all}`);

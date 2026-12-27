@@ -71,6 +71,22 @@ export function readPrs(
 }
 
 /**
+ * Keeps the issues of a repo that come from topics of another main repo, with their line as
+ * that one writes it. A line without repo is of the repo's own topics.
+ * @param issues - Those of the repo with the label of the topics.
+ * @param main - The main one, as `owner/repo`.
+ * @returns Those whose line names main.
+ * @example issuesOfMain(issues, "acme/widgets")
+ */
+export function issuesOfMain(issues: TopicIssue[], main: string): TopicIssue[] {
+  return issues.flatMap((issue) => {
+    const id = topicOfForeignIssue(issue.body, main);
+
+    return id === null ? [] : [{ ...issue, body: `Tema: \`${id}\`` }];
+  });
+}
+
+/**
  * Reads what a repo that is not the main one has of the topics of the main one.
  * @param repo - The one to read, as `owner/repo`.
  * @param main - The main one, as `owner/repo`.
@@ -96,19 +112,34 @@ export async function readOtherRepo(
   ]);
 
   return {
-    // NOTE: a line without repo is of its own topics, so only those naming main stay,
-    // written as the main repo writes them.
-    issues: listed.issues.flatMap((issue) => {
-      const id = topicOfForeignIssue(issue.body, main);
-
-      return id === null ? [] : [{ ...issue, body: `Tema: \`${id}\`` }];
-    }),
+    issues: issuesOfMain(listed.issues, main),
     prs: pulls.prs,
     concessions: concessions.files,
     concessionsUnread: concessions.unread,
     issuesCut: listed.truncated,
     prsCut: pulls.truncated,
   };
+}
+
+/**
+ * Asks GitHub whether a repo has a label, in any case.
+ * @param repo - `owner/repo`.
+ * @param name - As in GitHub.
+ * @returns True if it does.
+ * @throws GitHubError if GitHub fails.
+ * @example await hasLabel("acme/widgets", "topic")
+ */
+export async function hasLabel(repo: string, name: string): Promise<boolean> {
+  const path = `repos/${repo}/labels/${encodeURIComponent(name)}`;
+
+  try {
+    return (await ghGet(path)) !== null;
+  } catch (error) {
+    throw new GitHubError(
+      `could not read the labels of ${repo}: ${(error as Error).message}`,
+      0,
+    );
+  }
 }
 
 /** What the contents API says of a file or of an entry of a folder. */
@@ -257,8 +288,9 @@ const unreadPr = (number: number, why: string): GitHubError =>
  * @param path - Without a leading `/`.
  * @returns The answer; null on a 404.
  * @throws Error with why, in one line, if it could not be read.
+ * @example await ghGet("repos/acme/widgets")
  */
-async function ghGet(path: string): Promise<unknown> {
+export async function ghGet(path: string): Promise<unknown> {
   try {
     const { stdout } = await run("gh", ["api", "--method", "GET", path], {
       maxBuffer: MAX_ANSWER,

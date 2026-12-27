@@ -1,6 +1,6 @@
 /**
- * @file `issue-flow topics list | creatable | concessions`: the topics of the base branch
- * of origin and where each one stands on GitHub. Nothing is written, besides the fetch.
+ * @file `issue-flow topics list | concessions`: the topics of the base branch of origin and
+ * where each one stands on GitHub. Nothing is written, besides the fetch.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -8,7 +8,6 @@ import type { FlowConfig } from "../config.js";
 import { fromOrigin } from "../credentials.js";
 import { checkoutRoot, failure, locateRepo } from "../git.js";
 import { messages } from "../messages/index.js";
-import type { Messages } from "../messages/index.js";
 import { emitJson, type Output, warn } from "../output.js";
 import { dueConcessions } from "../topics/concessions.js";
 import { GitReadError, readTopicFiles } from "../topics/files.js";
@@ -22,7 +21,7 @@ import {
   renderList,
   type GroupConcession,
 } from "../topics/render.js";
-import { isForeign, readGroupRepos } from "../topics/repos.js";
+import { isForeign, readGroupRepos, type RepoState } from "../topics/repos.js";
 import { topicStatuses } from "../topics/status.js";
 import type { TopicIssue, TopicStatus } from "../topics/status.js";
 import {
@@ -55,7 +54,12 @@ export interface TopicsRun {
 export interface TopicsState {
   parsed: ParsedTopics;
   statuses: Map<string, TopicStatus>;
+  /** Those of the main repo. */
   issues: TopicIssue[];
+  /** What the other repos of the topics gave, by name. */
+  others: Map<string, RepoState>;
+  /** The content of each file of the topics folder, by its path. */
+  topicFiles: Map<string, string>;
   /** Those of every repo of the topics. */
   concessions: GroupConcession[];
   stubs: Stub[];
@@ -72,8 +76,9 @@ export interface TopicsState {
  * Says, after what is badly written, where the format is explained, if the skill of the
  * topics is in the checkout.
  * @param run - Where the command runs.
+ * @example nameGuide(run)
  */
-function nameGuide(run: TopicsRun): void {
+export function nameGuide(run: TopicsRun): void {
   const { out, cwd } = run;
   const root = checkoutRoot(cwd);
 
@@ -163,6 +168,8 @@ export async function readState(run: TopicsRun): Promise<TopicsState> {
     parsed,
     statuses: topicStatuses(topics, read.issues, pulls.prs, repo, others),
     issues: read.issues,
+    others,
+    topicFiles: files.topics,
     concessions: concessions.concessions,
     stubs: stubs.stubs,
     stubFiles: files.stubs,
@@ -416,139 +423,6 @@ export async function topicsList(
   );
 
   return problems.length > 0 ? 1 : 0;
-}
-
-/**
- * Why the state of a topic does not let its issue be created.
- * @param status - Where the topic stands.
- * @param t - What to say it with.
- * @returns The reason, or nothing if it is free.
- */
-function stateObstacle(status: TopicStatus, t: Messages["topics"]): string[] {
-  const issue = status.issue?.number ?? 0;
-  const { creatable } = t;
-
-  switch (status.state) {
-    case "free":
-      return [];
-    case "blocked":
-      return [creatable.waits(status.waitingFor.join(", "))];
-    case "with-issue":
-    case "in-progress":
-      return [creatable.hasIssue(issue)];
-    case "done":
-      return [creatable.done(issue)];
-    case "discarded":
-      return [creatable.discarded(issue)];
-    // NOTE: only a topic of another repo, refused for that; the warnings say why.
-    case "unread":
-      return [];
-  }
-}
-
-/**
- * Why a topic cannot be worked from this repo.
- * @param id - The id of the topic.
- * @param topics - Those of the base branch.
- * @param repo - The main one, as `owner/repo`.
- * @param t - What to say it with.
- * @returns The reason, or nothing if it is of this repo or there is no such topic.
- * @example foreignObstacles("connect-mac", topics, "acme/widgets", messages("es").topics)
- */
-// oxlint-disable-next-line eslint/max-params -- the same four as `obstacles`
-export function foreignObstacles(
-  id: string,
-  topics: Topic[],
-  repo: string,
-  t: Messages["topics"],
-): string[] {
-  return topics
-    .filter((topic) => topic.id === id && isForeign(topic, repo))
-    .map((topic) => t.creatable.otherRepo(id, topic.repo ?? ""));
-}
-
-/**
- * What is badly written in a topic or in its group: the issue would lack its goal.
- * @param id - The id of the topic.
- * @param state - What was read.
- * @returns One line for each problem, with its place.
- */
-function formatProblems(id: string, state: TopicsState): string[] {
-  const { topics, problems } = state.parsed;
-  const places = new Set(
-    topics
-      .filter((topic) => topic.id === id)
-      .flatMap(({ path, group }) =>
-        group === null ? [path] : [path, `${TOPICS_DIR}/${group}`],
-      ),
-  );
-
-  return problems
-    .filter(({ place }) => places.has(place))
-    .map(({ place, text }) => `${place}: ${text}`);
-}
-
-/**
- * Finds why the issue of a topic cannot be created: the guard against creating it twice,
- * too early or in the wrong repo.
- * @param id - The id of the topic.
- * @param state - What was read.
- * @param repo - The main one, as `owner/repo`.
- * @param t - What to say it with.
- * @returns The reasons; none if it is free and well written.
- * @example obstacles("connect-mac", state, "acme/widgets", messages("es").topics)
- */
-export function obstacles(
-  id: string,
-  state: TopicsState,
-  repo: string,
-  t: Messages["topics"],
-): string[] {
-  const status = state.statuses.get(id);
-
-  if (status === undefined) {
-    return state.parsed.groups.some((group) => group.id === id)
-      ? [t.creatable.isGroup(id)]
-      : [t.creatable.unknown(id)];
-  }
-
-  const named = state.parsed.topics.filter((topic) => topic.id === id);
-
-  return [
-    ...foreignObstacles(id, named, repo, t),
-    // NOTE: an issue number of another repo would be read as one of this repo.
-    ...(named.some((topic) => isForeign(topic, repo)) &&
-    status.state !== "blocked"
-      ? []
-      : stateObstacle(status, t)),
-    ...(state.issuesCut ? [t.creatable.issuesCut] : []),
-    ...formatProblems(id, state),
-  ];
-}
-
-/**
- * `topics creatable <id>`: says whether the issue of a topic can be created.
- * @param id - The id of the topic.
- * @param run - Where the command runs.
- * @returns 0 if it can; 1 with the reasons if not.
- * @throws GitReadError if git fails; GitHubError if GitHub does.
- * @example await topicsCreatable("connect-mac", run)
- */
-export async function topicsCreatable(
-  id: string,
-  run: TopicsRun,
-): Promise<number> {
-  const { out, repo } = run;
-  const state = await readState(run);
-  const reasons = obstacles(id, state, repo, out.t.topics);
-
-  for (const warning of state.warnings) warn(out, warning);
-  for (const reason of reasons) warn(out, reason);
-  if (formatProblems(id, state).length > 0) nameGuide(run);
-  if (reasons.length > 0) return 1;
-  out.stdout(`${out.t.topics.creatable.yes(id)}\n`);
-
-  return 0;
 }
 
 /**
