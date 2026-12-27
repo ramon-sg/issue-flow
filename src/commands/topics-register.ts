@@ -158,6 +158,8 @@ export async function topicsRegister(
   /**
    * Prints what was found.
    * @param told - It.
+   * @param told.outcome - As data.
+   * @param told.said - For a person.
    */
   const tell = ({ outcome, said }: Told): void => {
     if (options.json) emitJson(out, outcome);
