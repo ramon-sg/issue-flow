@@ -360,7 +360,9 @@ const REACHED = {
   "exit 255": "false && exit 255\ntrue\n",
   "an exec that only redirects": "exec 1>&2\necho hi\n",
   "an exec that reads from a file": "exec < /dev/null\necho hi\n",
-  "an exec with two redirections": 'exec >"out.log" 2>&1; echo hi\n',
+  "an exec with two redirections": "exec >out.log 2>&1\necho hi\n",
+  "an exec that closes a descriptor, with a comment":
+    "exec 3>&- # done\necho hi\n",
   "exit and exec in comments": "# exit 0\n  # exec other\necho hi\n",
   "a comment that ends in a backslash": "# one \\\necho hi\n",
   "an option with exit in its name": "git diff --exit-code\n",
@@ -389,6 +391,10 @@ const LEFT = {
     "exec after &&": "true && exec other\n",
     "exec after a redirection": "exec 2>&1 other\n",
     "a redirection, then exec": "exec 1>&2\nexec other\n",
+    "exec after a variable target": 'exec 2>${LOG} other "$@"\n',
+    "exec after a quoted variable target": 'exec 2>"${LOG}" other\n',
+    "exec after a target with a default": "exec 2>>${LOG:-/dev/null} other\n",
+    "exec after a target with a hash": "exec 2>log#1 other\n",
   },
   unfinished: {
     "an unclosed heredoc": "cat <<EOF\ntext\n",

@@ -54,9 +54,15 @@ const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
 const MAY_PASS =
   /(?<![\w$.-])exit(?![\w=.-])(?![ \t]+(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]\d?)(?=$|[\s;&|)}'"`#]))/mu;
 
-/** An `exec` that runs a command: any but one followed only by redirections. */
-const RUNS_INSTEAD =
-  /(?<![\w$.-])exec(?![\w=.-])(?!(?:[ \t]*\d*(?:>>|>&|<&|<>|>\||>|<)[ \t]*(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|<>()]+))+[ \t]*(?=$|[;&|)}#]))/mu;
+/** The word `exec`, as a command would have it. */
+const EXEC = /(?<![\w$.-])exec(?![\w=.-])/u;
+
+/**
+ * The only line with `exec` that goes on: it redirects to a descriptor or a plain path and
+ * runs nothing.
+ */
+const REDIRECT_ONLY =
+  /^[ \t]*exec(?:[ \t]*\d*(?:[<>]&(?:\d+|-)|(?:>>|>\||<>|>|<)[ \t]*[\w./-]+))+(?:[ \t]+(?:#.*)?)?$/u;
 
 /** The start of a heredoc; the second group is the word that closes it. */
 const HEREDOC = /(?<!<)<<(?!<)(-?)[ \t]*\\?["']?([^\s'";&|<>()\\]+)/gu;
@@ -185,8 +191,10 @@ function hasOpenHeredoc(code: string): boolean {
 }
 
 /**
- * Why a line added at the end of a hook might never run. It is no shell parser: it leaves
- * alone more than it must (an `exit` in a message counts), never less.
+ * Why a line added at the end of a hook might never run. It is no shell parser: it often
+ * leaves alone more than it must (an `exit` in a message counts), but it misses a top-level
+ * `return`, a sourced file that leaves, `kill $$`, and what was on a `#` line inside a
+ * string or a heredoc, which goes out with the comments.
  * @param text - The content of the pre-push.
  * @returns `shell` if it is not a sh script, `crlf` with Windows line endings, `leaves` if it
  * has an `exec` or an `exit` that may not block, `unfinished` if it ends inside a command,
@@ -206,7 +214,11 @@ export function hookObstacle(text: string): HookObstacle | null {
   // swallow the next line.
   const code = text.replaceAll(/^[ \t]*#.*$/gmu, "").replaceAll("\\\n", "");
 
-  if (MAY_PASS.test(code) || RUNS_INSTEAD.test(code)) return "leaves";
+  const runsInstead = code
+    .split("\n")
+    .some((line) => EXEC.test(line) && !REDIRECT_ONLY.test(line));
+
+  if (MAY_PASS.test(code) || runsInstead) return "leaves";
 
   return text.endsWith("\\\n") || text.endsWith("\\") || hasOpenHeredoc(code)
     ? "unfinished"
