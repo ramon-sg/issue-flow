@@ -84,6 +84,9 @@ const ENTRY_LIKE = /^ {0,3}###(?!#)/u;
 /** A numbered heading of another level: an entry gone wrong if none is open. */
 const WRONG_LEVEL = /^ {0,3}#{2,}\s*\d+[.)]/u;
 
+/** A numbered `##` heading: an entry that would be a section of its own. */
+const LEVEL_TWO = /^ {0,3}##\s*\d+[.)]/u;
+
 const NO_ENTRIES = /^Ningun[ao]\.$/u;
 const NUMBER = /^\d+$/u;
 const PRS = /^\[\d+(?:, ?\d+)*\]$/u;
@@ -272,8 +275,11 @@ function entryProblems(
       : sourceProblems(source, t)),
   ];
 
+  const misleveled = rest.filter((line) => LEVEL_TWO.test(line));
+
   return [
     ...(written === undefined ? [t.decisions.badHeading(heading.trim())] : []),
+    ...misleveled.map((line) => t.decisions.badHeading(line.trim())),
     ...problems.map((problem) =>
       t.decisions.inEntry(rule.title, expected, problem),
     ),
@@ -299,7 +305,7 @@ function sourceProblems(value: string, t: Messages["topics"]): string[] {
 }
 
 /**
- * Finds the fields written outside the two sections, where nothing reads them.
+ * Finds what is lost outside the two sections: fields, and numbered `##` headings.
  * @param lines - The file without its frontmatter nor code blocks.
  * @param t - The messages.
  * @returns One problem per line.
@@ -314,5 +320,10 @@ function outsideProblems(lines: string[], t: Messages["topics"]): string[] {
     return !inside;
   });
 
-  return strayFields(outside, t.decisions, NAMES);
+  return [
+    ...outside
+      .filter((line) => LEVEL_TWO.test(line))
+      .map((line) => t.decisions.badHeading(line.trim())),
+    ...strayFields(outside, t.decisions, NAMES),
+  ];
 }

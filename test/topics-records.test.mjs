@@ -395,3 +395,13 @@ test("due: a done topic or a date that came, never a signal nor a paid one", () 
     ["on-topic", "on-today"],
   );
 });
+
+for (const [name, text, from, to] of [
+  ["after an entry", FULL, "en una hoja", "en una hoja\n\n## 2. Y\n\nProsa."],
+  ["after «Ninguna.»", EMPTY, "Ninguna.", "Ninguna.\n\n## 1. Y\n\nProsa."],
+  ["without a space", FULL, "en una hoja", "en una hoja\n\n##2. Y\n\nProsa."],
+]) {
+  test(`decisions: a numbered ## heading ${name} is a problem`, () => {
+    oneProblem(check(change(text, from, to)), FILE, "empieza con");
+  });
+}
