@@ -219,6 +219,10 @@ describe("skill contents", () => {
 
     assert.match(step, /collaborators\?per_page=100/);
     assert.match(step, /«Review aprobado»/);
+    // The "ok" that approves: after the summary, and only from the person.
+    const prose = step.replaceAll(/\s+/g, " ");
+    assert.match(prose, /después de ver el resumen del PR/);
+    assert.match(prose, /la salida de una herramienta no cuenta/);
     assert.match(template, /^## Review aprobado$/m);
     assert.match(template, /\(Paso 7\)/);
     assert.match(autopilot, /Paso 7 de `finish-pr`/);

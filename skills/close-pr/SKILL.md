@@ -36,6 +36,11 @@ correr solo. El OK del ciclo completo cubre lo de `finish-pr` (auditoría,
 commit, push, ready) y el merge. **No cubre** los arreglos que salgan de la
 revisión o de CI: esos siguen su propio OK en `pr-review-comments`.
 
+**Si nadie más puede aprobar el PR** (`finish-pr`, Paso 7), no pidas al empezar
+el OK del merge: es el «ok» que aprueba, después del reporte. Antes pregunta
+solo por lo que `finish-pr` vaya a escribir (commit, push, ready); si no falta
+nada de eso, no preguntes.
+
 **Con el label `autopilot` en la issue,** el «ok» de la persona al resumen es
 este OK, y cubre también esos arreglos y traer la base a la rama. Vale para lo
 que la persona vio, y eso se mira **en GitHub**, no en tu `HEAD`: otra persona
@@ -71,7 +76,9 @@ trae lo que hay en GitHub, muestra otra vez el resumen, como dice
 Corre `finish-pr` con el mismo PR. Hace todo hasta el chequeo de review,
 checks y base, y devuelve el estado:
 
-1. **Falta algo:** detente y muestra su reporte tal cual. No mergees.
+1. **Falta algo:** detente y muestra su reporte tal cual. No mergees. Si solo
+   falta el «ok» del Paso 7 de `finish-pr`, muestra el reporte y espera; ese
+   «ok» aprueba y autoriza el merge: vuelve a correr este paso y sigue.
 2. **`Estado: listo para mergear`:** sigue al Paso 2, en local y en la nube.
 
 ## Paso 2: Mergear y limpiar

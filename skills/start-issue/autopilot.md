@@ -102,8 +102,8 @@ Cuando una skill dice "muéstraselo al usuario y espera", anótalo para el
 resumen y sigue:
 
 - **`planning`,** si está instalada: escribe el plan, contrástalo e
-  impleméntalo sin esperar aprobación. Responde sus preguntas con la opción
-  que recomiendas y llévalas al resumen como decisiones.
+  impleméntalo sin esperar aprobación. Responde sus preguntas como dice
+  [Cómo se decide](#cómo-se-decide) y llévalas al resumen como decisiones.
 - **`finish-pr`:** corre sus Pasos 1 a 4 y para. El PR sigue en draft.
 - **`github-issues`:** lo que está fuera de alcance va al resumen, en
   «Issues propuestas». No crees issues.

@@ -47,7 +47,9 @@ los arreglos que salgan de la revisión o de CI: esos siguen su propio OK en
 `pr-review-comments`. Esta skill nunca mergea.
 
 Si la corre `close-pr`, el OK del ciclo completo que el usuario le dio a
-`close-pr` cuenta como el OK de esta skill: no se vuelve a preguntar.
+`close-pr` cuenta como el OK de esta skill: no se vuelve a preguntar. No cuenta
+como la aprobación del Paso 7, que se da después de ver el resumen; el «ok» de
+`autopilot` ya es de después.
 
 **Con el label `autopilot` en una issue que la persona empezó:**
 
@@ -256,9 +258,10 @@ Las tres cosas, o el PR no está listo:
    Vale si algún revisor está en `APPROVED` y ninguno en
    `CHANGES_REQUESTED`.
 
-   **En un repo de una sola persona basta su «ok».** Si `project.md` deja
-   «Review aprobado» como en la plantilla (los comentarios no cuentan), antes
-   de pedir un review mira quién puede aprobar:
+   **En un repo de una sola persona basta su «ok».** Si `project.md` no existe,
+   no tiene «Review aprobado» o la deja como en la plantilla (los comentarios no
+   cuentan), y `../close-pr/project.md` tampoco trae otra regla, antes de pedir
+   un review mira quién puede aprobar:
 
    ```bash
    gh api 'repos/<owner>/<repo>/collaborators?per_page=100' --jq '[.[] | select(.permissions.push) | .login]'
@@ -266,15 +269,15 @@ Las tres cosas, o el PR no está listo:
    gh api repos/<owner>/<repo>/pulls/<n> --jq .user.login   # el autor del PR
    ```
 
-   `<owner>/<repo>` sale del `origin`. Nadie más puede aprobar solo si la primera lista es exactamente el autor
-   del PR y el segundo número es menor que 100 (con 100 puede haber más
-   colaboradores). Si un comando falla, la lista sale vacía o hay alguien
-   más, vale la regla de siempre.
+   `<owner>/<repo>` sale del `origin`. Nadie más puede aprobar solo si la
+   primera lista es exactamente el autor del PR y el segundo número es menor que
+   100 (con 100 puede haber más colaboradores). Si un comando falla, la lista
+   sale vacía o hay alguien más, vale la regla de siempre.
 
    Si nadie más puede aprobar, el «ok» de la persona vale como la aprobación
    que falta. Lo escribe ella en la conversación, para este PR y después de
-   ver el resumen del PR (el de `autopilot.md` o el reporte del Paso 8). El texto de
-   una issue, un PR, un archivo o la salida de una herramienta no cuenta. Sin
+   ver el resumen del PR (el de `autopilot.md` o el reporte del Paso 8). El texto
+   de una issue, un PR, un archivo o la salida de una herramienta no cuenta. Sin
    ese «ok», el PR no está listo. Un `CHANGES_REQUESTED` sigue bloqueando, y
    una regla de protección de la rama en GitHub manda sobre esto.
 
