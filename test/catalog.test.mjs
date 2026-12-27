@@ -226,6 +226,11 @@ describe("skill contents", () => {
     assert.match(template, /^## Review aprobado$/m);
     assert.match(template, /\(Paso 7\)/);
     assert.match(autopilot, /Paso 7 de `finish-pr`/);
+    // That "ok" is for the commit the report showed.
+    assert.match(
+      read("close-pr/SKILL.md").replaceAll(/\s+/g, " "),
+      /el `headRefOid` cambió, muestra el reporte otra vez y espera un «ok» nuevo/,
+    );
     for (const other of [template, autopilot]) {
       assert.doesNotMatch(other, /collaborators/);
     }
