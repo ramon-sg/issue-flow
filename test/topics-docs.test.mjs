@@ -19,7 +19,6 @@ import { fileURLToPath } from "node:url";
 import { shortcutOf } from "@ramon-sg/eslint-plugin/shortcuts";
 import { suggestedSlug } from "../dist/branch-name.js";
 import { messages } from "../dist/messages/index.js";
-import { hasMark } from "../dist/pr-marks.js";
 import { parseConcessions } from "../dist/topics/concessions.js";
 import {
   decisionProblems,
@@ -140,12 +139,6 @@ test("the issue in the skill gives its topic and its slug", () => {
 
   assert.equal(topicOfIssue(body), "list-screen");
   assert.equal(suggestedSlug(body), "list-screen");
-});
-
-test("no skill writes a mark of a PR that would count", () => {
-  for (const file of ["autopilot.md", "SKILL.md"]) {
-    assert.ok(hasMark(read(`skills/start-issue/${file}`), null, ""));
-  }
 });
 
 test("the new guides are not themselves shortcuts for `topics check`", () => {

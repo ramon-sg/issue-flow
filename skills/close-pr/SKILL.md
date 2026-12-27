@@ -43,7 +43,7 @@ después son solo arreglos de la revisión o de la CI, o la base traída a la
 rama:
 
 ```bash
-github-rest pr view <n> | jq -r .body | grep -o 'issue-flow:ready sha=[0-9a-f]*' | tail -1
+github-rest pr view <n> | jq -r .body | head -1 | grep -x '<!-- issue-flow:ready sha=[0-9a-f]* -->[[:space:]]*'
 git log --oneline <sha>..HEAD
 ```
 

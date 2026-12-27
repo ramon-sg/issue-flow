@@ -127,7 +127,7 @@ test("shows the state of each topic and counts the free and done ones", () => {
     number: 20,
     branch: "feat/12-taken",
     sha: "abc",
-    body: "Closes #12\n\n<!-- issue-flow:ready sha=abc -->",
+    body: "<!-- issue-flow:ready sha=abc -->\n\nCloses #12",
   });
 
   const r = topics(s, ["list"]);

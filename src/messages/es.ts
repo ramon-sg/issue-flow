@@ -71,9 +71,9 @@ si no se pierde nada: ni con cambios donde está checked out, ni con commits que
 tenga). session es el hook SessionStart de Claude Code.
 
 pr mark pone en el PR abierto de la rama la marca de que te espera (ready, terminado, o
-blocked, detenido) o la quita (clear). La marca vale solo para el commit del PR en GitHub.
-ready pide que HEAD sea ese commit, corre antes topics check --committed --strict y no marca
-si falla; blocked no necesita push.
+blocked, detenido) o la quita (clear). La marca es la primera línea del cuerpo y vale solo
+para el commit del PR en GitHub. ready pide que HEAD sea ese commit, corre antes topics
+check --committed --strict y no marca si falla; blocked no necesita push.
 
 pr worktree crea (o reutiliza) un worktree en la rama de un PR, para revisarlo y corregirlo;
 con --, ejecuta el comando ahí (Claude si no das ninguno). adapter es lo que ejecutan Orca y
@@ -728,7 +728,7 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       notPushed: (number: number): string =>
         `HEAD no es el commit del PR #${number} en GitHub: falta el push (o traer lo que hay allá). No se marcó.`,
       unpushed: (number: number): string =>
-        `hay commits sin push: la marca queda en el commit que el PR #${number} tiene en GitHub.`,
+        `HEAD no es el commit del PR #${number}: la marca queda en el commit que está en GitHub.`,
       several: (number: number, others: string): string =>
         `la rama tiene más PR abiertos (${others}): se marca el más nuevo, #${number}.`,
       dirty:

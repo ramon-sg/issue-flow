@@ -146,7 +146,8 @@ Si algo cambió después de la máquina, vuelve a pasar por ella antes del push.
 ## El resumen
 
 Escríbelo primero en el cuerpo del PR, que conserva `Closes` o `Part of`, la
-URL de la issue y la marca de `finish-pr`. Después:
+URL de la issue y la marca de `finish-pr`. La de `issue-flow pr mark` es la
+primera línea: si ya está, escribe debajo de ella. Después:
 
 ```bash
 issue-flow pr mark ready

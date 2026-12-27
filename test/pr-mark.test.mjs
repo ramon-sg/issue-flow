@@ -90,7 +90,7 @@ test("ready marks the open PR of the branch with its commit and keeps the body b
 
   fine(r);
   assert.match(r.out, /#900/);
-  assert.equal(bodyOf(s), `${BODY}\r\n\r\n${mark("ready", head(s))}`);
+  assert.equal(bodyOf(s), `${mark("ready", head(s))}\r\n\r\n${BODY}`);
   assert.equal(s.writes().length, 1);
 });
 
@@ -103,7 +103,7 @@ test("running it twice writes once; blocked replaces it and clear gives the body
   assert.deepEqual(s.writes(), []);
 
   fine(run(s, ["blocked"]));
-  assert.equal(bodyOf(s), `${BODY}\r\n\r\n${mark("blocked", head(s))}`);
+  assert.equal(bodyOf(s), `${mark("blocked", head(s))}\r\n\r\n${BODY}`);
 
   fine(run(s, ["clear"]));
   assert.equal(bodyOf(s), BODY);
@@ -152,7 +152,7 @@ test("blocked and clear do not run the check", () => {
   const s = sandbox({ record: false });
 
   fine(run(s, ["blocked"]));
-  assert.equal(bodyOf(s), `${BODY}\r\n\r\n${mark("blocked", head(s))}`);
+  assert.equal(bodyOf(s), `${mark("blocked", head(s))}\r\n\r\n${BODY}`);
   fine(run(s, ["clear"]));
   assert.equal(bodyOf(s), BODY);
 });
@@ -161,7 +161,7 @@ test("in a repo without topics, ready marks", () => {
   const s = sandbox({ topics: false });
 
   fine(run(s, ["ready"]));
-  assert.ok(bodyOf(s).endsWith(mark("ready", head(s))));
+  assert.ok(bodyOf(s).startsWith(mark("ready", head(s))));
 });
 
 test("without an open PR it fails, and an open one hidden by a newer closed one is found", () => {
@@ -174,7 +174,7 @@ test("without an open PR it fails, and an open one hidden by a newer closed one 
   s.world.pulls[0].state = "open";
   s.pull({ number: 901, branch: BRANCH, state: "closed", sha: head(s) });
   fine(run(s, ["ready"]));
-  assert.ok(bodyOf(s).endsWith(mark("ready", head(s))));
+  assert.ok(bodyOf(s).startsWith(mark("ready", head(s))));
   assert.equal(bodyOf(s, 901), "");
 });
 
@@ -186,7 +186,7 @@ test("a commit that is not on GitHub is not marked: the push is missing", () => 
   assert.deepEqual(s.writes(), []);
 
   // Removing a mark puts none on a commit, so it needs no push.
-  s.world.pulls[0].body = `A\n\n${mark("blocked", "abc")}`;
+  s.world.pulls[0].body = `${mark("blocked", "abc")}\n\nA`;
   fine(run(s, ["clear"]));
   assert.equal(bodyOf(s), "A");
 });
@@ -196,7 +196,7 @@ test("what others did to the PR meanwhile is kept, and a new commit is not marke
   s.world.pulls[0].afterList = { body: "Edited meanwhile." };
 
   fine(run(s, ["ready"]));
-  assert.equal(bodyOf(s), `Edited meanwhile.\n\n${mark("ready", head(s))}`);
+  assert.equal(bodyOf(s), `${mark("ready", head(s))}\n\nEdited meanwhile.`);
 
   s.world.pulls[0].body = BODY;
   s.world.pulls[0].afterList = { sha: "f".repeat(40) };
@@ -209,7 +209,7 @@ test("it runs from a subfolder and from a linked worktree", () => {
   const s = sandbox();
 
   fine(run(s, ["ready"], { cwd: join(s.main, "src") }));
-  assert.ok(bodyOf(s).endsWith(mark("ready", head(s))));
+  assert.ok(bodyOf(s).startsWith(mark("ready", head(s))));
 
   const linked = join(s.tmp, "linked");
   s.git(s.main, "checkout", "-q", "main");
@@ -270,8 +270,8 @@ test("blocked needs no push: it marks the commit GitHub has and warns", () => {
   const r = run(s, ["blocked"]);
 
   fine(r);
-  assert.match(r.err, /not pushed/i);
-  assert.equal(bodyOf(s), `${BODY}\r\n\r\n${mark("blocked", pushed)}`);
+  assert.match(r.err, /HEAD is not the commit/i);
+  assert.equal(bodyOf(s), `${mark("blocked", pushed)}\r\n\r\n${BODY}`);
 });
 
 test("blocked takes the commit of the read made before writing", () => {
@@ -281,46 +281,86 @@ test("blocked takes the commit of the read made before writing", () => {
 
   fine(run(s, ["blocked"]));
 
-  assert.ok(bodyOf(s).endsWith(mark("blocked", sha)));
+  assert.ok(bodyOf(s).startsWith(mark("blocked", sha)));
 });
 
-test("a mark that is quoted, inline or in a fence, is text", () => {
-  const quoted = mark("ready", "abc");
-
-  for (const body of [
-    `Write \`${quoted}\` at the end.`,
-    `> ${quoted}`,
-    `\`\`\`html\n${quoted}\n\`\`\``,
-    `~~~~\r\n~~~\r\n${quoted}\r\n~~~~`,
-    `  \`\`\`\n${quoted}\n`,
-  ]) {
-    assert.equal(attentionOf(body, "abc"), null, body);
-    assert.equal(withMark(body, null, "abc"), body);
-    assert.equal(hasMark(body, null, "abc"), true, body);
-    assert.equal(attentionOf(withMark(body, "blocked", "d"), "d"), "blocked");
-  }
-});
-
-test("a mark alone on its line counts, with spaces around and after a closed fence", () => {
-  const body = `\`\`\` x \`\`\`\n\`\`\`\ncode\n\`\`\`\n  ${mark("ready", "abc")}  `;
-
-  assert.equal(attentionOf(body, "abc"), "ready");
-  assert.equal(hasMark(body, "ready", "abc"), true);
-});
-
-test("removing a mark eats the blank line before it only at the end or before another", () => {
+test("only the first line is a mark: anywhere else it is text", () => {
   const written = mark("ready", "abc");
 
-  for (const [body, rest] of [
-    [`A\n\n${written}\nB`, "A\n\nB"],
-    [`A\r\n\r\n${written}\r\nB`, "A\r\n\r\nB"],
-    [`A\n\n${written}\n\nB`, "A\n\nB"],
-    [`A\n\n${written}\n`, "A\n"],
-    [`A\n${written}\nB`, "A\nB"],
-    [`A\n\n${written}\n\n${written}`, "A"],
+  for (const body of [
+    `Text\n${written}`,
+    `\n${written}`,
+    ` ${written}`,
+    `${written} and more`,
+    `> ${written}`,
+    `\`\`\`\r\n${written}\r\n\`\`\``,
   ]) {
-    assert.equal(withMark(body, null, "abc"), rest, JSON.stringify(body));
+    assert.equal(attentionOf(body, "abc"), null, body);
+    assert.equal(hasMark(body, null, "abc"), true, body);
+    assert.equal(withMark(body, null, "abc"), body);
   }
+  for (const body of [written, `${written}  \r\nText`, `${written}\r`]) {
+    assert.equal(attentionOf(body, "abc"), "ready", body);
+    assert.equal(hasMark(body, "ready", "abc"), true, body);
+  }
+});
+
+// A generator with a seed, so that a body that fails can be had again.
+function random(seed) {
+  let state = seed;
+  return (below) => {
+    state = (state * 48_271) % 2_147_483_647;
+    return state % below;
+  };
+}
+
+test("on any body, clear after ready gives back the same bytes", () => {
+  const pieces = [
+    "",
+    "  ",
+    "Text",
+    "Closes #214",
+    "```",
+    "~~~~",
+    `  ${mark("ready", "abc")}`,
+    `> ${mark("blocked", "abc")}`,
+    `\`${mark("ready", "abc")}\``,
+  ];
+  const next = random(7);
+
+  for (let round = 0; round < 2000; round += 1) {
+    const eol = next(2) === 0 ? "\n" : "\r\n";
+    const lines = Array.from(
+      { length: next(7) },
+      () => pieces[next(pieces.length)],
+    );
+    // A mark further down is text too; on the first line it would be replaced.
+    if (next(2) === 0) lines.push("", mark("ready", "abc"));
+    if (lines[0]?.startsWith("<!--")) lines.unshift("");
+    const body = lines.join(eol) + eol.repeat(next(3));
+
+    const marked = withMark(body, "ready", "abc");
+    const again = withMark(marked, "blocked", "def");
+
+    const said = JSON.stringify(body);
+    assert.equal(attentionOf(marked, "abc"), "ready", said);
+    assert.equal(attentionOf(again, "def"), "blocked", said);
+    assert.equal(attentionOf(again, "abc"), null, said);
+    assert.equal(withMark(marked, null, "abc"), body, said);
+    assert.equal(withMark(again, null, "def"), body, said);
+  }
+});
+
+test("of two marks in a row on top, the first counts and is the one changed", () => {
+  const second = mark("blocked", "abc");
+  const body = `${mark("ready", "abc")}\n${second}\nText`;
+
+  assert.equal(attentionOf(body, "abc"), "ready");
+  assert.equal(withMark(body, null, "abc"), `${second}\nText`);
+  assert.equal(
+    withMark(body, "ready", "def"),
+    `${mark("ready", "def")}\n\n${second}\nText`,
+  );
 });
 
 test("of several open PRs of the branch it marks the newest and names the others", () => {

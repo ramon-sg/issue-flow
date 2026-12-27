@@ -163,7 +163,7 @@ github-rest pr edit <n> --body-file <archivo>
 
 Deja el cuerpo al día: qué cambia y cómo se probó, con el comando y su
 salida. Conserva `Closes`, la URL de la issue, la marca del Paso 4 y, si está,
-la de `issue-flow pr mark`.
+la de `issue-flow pr mark`, que va en la primera línea y solo ahí cuenta.
 
 Mira primero si sigue en draft (`pr view` lo lee por REST, también en la
 nube):

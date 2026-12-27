@@ -249,7 +249,7 @@ for (const [body, expected] of [
 
 test("a mark counts only for the last commit", () => {
   const body = withMark("Closes #7", "ready", "abc");
-  assert.equal(body, "Closes #7\n\n<!-- issue-flow:ready sha=abc -->");
+  assert.equal(body, "<!-- issue-flow:ready sha=abc -->\n\nCloses #7");
   assert.equal(attentionOf(body, "abc"), "ready");
   assert.equal(attentionOf(body, "def"), null);
   assert.equal(
@@ -268,15 +268,4 @@ test("an empty body gets only the mark, and a quoted example is not one", () => 
   );
   assert.equal(attentionOf(example, "<commit>"), null);
   assert.equal(withMark(example, null, "abc"), example);
-});
-
-test("every old mark goes, wherever it is, and the one of the head is read", () => {
-  const body =
-    "<!-- issue-flow:ready sha=old -->\r\n\r\nText\r\n\r\n<!-- issue-flow:blocked sha=abc -->\r\n";
-
-  assert.equal(attentionOf(body, "abc"), "blocked");
-  assert.equal(
-    withMark(body, "ready", "def"),
-    "\r\n\r\nText\r\n\r\n\r\n<!-- issue-flow:ready sha=def -->",
-  );
 });
