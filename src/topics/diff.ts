@@ -13,6 +13,8 @@ export interface AddedLine {
   path: string;
   line: number;
   text: string;
+  /** Whether the same file loses this line: moved or reindented, it is nothing new. */
+  old?: boolean;
 }
 
 /** A file the branch adds or changes. */
@@ -31,7 +33,6 @@ export interface Range {
 
 /** What goes before `diff`, for the attributes and pathspecs of the person. */
 const GLOBAL = [
-  "--no-literal-pathspecs",
   "-c",
   "core.quotePath=false",
   "-c",
@@ -66,9 +67,6 @@ const ATTR_FIELDS = 3;
 
 /** An escaped byte: three octal digits. */
 const OCTAL_LENGTH = 3;
-
-/** The exit code of a git that gives up. */
-const PAST_LINK = 128;
 
 /** How much of a file git looks at to call it binary. */
 const BINARY_PROBE = 8000;
@@ -176,21 +174,45 @@ function consume(hunk: Hunk, text: string): boolean {
 }
 
 /**
+ * Marks the added lines that the same file loses: each removed one pays for one.
+ * @param added - All the added lines.
+ * @param removed - How many times each file loses a line, by path and trimmed text.
+ * @returns The lines, the moved ones marked as old.
+ */
+function paid(added: AddedLine[], removed: Map<string, number>): AddedLine[] {
+  return added.map((line) => {
+    const key = `${line.path}\0${line.text.trim()}`;
+    const left = removed.get(key) ?? 0;
+
+    if (left === 0) return line;
+    removed.set(key, left - 1);
+
+    return { ...line, old: true };
+  });
+}
+
+/**
  * Takes the added lines out of a patch.
  * @param patch - As `git diff -U0` writes it.
  * @returns Each one with its file and number.
  */
 function patchLines(patch: string): AddedLine[] {
   const added: AddedLine[] = [];
+  const removed = new Map<string, number>();
   const hunk: Hunk = { line: 0, removals: 0, additions: 0 };
   let path: string | null = null;
 
   for (const text of patch.split("\n")) {
     if (consume(hunk, text)) {
-      if (path !== null && text.startsWith("+")) {
-        const written = text.slice(1).replace(/\r$/u, "");
+      if (path === null) continue;
+      const written = text.slice(1).replace(/\r$/u, "");
 
+      if (text.startsWith("+")) {
         added.push({ path, line: hunk.line - 1, text: written });
+      } else if (text.startsWith("-")) {
+        const key = `${path}\0${written.trim()}`;
+
+        removed.set(key, (removed.get(key) ?? 0) + 1);
       }
     } else if (text.startsWith("+++ ")) {
       path = headerPath(text.slice("+++ ".length));
@@ -205,7 +227,7 @@ function patchLines(patch: string): AddedLine[] {
     }
   }
 
-  return added;
+  return paid(added, removed);
 }
 
 /**
@@ -416,6 +438,7 @@ export function pathsOf(
   const files = filesOf(root, ref, t);
 
   const names = new Set<string>();
+  const leaves = new Set(files);
 
   for (const file of files) {
     const parts = file.split("/");
@@ -426,16 +449,45 @@ export function pathsOf(
   }
 
   /**
+   * Tells whether a path goes on past a link or into a submodule, where there is no
+   * telling what it holds.
+   * @param path - From the root.
+   * @returns True if one of its folders is either.
+   */
+  const beyond = (path: string): boolean => {
+    const parts = path.split("/");
+
+    return parts.slice(1).some((_part, index) => {
+      const folder = parts.slice(0, index + 1).join("/");
+      const stats = lstatSync(join(root, folder), { throwIfNoEntry: false });
+
+      // NOTE: git lists a folder as one entry only when it is another repo.
+      return (
+        stats !== undefined &&
+        (stats.isSymbolicLink() || (stats.isDirectory() && leaves.has(folder)))
+      );
+    });
+  };
+
+  /**
    * Tells whether git ignores a path, there or not.
    * @param path - From the root.
    * @returns True if the ignore files of the repo match it.
+   * @throws What is not a git error.
    */
   const ignored = (path: string): boolean => {
     const own = [...GLOBAL, "-c", "core.excludesFile=/dev/null"];
     const query = [...own, "check-ignore", "--no-index", "--", path];
 
-    // NOTE: it exits 1 for what is not ignored and 128 for what is past a link.
-    return read(root, query, t, { fine: [0, 1, PAST_LINK] }).length > 0;
+    try {
+      // NOTE: it exits 1 for what is not ignored.
+      return read(root, query, t, { fine: [0, 1] }).length > 0;
+    } catch (error) {
+      // NOTE: it cannot tell, as of what is past a link: that is not reported.
+      if (!(error instanceof GitReadError)) throw error;
+
+      return true;
+    }
   };
 
   // NOTE: a file is often cited from the folder of its package, or by its name alone.
@@ -443,5 +495,6 @@ export function pathsOf(
     names.has(path) ||
     files.some((file) => file.endsWith(`/${path}`)) ||
     (!path.includes("/") && files.some((file) => basename(file) === path)) ||
+    beyond(path) ||
     ignored(path);
 }

@@ -890,7 +890,7 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       unnamed: (name: string): string =>
         `does not name "${name}", which the branch adds or changes: write it in backticks (a path also counts by its folder, ending in "/").`,
       missingSource: (path: string): string =>
-        `a decision cites "${path}" as its source and there is no such file: fix the path.`,
+        `a decision cites "${path}" as its source and there is no such file: fix the path, or drop the backticks if it is no file (without them it is not read as one).`,
       badPackageJson: (path: string, why: string): string =>
         `${path} is not valid JSON and its dependencies were not checked: ${why}`,
       tooLarge: (path: string): string => `${path} is too large to read.`,

@@ -64,9 +64,19 @@ export function read(
   options: { input?: string; fine?: number[] } = {},
 ): Buffer {
   const { input, fine = [0] } = options;
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: "0",
+  };
+
+  // NOTE: they would change what the pathspecs given here match.
+  for (const name of ["GLOB", "NOGLOB", "ICASE", "LITERAL"]) {
+    delete env[`GIT_${name}_PATHSPECS`];
+  }
+
   const run = spawnSync("git", args, {
     cwd: root,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    env,
     input,
     maxBuffer: MAX_OUTPUT,
   });

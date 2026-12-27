@@ -2,7 +2,7 @@
 // adds, and the files its decisions cite. Literal shortcuts are built in parts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   missingSources,
@@ -10,6 +10,7 @@ import {
   shortcutProblems,
   unnamedChanges,
 } from "../dist/topics/diff-rules.js";
+import { parseConfig } from "../dist/config.js";
 import { messages } from "../dist/messages/index.js";
 import { startSandbox } from "./start-helpers.mjs";
 
@@ -440,4 +441,179 @@ test("rule 11: a topic may cite what it deletes or renames", () => {
 
   commit(s, { [DECISIONS]: entry("`src/nope.ts`") });
   fails(check(s), /src\/nope\.ts/);
+});
+
+// Fix round 1.
+
+const sourced = (source) =>
+  `## Decisiones\n\n### 1. A\n\n- Fuente: código — ${source}\n- Decidió: ana\n`;
+
+test("decisionPaths: ./ and a last / are normalised, spaces and backslashes are invalid", () => {
+  const read = (decisionPaths) =>
+    parseConfig({ topics: { decisionPaths } }).topics.decisionPaths;
+  assert.deepEqual(read(["./db/**", "**/migrations/", "./a/"]), [
+    "db/**",
+    "**/migrations/**",
+    "a/**",
+  ]);
+  for (const bad of [" db/**", "db/** ", "db\\migrations\\**", "./", ".//a"])
+    assert.throws(() => read([bad]), /topics\.decisionPaths/, bad);
+});
+
+test("rule 11: words of code in backticks are not files", () => {
+  const repo = new Set(["src", "src/cart.ts", "app", "docs"]);
+  const missing = (source) =>
+    missingSources("x", sourced(source), (path) => repo.has(path), t).map(
+      ({ text }) => text,
+    );
+
+  for (const source of [
+    "`process.env` y `res.json`, con `Node.js`",
+    "`application/json`, `text/html`, `origin/main` y `release/1.x`",
+    "`github.com/acme/widgets` y `acme.io/docs/a.md`",
+    "`src/cart.ts@abc1234`, `src/cart.ts:12`, `src/cart.ts:12-20`",
+    "`src/cart.ts:1,4` y `src/cart.ts@abc1234:3`",
+    "los `.ts`, `.test.ts` y `.env`; `user.id`, `el.css`, `mutex.lock`",
+    "`res.json()` y `require('./x.js')`",
+  ])
+    assert.deepEqual(missing(source), [], source);
+  for (const file of [
+    "src/nope",
+    "src/nope.ts",
+    "nope/a.ts",
+    "nope.ts",
+    "nope.md",
+    "package.json",
+    "tsconfig.base.json",
+    ".oxlintrc.json",
+    "app/(shop)/nope.tsx",
+    "app/[id]/nope.tsx",
+  ])
+    assert.equal(missing(`\`${file}\``).length, 1, file);
+  assert.match(missing("`nope.ts`")[0], /comillas invertidas/);
+});
+
+test("a split skip is joined however long its body is", () => {
+  const body = (lines) => [
+    `${SKIP}(`,
+    '  "a long title", // #42',
+    "  async () => {",
+    ...Array.from(
+      { length: lines },
+      (_, i) => `    step${i}("${"x".repeat(40)}");`,
+    ),
+    "  },",
+    ");",
+  ];
+  for (const lines of [8, 300, 600])
+    assert.deepEqual(shortcutProblems(block(...body(lines)), t), [], lines);
+
+  for (const lines of [8, 300, 600]) {
+    const bare = body(lines).map((text) => text.replace(" // #42", ""));
+    assert.equal(shortcutProblems(block(...bare), t).length, 1, lines);
+  }
+});
+
+test("rule 10: an alias is the package it brings", () => {
+  const json = (a) => JSON.stringify({ dependencies: { a } });
+  assert.deepEqual(newDependencies(json("1"), json("npm:other@1")), ["other"]);
+  assert.deepEqual(newDependencies(json("1"), json("npm:@o/p@^2")), ["@o/p"]);
+  assert.deepEqual(newDependencies(null, json("npm:other")), ["other"]);
+});
+
+test("rule 10: what only a code block says names nothing", () => {
+  for (const fence of ["```", "~~~"])
+    assert.equal(
+      unnamedChanges("x", `${fence}json\n{"zod": "1"}\n${fence}\n`, ["zod"], t)
+        .length,
+      1,
+    );
+});
+
+test("rule 10: a path led by / or ./ names it, a dependency is not led by /", () => {
+  const named = (text, change) =>
+    unnamedChanges("x", text, [change], t).length === 0;
+  assert.ok(named(`[ci](/${WORKFLOW})`, WORKFLOW));
+  assert.ok(named(`./${WORKFLOW}`, WORKFLOW));
+  assert.ok(!named(`a/${WORKFLOW}`, WORKFLOW));
+  assert.ok(!named("GET /zod", "zod"));
+});
+
+test("rule 10: a package.json broken in main counts as empty, a deleted one is skipped", () => {
+  const broken = "fixtures/broken/package.json";
+  const s = sandbox({ [broken]: "{ nope" });
+  commit(s, { [broken]: '{"name":"f"}' });
+  fine(check(s));
+  commit(s, { [broken]: '{"name":"f","dependencies":{"zod":"1"}}' });
+  fails(check(s), /zod/);
+  commit(s, { [broken]: null });
+  fine(check(s));
+});
+
+test("rule 11: what is past a link or inside a submodule is not reported", () => {
+  const s = sandbox({ "real/x.ts": "1\n" });
+  symlinkSync("real", join(s.main, "link"));
+  commit(s, {});
+  s.git(
+    s.main,
+    ...["-c", "protocol.file.allow=always", "submodule", "add", "-q"],
+    s.origin,
+    "vendor/lib",
+  );
+  const entry = (files) =>
+    decisions().replace(
+      "Ninguna.",
+      `### 1. A\n\n- Fuente: código — ${files}\n- Decidió: ana`,
+    );
+  commit(s, {
+    [DECISIONS]: entry("`link/x.ts`, `vendor/lib/docs/nope.md`"),
+  });
+  fine(check(s));
+  fine(check(s, []));
+});
+
+test("rule 8: an old shortcut only reindented is not new", () => {
+  const old = `function f() {\n  return 1; // ${TODO}: old\n}\n`;
+  const s = sandbox({ "src/a.js": old });
+  const wrapped = `if (x) {\n  function f() {\n    return 1; // ${TODO}: old\n  }\n}\n`;
+  commit(s, { "src/a.js": wrapped });
+  fine(check(s));
+
+  // NOTE: each removed line pays for one added line, and only in its own file.
+  commit(s, {
+    "src/a.js": `${wrapped}// ${TODO}: two\nreturn 1; // ${TODO}: old\n`,
+    "src/b.js": `return 1; // ${TODO}: old\n`,
+  });
+  const r = check(s);
+  fails(r, /^src\/a\.js:6: /m, /^src\/a\.js:7: /m, /^src\/b\.js:1: /m);
+  assert.equal(r.err.trim().split("\n").length, 3, r.err);
+});
+
+test("a line that only moved is not reported, and still closes a split skip", () => {
+  const moved = (line) => ({ ...line, old: true });
+  assert.deepEqual(shortcutProblems([moved(at(`// ${TODO}: old`))], t), []);
+
+  const [open, condition, reason, close] = block(
+    `${SKIP}(`,
+    "  !x,",
+    '  "needs x",',
+    ");",
+  );
+  const lines = [open, condition, moved(reason), moved(close)];
+  assert.deepEqual(shortcutProblems(lines, t), []);
+});
+
+test("the pathspec settings of the environment change nothing", () => {
+  const s = sandbox();
+  commit(s, {
+    [WORKFLOW]: "on: push\n",
+    "a/package.json": '{"dependencies":{"zod":"1"}}',
+  });
+  const plain = check(s);
+  fails(plain, /ci\.yml/, /zod/);
+  for (const name of ["LITERAL", "GLOB", "NOGLOB", "ICASE"]) {
+    const env = { [`GIT_${name}_PATHSPECS`]: "1" };
+    const r = s.cli(["topics", "check", "--committed", "--strict"], { env });
+    assert.equal(r.err, plain.err, name);
+  }
 });

@@ -18,8 +18,14 @@ const DEPENDENCY_SECTIONS = [
   "optionalDependencies",
 ];
 
-/** How many lines a split skip may take: the body of a test is longer. */
-const MAX_JOINED = 8;
+/** A bound for a split skip that never closes. */
+const MAX_JOINED = 400;
+
+/** `shortcutOf` does not read a longer line. */
+const MAX_LINE = 10_000;
+
+/** A version that brings another package under the name it is given. */
+const ALIASED = /^npm:(@?[^@]+)/u;
 
 /** A string of one line. */
 const QUOTED = /(["'`])(?:\\.|(?!\1)[^\\])*\1/gu;
@@ -36,18 +42,29 @@ const CONTINUATION = /^\s+\S/u;
 
 const BACKTICKED = /`([^`]+)`/gu;
 
-/** The line, or the lines, or the heading a citation points at. */
-const ANCHOR = /(?::\d+(?:[-:]\d+)?|#[^/]*)$/u;
+/** What a citation adds to a path: a commit, some lines or a heading. */
+const ANCHOR = /(?::\d+(?:[-:,]\d+)*|@[0-9a-f]{6,40}|#[^/]*)+$/u;
 
 /** What is no path of this repo: a pattern, a package, a URL, a command. */
-const NOT_PATH = /[\s*?{}<>[\]|$:…=(),]|^[@~/-]/u;
+const NOT_PATH = /[\s*?{}<>|$:…=,"']|^[@~/-]/u;
 
-/** A name alone is a file only with one of these extensions. */
+/** A host written without its scheme. */
+const HOST = /^[\w-]+(?:\.[\w-]+)*\.(?:ai|app|cl|co|com|dev|io|net|org)\//u;
+
+/** The extension of a file, after a folder. */
+const FILE_EXTENSION =
+  /[^/]\.(?:c|cc|cfg|cjs|conf|cpp|cs|css|csv|dart|env|ex|exs|go|graphql|h|hpp|html|ini|java|js|json|jsonc|jsx|kt|lock|md|mdx|mjs|php|png|pdf|prisma|proto|py|rb|rs|scss|sh|sql|svelte|svg|swift|tf|toml|ts|tsx|txt|vue|xml|yaml|yml)$/u;
+
+/**
+ * A name alone that no word of the code is written like: `res.json`, `Node.js`,
+ * `user.id` or `.ts` are not files.
+ */
 const FILE_NAME =
-  /\.(?:c|cc|cfg|cjs|conf|cpp|cs|css|csv|dart|env|ex|exs|go|graphql|h|hpp|html|ini|java|js|json|jsonc|jsx|kt|lock|md|mdx|mjs|php|prisma|proto|py|rb|rs|scss|sh|sql|svelte|svg|swift|tf|toml|ts|tsx|txt|vue|xml|yaml|yml)$/u;
+  /^(?!\.)[^/]+\.(?:astro|cjs|cpp|cs|csv|graphql|hpp|java|jsonc|jsx|md|mdx|mjs|pdf|php|png|prisma|py|rb|rs|scss|sh|sql|svelte|svg|swift|toml|ts|tsx|vue|yaml|yml)$/u;
 
-/** A path with a folder is a file or a folder of the repo. */
-const WITH_SLASH = /\//u;
+/** Names of files that are known as such. */
+const KNOWN_NAME =
+  /^(?:(?:package|package-lock|composer|deno|biome|turbo|vercel)\.json|(?:ts|js)config(?:\.[\w-]+)?\.json|\.[\w-]+rc\.(?:json|js|cjs))$/u;
 
 /**
  * Splits a line of JavaScript into its code and its comment.
@@ -73,44 +90,59 @@ function unclosed(code: string): number {
 }
 
 /**
- * Tells whether a skip split over several lines says why, by reading the whole call.
+ * The added lines that follow one without a gap, until its parentheses close.
  * @param lines - All the added lines.
- * @param start - The one that opens the skip.
- * @returns True if, joined, it is no unexplained skip.
+ * @param start - The first one.
+ * @returns Each split into code and comment, and whether they closed.
  */
-function explainedBelow(lines: AddedLine[], start: number): boolean {
-  const first = lines[start];
-
-  if (
-    first === undefined ||
-    !split(first.text).code.trimEnd().endsWith(".skip(")
-  ) {
-    return false;
-  }
-
-  const code: string[] = [];
-  const comments: string[] = [];
+function call(
+  lines: AddedLine[],
+  start: number,
+): { parts: Array<ReturnType<typeof split>>; closed: boolean } {
+  const parts: Array<ReturnType<typeof split>> = [];
+  const { path, line } = lines[start] ?? { path: "", line: 0 };
   let depth = 0;
 
   for (const [offset, next] of lines
     .slice(start, start + MAX_JOINED)
     .entries()) {
-    if (next.path !== first.path || next.line !== first.line + offset) break;
-    const parts = split(next.text);
+    if (next.path !== path || next.line !== line + offset) break;
+    const part = split(next.text);
 
-    code.push(parts.code.trim());
-    comments.push(parts.comment);
-    depth += unclosed(parts.code);
-
-    if (depth <= 0) {
-      // NOTE: the comments go back as a string, so their issue or concession still counts.
-      const said = comments.join(" ").replaceAll(/["\\]/gu, "");
-
-      return shortcutOf(`${code.join(" ")} "${said}"`) !== "skipped-test";
-    }
+    parts.push(part);
+    depth += unclosed(part.code);
+    if (depth <= 0) return { parts, closed: true };
   }
 
-  return false;
+  return { parts, closed: false };
+}
+
+/**
+ * Tells whether a skip split over several lines says why: the whole call is a skip on a
+ * condition with its reason, or one of its lines names an issue or a concession.
+ * @param lines - All the added lines.
+ * @param start - The one that opens the skip.
+ * @returns True if it is no unexplained skip.
+ */
+function explainedBelow(lines: AddedLine[], start: number): boolean {
+  const opening = split(lines[start]?.text ?? "").code.trimEnd();
+
+  if (!opening.endsWith(".skip(")) return false;
+
+  const { parts, closed } = call(lines, start);
+  const code = parts.map((part) => part.code.trim()).join(" ");
+
+  if (closed && code.length < MAX_LINE && shortcutOf(code) === null) {
+    return true;
+  }
+
+  // NOTE: each line goes back as a string of the skip, so what it names still counts.
+  return parts.some((part) => {
+    const said = `${part.code} ${part.comment}`.replaceAll(/["\\]/gu, "");
+    const asked = `${opening} "${said.slice(0, MAX_LINE - opening.length - ".. ".length)}"`;
+
+    return shortcutOf(asked) !== "skipped-test";
+  });
 }
 
 /**
@@ -132,7 +164,7 @@ export function shortcutProblems(
   };
 
   return lines.flatMap((added, index) => {
-    const found = shortcutOf(added.text);
+    const found = added.old ? null : shortcutOf(added.text);
 
     return found === null ||
       (found === "skipped-test" && explainedBelow(lines, index))
@@ -166,7 +198,9 @@ function dependencies(content: string): string[] {
     const value = root[section];
 
     return typeof value === "object" && value !== null
-      ? Object.keys(value)
+      ? Object.entries(value).map(
+          ([name, version]) => ALIASED.exec(String(version))?.[1] ?? name,
+        )
       : [];
   });
 }
@@ -204,7 +238,7 @@ export function newDependencies(
 
 /**
  * Tells whether a text names something, in backticks or as a whole word: a longer name
- * that holds it is another one. A path may lead with `./` or `../`.
+ * that holds it is another one. A path may lead with `./`, `../` or `/`.
  * @param text - Where to look.
  * @param name - What to find.
  * @returns True if it is there.
@@ -212,8 +246,10 @@ export function newDependencies(
 function names(text: string, name: string): boolean {
   const escaped = name.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`);
 
+  const lead = name.includes("/") && !name.startsWith("@") ? "{0,2}" : "{1,2}";
+
   return new RegExp(
-    String.raw`(?<![\p{L}\p{N}_@/.\-])(?:\.{1,2}/)*${escaped}(?![\p{L}\p{N}_/\-]|\.[\p{L}\p{N}_])`,
+    String.raw`(?<![\p{L}\p{N}_@/.\-])(?:\.${lead}/)*${escaped}(?![\p{L}\p{N}_/\-]|\.[\p{L}\p{N}_])`,
     "u",
   ).test(text);
 }
@@ -248,9 +284,9 @@ export function unnamedChanges(
   changes: string[],
   t: Messages["topics"],
 ): Problem[] {
-  // NOTE: what a comment says is not read by anyone, and the head is not the decisions.
-  const text = splitFrontmatter(decisions)
-    .body.join("\n")
+  // NOTE: code and comments say nothing to who reads, and the head is not the decisions.
+  const text = withoutFences(splitFrontmatter(decisions).body)
+    .join("\n")
     .replaceAll(/<!--[\s\S]*?-->/gu, "");
 
   return changes
@@ -291,28 +327,38 @@ function citingSources(decisions: string): string[] {
 }
 
 /**
- * The path a backticked piece cites.
+ * The path a backticked piece cites. In doubt it is none: rule 11 is there to catch
+ * slips.
  * @param cited - What is between the backticks.
- * @returns The path from the repo's root, or nothing if it is no path.
+ * @param exists - Answers for a path of the checked ref.
+ * @returns The path from the repo's root, or nothing if it is no file.
  */
-function citedPath(cited: string): string | null {
+function citedPath(
+  cited: string,
+  exists: (path: string) => boolean,
+): string | null {
   const bare = cited.trim().replace(ANCHOR, "");
-  const path = posix.normalize(
-    bare.startsWith("../") ? `${DECISIONS_DIR}/${bare}` : bare,
-  );
+  const path = posix
+    .normalize(bare.startsWith("../") ? `${DECISIONS_DIR}/${bare}` : bare)
+    .replace(/\/$/u, "");
 
-  const clean = path.replace(/\/$/u, "");
-
-  if (NOT_PATH.test(bare) || bare.includes("://") || clean.startsWith("..")) {
+  if (NOT_PATH.test(bare) || HOST.test(bare) || path.startsWith("..")) {
     return null;
   }
 
-  return WITH_SLASH.test(bare) || FILE_NAME.test(clean) ? clean : null;
+  if (!bare.includes("/")) {
+    return FILE_NAME.test(path) || KNOWN_NAME.test(path) ? path : null;
+  }
+
+  // NOTE: `origin/main` and `text/html` are no files: a folder of theirs would be there.
+  const [folder = ""] = path.split("/");
+
+  return FILE_EXTENSION.test(path) || exists(folder) ? path : null;
 }
 
 /**
- * Rule 11: the files a decision gives as its source are there. Only backticked paths, with
- * a slash or the extension of a file, are looked up.
+ * Rule 11: the files a decision gives as its source are there. Only what is in backticks
+ * and reads as a file is looked up.
  * @param id - The id of the topic.
  * @param decisions - The content of its decisions file.
  * @param exists - Answers for a path of the checked ref.
@@ -329,7 +375,7 @@ export function missingSources(
 ): Problem[] {
   const paths = citingSources(decisions).flatMap((source) =>
     [...source.matchAll(BACKTICKED)].flatMap(
-      ([, cited = ""]) => citedPath(cited) ?? [],
+      ([, cited = ""]) => citedPath(cited, exists) ?? [],
     ),
   );
 

@@ -986,7 +986,7 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       unnamed: (name: string): string =>
         `no nombra «${name}», que la rama suma o cambia: escríbelo entre comillas invertidas (una ruta también vale por su carpeta, terminada en «/»).`,
       missingSource: (path: string): string =>
-        `una decisión cita «${path}» como fuente y ese archivo no existe: corrige la ruta.`,
+        `una decisión cita «${path}» como fuente y ese archivo no existe: corrige la ruta, o quita las comillas invertidas si no es un archivo (sin ellas no se lee como tal).`,
       badPackageJson: (path: string, why: string): string =>
         `${path} no es JSON válido y no se revisaron sus dependencias: ${why}`,
       tooLarge: (path: string): string =>

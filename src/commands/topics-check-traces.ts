@@ -90,6 +90,27 @@ function knownPackages(range: Range, t: Messages): Set<string> {
 }
 
 /**
+ * The `package.json` the branch started with. A broken one counts as empty, so that it
+ * does not stop who fixes it.
+ * @param content - As it was, or null if it was not there.
+ * @returns It, or null if it cannot be read.
+ * @throws What is not a JSON error.
+ */
+function readable(content: string | null): string | null {
+  if (content === null) return null;
+
+  try {
+    newDependencies(null, content);
+
+    return content;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+
+    return null;
+  }
+}
+
+/**
  * The dependencies the branch adds that are new to the whole repo.
  * @param range - What is compared.
  * @param t - The messages.
@@ -109,8 +130,11 @@ function addedDependencies(
     const old = before === null ? null : contentOf(root, from, before, t);
     const now = contentOf(root, committed ? "HEAD" : null, path, t);
 
+    // NOTE: a deleted one adds nothing.
+    if (now === null) continue;
+
     try {
-      for (const name of newDependencies(old, now ?? "{}")) added.add(name);
+      for (const name of newDependencies(readable(old), now)) added.add(name);
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
       unread.push(t.topics.diff.badPackageJson(path, error.message));
@@ -168,6 +192,35 @@ function watchedPaths(range: Range, run: TopicsRun): string[] {
 }
 
 /**
+ * What no decisions file of the topics worked on names; naming it in one is enough.
+ * @param ids - The topics, the first of which takes the problems.
+ * @param decisions - The decisions files, by path.
+ * @param changes - The dependencies added and the paths changed.
+ * @param t - The messages of the topics.
+ * @returns One problem per name.
+ */
+// oxlint-disable-next-line eslint/max-params -- what is named and where, with the messages last as everywhere here
+function unnamedByAll(
+  ids: string[],
+  decisions: ReadonlyMap<string, string>,
+  changes: string[],
+  t: Messages["topics"],
+): Problem[] {
+  const [first = ""] = ids;
+  // NOTE: each file apart, so an open code block of one does not hide the next.
+  const missing = changes.filter((change) =>
+    ids.every(
+      (id) =>
+        unnamedChanges(id, decisions.get(decisionsPath(id)) ?? "", [change], t)
+          .length > 0,
+    ),
+  );
+
+  // NOTE: with no text to look in, every one of them is reported.
+  return unnamedChanges(first, "", missing, t);
+}
+
+/**
  * Rules 8 to 10: what the branch adds.
  * @param ids - The topics worked on.
  * @param checkout - What was read.
@@ -188,10 +241,6 @@ function addedProblems(
   const { root, files } = checkout;
   const { range, unread } = read;
   const base = baseBranch(run.config, root);
-  const decisions = ids
-    .map((id) => files.decisions.get(decisionsPath(id)) ?? "")
-    .join("\n\n");
-
   const changes = [
     ...addedDependencies(range, t, unread),
     ...watchedPaths(range, run),
@@ -199,7 +248,7 @@ function addedProblems(
 
   return [
     ...shortcutProblems(addedLines(root, base, range.committed, t), t.topics),
-    ...unnamedChanges(ids[0] ?? "", decisions, changes, t.topics),
+    ...unnamedByAll(ids, files.decisions, changes, t.topics),
   ];
 }
 

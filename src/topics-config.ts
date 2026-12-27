@@ -20,17 +20,22 @@ export const DEFAULT_TOPICS: TopicsConfig = {
 };
 
 /**
- * Tells whether git takes a value as a pattern inside the repo.
+ * Writes a pattern as git matches it: `./` at the start is dropped, and a last `/` asks
+ * for all that the folder holds. As written, both would match nothing without a word.
  * @param pattern - As written.
- * @returns False for what is no text, is empty or goes out of the repo.
+ * @returns It; null for what is no text, is empty, has spaces around it or backslashes,
+ * or goes out of the repo.
  */
-function isRelative(pattern: unknown): boolean {
-  return (
-    typeof pattern === "string" &&
-    pattern.trim() !== "" &&
-    !pattern.startsWith("/") &&
-    !pattern.split("/").includes("..")
-  );
+function normalized(pattern: unknown): string | null {
+  if (typeof pattern !== "string" || pattern !== pattern.trim()) return null;
+  const written = pattern.replace(/^(?:\.\/)+/u, "").replace(/\/$/u, "/**");
+
+  return written === "" ||
+    written.includes("\\") ||
+    written.startsWith("/") ||
+    written.split("/").includes("..")
+    ? null
+    : written;
 }
 
 /**
@@ -47,11 +52,14 @@ export function topicsSection(value: unknown, t: Messages): TopicsConfig {
   onlyKeys(value, ["decisionPaths"], "topics", t);
   const paths = value.decisionPaths ?? DEFAULT_TOPICS.decisionPaths;
 
-  if (!Array.isArray(paths) || !paths.every(isRelative)) {
+  const written = Array.isArray(paths) ? paths.map(normalized) : [null];
+  const valid = written.filter((path) => path !== null);
+
+  if (valid.length < written.length) {
     throw configError(t.config.decisionPaths);
   }
 
-  return { decisionPaths: paths as string[] };
+  return { decisionPaths: valid };
 }
 
 /**
