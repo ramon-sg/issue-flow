@@ -70,7 +70,7 @@ issue de ningún tema.
 3. **Todos los temas,** sin nombrar repos todavía. Cada uno cabe en un PR que
    se revisa de una vez.
 4. **Qué espera a qué y qué se inventa.** Un tema espera a otro solo por uno
-   de los tres motivos de la regla 2 de `format.md`; di cuál en cada espera.
+   de los tres motivos de la regla 2 de [`rules.md`](rules.md); di cuál en cada espera.
    En el resto avanza, y nombra en `Inventa` lo que otro va a entregar.
 5. **El repo de cada tema.** Recién ahora. Si alguno se trabaja en otro:
    - lleva `Repo: owner/name`, y avisa que empezarlo desde aquí llega con los

@@ -82,6 +82,9 @@ export function handle(method, path, body) {
   const base = `repos/${world.repo}`;
   const [route, query = ""] = path.split("?");
   const params = new URLSearchParams(query);
+  // `elsewhere` answers routes of other repos, by route.
+  if (world.elsewhere?.[route] !== undefined)
+    return answer(200, world.elsewhere[route]);
   if (route === "user") return answer(200, { login: world.login });
   if (route === base) {
     if (world.offline) return answer(503, { message: "offline" });

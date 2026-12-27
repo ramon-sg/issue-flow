@@ -4,7 +4,8 @@
  * `.agents/flow.json` the first time (from `paseo.json` if the repo has one, plus the recipes
  * it picks), runs the config's migrations, and writes `.agents/runner.json` (the runner,
  * Bun or Node, and the exact `@ramon-sg/issue-flow` and `github-rest` it runs), the hooks
- * and the `package.json` shortcuts with that runner. It adds no devDependency and removes
+ * and the `package.json` shortcuts with that runner. In the lines `topics setup` left, it
+ * moves only the runner and the version. It adds no devDependency and removes
  * the ones older versions added. It never lowers a version: who updates picks the version by
  * picking which one to run. It refuses when the repo already has a newer issue-flow, or a
  * range, since the hooks need an exact one. The skills, `agent-cloud-kit` and
@@ -42,7 +43,11 @@ import {
   withFlowTools,
   withoutLegacy,
 } from "../runner-file.js";
-import { hookVersions, registerHooks } from "../settings-hooks.js";
+import {
+  hookVersions,
+  ourHookCommands,
+  registerHooks,
+} from "../settings-hooks.js";
 import {
   isStaleSchema,
   type OwnVersions,
@@ -55,6 +60,8 @@ import {
   SetupError,
   writeJson,
 } from "../setup-files.js";
+import { planTopics } from "../topics/pins.js";
+import { ourLines, topicsPinned } from "../topics/setup-files.js";
 
 /** Options of `issue-flow apply`. */
 export interface ApplyOptions {
@@ -204,7 +211,8 @@ async function pickRecipes(
 
 /**
  * Refuses to move the repo back, or to pin over a range: package.json (the old way) must
- * have an exact issue-flow, and neither it, runner.json nor any hook may be newer than this one.
+ * have an exact issue-flow, and neither it, runner.json, any hook nor any line of
+ * `topics check` may be newer than this one.
  * @param root - The repo.
  * @param versions - This package's versions.
  * @param t - The messages.
@@ -234,6 +242,9 @@ function checkVersion(root: string, versions: OwnVersions, t: Messages): void {
     ...Object.values(hookVersions(readJson(root, SETTINGS_FILE, t)))
       .filter((version): version is string => version !== null)
       .map((version) => ({ where: t.apply.hookOf(SETTINGS_FILE), version })),
+    ...topicsPinned(root).flatMap(({ path, text }) =>
+      ourLines(text).map(({ version }) => ({ where: path, version })),
+    ),
   ];
 
   const newer = found.find((item) => isNewer(item.version, versions.issueFlow));
@@ -316,7 +327,8 @@ function planPackage(
 }
 
 /**
- * What `apply` would write: the settings' hooks, runner.json, the config and package.json.
+ * What `apply` would write: the settings' hooks, runner.json, the config, package.json and
+ * the lines of `topics check`.
  * @param root - The repo.
  * @param versions - This package's versions.
  * @param options - The options.
@@ -386,6 +398,11 @@ async function plan(
   );
 
   const runner = effectiveRunner(pinned.config);
+  // NOTE: the hooks still run what the repo ran before this apply.
+  const switched = ourHookCommands(readJson(root, SETTINGS_FILE, t)).some(
+    (command) => command.startsWith("npx") !== (runner === "node"),
+  );
+
   const hooks = registerHooks(
     readJson(root, SETTINGS_FILE, t),
     runner,
@@ -419,6 +436,7 @@ async function plan(
       writeJson(dir, CONFIG_PATH, raw),
     ),
     ...packaged.files,
+    ...planTopics(root, { runner, version: versions.issueFlow, switched }, t),
   ];
 
   return {

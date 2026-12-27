@@ -2,7 +2,8 @@
  * @file `issue-flow doctor [--json]`: whether the repo's flow files are as `apply` leaves
  * them, at this version: the config and its `$schema`, `.agents/runner.json` (valid, its
  * runner installed, `issue-flow` and `github-rest` pinned in it), that the hooks and the
- * `package.json` shortcuts run the pinned version with the repo's runner, and that the old
+ * `package.json` shortcuts run the pinned version with the repo's runner, that the lines of
+ * `topics check` name that version, and that the old
  * devDependencies are gone. It changes nothing; each problem says what fixes it:
  * `agent-kitchen apply` when the repo pins another issue-flow (it also moves the skills),
  * and `issue-flow apply` (with the runner of runner.json) when the version is this one but its files fell behind. `--json`
@@ -44,6 +45,11 @@ import {
   SETTINGS_FILE,
   SetupError,
 } from "../setup-files.js";
+import {
+  isLiteralVersion,
+  ourLines,
+  topicsFiles,
+} from "../topics/setup-files.js";
 
 /** One check: whether it passed, and what it found or what fixes it. */
 interface Check {
@@ -192,7 +198,8 @@ function toolChecks(
 }
 
 /**
- * Checks that the hooks and the shortcuts name the version `runner.json` pins.
+ * Checks that the hooks, the shortcuts, the adapter commands and the lines of
+ * `topics check` name the version `runner.json` pins.
  * @param root - The repo.
  * @param settings - The repo's Claude Code settings, or null.
  * @param t - The messages.
@@ -212,14 +219,31 @@ function pinChecks(
         )
       : [];
 
-  return fromLibrary(
-    checkToolPins(root, PACKAGE, [
-      ...ourHookCommands(settings),
-      ...ours,
-      ...adapterCommands(root),
-    ]),
-    t.doctor.pinsName,
+  // NOTE: only our commands of each line: the rest of the file is the repo's. Linked files
+  // count too: `apply` does not write them, but what they run is what the repo runs.
+  const topics = topicsFiles(root).flatMap(({ path, text }) =>
+    ourLines(text).map(({ version }) => ({ path, version })),
   );
+
+  const pins = checkToolPins(root, PACKAGE, [
+    ...ourHookCommands(settings),
+    ...ours,
+    ...adapterCommands(root),
+    ...topics
+      .filter(({ version }) => isLiteralVersion(version))
+      .map(({ path, version }) => `${path}: ${PACKAGE}@${version}`),
+  ]);
+
+  return [
+    ...fromLibrary(pins, t.doctor.pinsName),
+    ...topics
+      .filter(({ version }) => !isLiteralVersion(version))
+      .map(({ path, version }) => ({
+        name: t.doctor.pinsName,
+        ok: true,
+        detail: t.doctor.topicsUnpinned(path, version),
+      })),
+  ];
 }
 
 /**

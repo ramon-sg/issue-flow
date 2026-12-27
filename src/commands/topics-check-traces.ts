@@ -31,7 +31,6 @@ import { GitReadError, mergeBase } from "../topics/files.js";
 import type { Problem } from "../topics/parse.js";
 import type { Unread } from "./topics-check-reads.js";
 import type { TopicsRun } from "./topics.js";
-import { baseBranch } from "./worktree.js";
 
 /** Every `package.json` of the repo, workspaces included. */
 const PACKAGES = ":(top,glob)**/package.json";
@@ -240,15 +239,14 @@ function unnamedByAll(
 /**
  * Rules 8 and 9, reading whole the files of the lines: a split skip says why in lines the
  * diff may not show.
- * @param range - What is compared.
+ * @param range - What is compared, with the base branch.
  * @param run - Where the command runs.
  * @returns What is wrong.
  * @throws GitReadError if git fails.
  */
-function shortcuts(range: Range, run: TopicsRun): Problem[] {
-  const { root, from, committed } = range;
+function shortcuts(range: Range & { base: string }, run: TopicsRun): Problem[] {
+  const { root, from, committed, base } = range;
   const { t } = run.out;
-  const base = baseBranch(run.config, root);
   const { added, removed, renamed } = diffLines(root, base, committed, t);
 
   /**
@@ -281,7 +279,7 @@ function addedProblems(
   ids: string[],
   checkout: Checkout,
   run: TopicsRun,
-  read: { range: Range; unread: Unread },
+  read: { range: Range & { base: string }; unread: Unread },
 ): Problem[] {
   const { t } = run.out;
   const { files } = checkout;
@@ -332,31 +330,32 @@ function citedProblems(
  * @param worked - The issues of topics.
  * @param checkout - What was read.
  * @param run - Where the command runs.
- * @param read - Whether only HEAD is read, and where to say what was not.
+ * @param read - Whether only HEAD is read, against what, and where to say what was not.
  * @param read.committed - Without what is on the disk.
+ * @param read.base - The base branch.
  * @param read.unread - Takes it.
  * @returns What is wrong.
  * @throws ConfigError if `topics` is invalid in what is checked.
- * @example traceProblems(worked, checkout, run, { committed: true, unread: [] })
+ * @example traceProblems(worked, checkout, run, { committed: true, base: "main", unread: [] })
  */
 // oxlint-disable-next-line eslint/max-params -- what is checked and where the run reads and says things
 export function traceProblems(
   worked: Worked[],
   checkout: Checkout,
   run: TopicsRun,
-  read: { committed: boolean; unread: Unread },
+  read: { committed: boolean; base: string; unread: Unread },
 ): Problem[] {
   const { t } = run.out;
   const { root, before } = checkout;
-  const { committed, unread } = read;
+  const { committed, base, unread } = read;
   const ids = [...new Set(worked.map(({ id }) => id))];
 
   // NOTE: without where the branch started, that git did not give it is already said.
   if (ids.length === 0 || before === null) return [];
 
   try {
-    const from = mergeBase(root, baseBranch(run.config, root), t);
-    const range = { root, committed, from };
+    const from = mergeBase(root, base, t);
+    const range = { root, committed, from, base };
 
     return [
       ...addedProblems(ids, checkout, run, { range, unread }),

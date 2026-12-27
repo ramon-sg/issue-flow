@@ -31,6 +31,7 @@ export const en: Messages = {
   issue-flow topics start <id> [--free] [-R owner/repo]
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
   issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<branch>...]
+  issue-flow topics setup [--dry-run] [--json]
   issue-flow --version [--json]
 
 On any command: [--lang es|en] picks the language of the messages (Spanish by default;
@@ -78,6 +79,11 @@ devDependencies (it removes the old ones); it never lowers a version, and refuse
 issue-flow or a range in package.json. doctor checks them. agent-kitchen apply runs apply at the version
 it picks, along with the skills, agent-cloud-kit and claude-repo-guard. init and upgrade still
 run apply, with a warning, until 0.4.0.
+
+topics setup leaves a checkout ready for topics with the runner and version of
+.agents/runner.json: docs/topics/README.md, .github/workflows/topics.yml and a line at the end
+of the repo's pre-push (the one of core.hooksPath if it is inside, or .husky/pre-push; it
+creates no hook). It overwrites nothing and says what it leaves; --dry-run writes nothing.
 
 topics list shows the topics of docs/topics/ in the base branch of origin (it fetches it
 first) and where each one stands, from its issues and PRs; with a group, only its own.
@@ -696,6 +702,15 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
     newer: (where, found, ours, command) =>
       `${where} has issue-flow ${found}, newer than this ${ours}; run '${command}', or install first if package.json was bumped by hand.`,
     schemaAt: (version) => `$schema at v${version}`,
+    topicsAt: (version, runner) => `topics check at v${version} with ${runner}`,
+    topicsSetupStep: (runner) =>
+      `you changed this workflow: review its setup step, our line now runs with ${runner}`,
+    topicsCommand: (runner) =>
+      `the line of topics check is not the command of ${runner}, the runner of .agents/runner.json: only its version moves, review the command`,
+    topicsLinked: (version, runner) =>
+      `reached through a symbolic link, so not written: put issue-flow ${version} with ${runner} in its topics check line by hand`,
+    topicsUnpinned: (found) =>
+      `the line of topics check runs issue-flow ${found}, not a version: left as is`,
     freshNew: "new",
     freshPaseo: "new, with the branch rules of paseo.json",
     keptKey: (key, now, says) => `kept ${key} ${now} (the recipe says ${says})`,
@@ -745,6 +760,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       `the version matches, but the "${name}" shortcut is not written for ${runner}, the runner in runner.json: ${hint}`,
     hookRunner: (runner, hint) =>
       `the version matches, but the hook is not written for ${runner}, the runner in runner.json: ${hint}`,
+    topicsUnpinned: (path, found) =>
+      `${path}: its topics check line runs issue-flow ${found}, not a version: not checked`,
     noLegacy: "no issue-flow or github-rest",
     legacyLeft: (names, hint) =>
       `${names} still in package.json; they live in .agents/runner.json now: remove them with apply (${hint})`,
@@ -835,6 +852,34 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
   },
   recipeDescription: (_name, fallback) => fallback,
   topics: {
+    setup: {
+      created: (path: string): string => `${path}: created`,
+      appended: (path: string): string => `${path}: check added at the end`,
+      writes: "topics setup wrote:",
+      wouldWrite: "topics setup would write:",
+      nothing: "Nothing to write.",
+      keptReadme: (path: string): string =>
+        `${path}: already there, left as it is.`,
+      keptWorkflow: (path: string): string =>
+        `${path}: already there without the check, left as it is: add the step of "In CI" from issue-flow's README.`,
+      noHook: (path: string): string =>
+        `there is no pre-push hook (${path}) and none is created: \`pr mark ready\` and CI still check.`,
+      keptLeaves: (path: string, line: string): string =>
+        `${path}: may leave before its end (exit or exec), left as it is: wherever it leaves, add this line before it: "${line}".`,
+      keptUnfinished: (path: string, line: string): string =>
+        `${path}: ends in the middle of a command (a "\\" or an unclosed heredoc), left as it is: add this line before that command: "${line}".`,
+      keptCrlf: (path: string): string =>
+        `${path}: has Windows line endings (CRLF), left as it is: convert it to LF and run topics setup again.`,
+      notExecutable: (path: string): string =>
+        `${path}: not executable, so git ignores it: make it so (chmod +x).`,
+      keptShell: (path: string, line: string): string =>
+        `${path}: not a sh script, left as it is: make it run "${line}" and fail when that does.`,
+      noRunner: (apply: string): string =>
+        `.agents/runner.json is missing or does not pin issue-flow: run apply first (agent-kitchen apply, or ${apply} with your runner).`,
+      noCheckout: "run topics setup inside a checkout of the repo.",
+      link: (path: string): string =>
+        `${path} is a symbolic link: nothing is written through it.`,
+    },
     list: {
       state: {
         free: "free",
@@ -901,7 +946,10 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `it waited for the topic "${topic}", which this PR closes, and its new condition is already met: pay it or give it one still to come.`,
       prsCut:
         "GitHub returned an incomplete list of PRs: the one of the branch may be missed.",
-      noPr: (pr) => `PR #${pr} does not exist.`,
+      noPr: (pr) =>
+        `PR #${pr} does not exist, or the token has no access to the repo.`,
+      baseUnread: (base) =>
+        `without the base of the PR, this is compared with origin/${base}, the configured one.`,
       noTopicLine: (label) =>
         `has the label "${label}" and does not say its topic: add the line "Tema: \`<id>\`" at the end.`,
       foreignTopic: (issue, topic) =>

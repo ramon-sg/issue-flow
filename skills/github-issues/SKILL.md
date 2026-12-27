@@ -122,7 +122,8 @@ Infiere todo y déjalo editable en el borrador.
 
   Un label que no está en esa lista no se crea: se propone sumarlo a
   `labels` en `.agents/flow.json` (no al `project.md`, que con
-  `claude-repo-guard` el agente no puede escribir). Nada se crea sin OK.
+  `claude-repo-guard` el agente no puede escribir). Muestra el texto exacto; si
+  tienes bloqueado `.agents/flow.json`, lo edita la persona. Nada se crea sin OK.
 - **Tamaño:** estima las horas del trabajo (código, tests y review). Si pasa
   del tope, se parte en el paso 4.
 - **Label de agente:** solo si `project.md` define uno y la issue cumple

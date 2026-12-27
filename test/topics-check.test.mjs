@@ -2,7 +2,16 @@
 // holds the topics in main and the issues and PRs of the fake GitHub.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startSandbox } from "./start-helpers.mjs";
 
@@ -681,4 +690,195 @@ test("an incomplete list of PRs is GitHub not answering", () => {
   }
 
   fails(check(s, ["--strict"]), /incomplete list of PRs/);
+});
+
+const inCi = ["--committed", "--strict", "--pull-request", "900"];
+
+const baseIsItself = {
+  ".agents/flow.json": JSON.stringify({ baseBranch: BRANCH }),
+};
+
+// Puts HEAD in origin as the branch `name`, without a ref of it in the checkout.
+function pushAs(s, name) {
+  s.git(s.main, "push", "-q", "origin", `HEAD:refs/heads/${name}`);
+  s.git(s.main, "update-ref", "-d", `refs/remotes/origin/${name}`);
+}
+
+test("with a PR, a branch that is its own base does not turn its check off", () => {
+  const s = sandbox();
+  commit(s, { ...baseIsItself, "code.js": "1\n" });
+  pushAs(s, BRANCH);
+  openPr(s, "Part of #214");
+
+  fails(check(s, inCi), new RegExp(DECISIONS));
+  fails(check(s, ["--pull-request", "900"]), new RegExp(DECISIONS));
+  assert.equal(
+    s.ghCalls().filter((call) => call.path.endsWith("/pulls/900")).length,
+    1,
+    "one read of the PR per run",
+  );
+});
+
+test("with a PR, nor deleting docs/topics with itself as the base", () => {
+  const s = sandbox({ [STUB_FILE]: STUB_TEXT });
+  s.git(s.main, "rm", "-rq", "docs/topics");
+  commit(s, baseIsItself);
+  pushAs(s, BRANCH);
+  openPr(s, "");
+
+  fails(check(s, inCi), /^src\/server\.stub\.js: /m);
+});
+
+test("a PR into another branch is compared with it", () => {
+  const s = sandbox();
+  // What `release` already has is not the branch's doing: a skipped test and a dependency.
+  commit(s, {
+    "a.test.js": `test.${"skip"}("x", () => {});\n`,
+    "package.json": JSON.stringify({ dependencies: { "left-pad": "1" } }),
+  });
+  pushAs(s, "release");
+  commit(s, { [DECISIONS]: decisions() });
+  openPr(s, "Part of #214", { base: "release" });
+
+  fails(check(s, ["--committed", "--strict"]), /left-pad/, /a\.test\.js/);
+  fine(check(s, inCi));
+
+  commit(s, {
+    "package.json": JSON.stringify({
+      dependencies: { "left-pad": "1", "right-pad": "1" },
+    }),
+  });
+  const r = check(s, inCi);
+  fails(r, /right-pad/);
+  assert.doesNotMatch(r.err, /left-pad|a\.test\.js/);
+});
+
+test("an unreadable PR: --strict fails; without it, the configured base", () => {
+  const s = sandbox();
+  commit(s, { "code.js": "1\n" });
+  const args = ["--committed", "--pull-request", "900"];
+
+  const loose = check(s, args, down);
+  // The rest is still checked against `main`.
+  fine(loose);
+  assert.match(loose.err, /GitHub/);
+  assert.match(loose.err, /compared with origin\/main/);
+  fails(check(s, inCi, down), /compared with origin\/main/);
+
+  // Not even with nothing to check against that base.
+  s.git(s.main, "rm", "-rq", "docs/topics");
+  commit(s, baseIsItself);
+  pushAs(s, BRANCH);
+  fails(check(s, inCi, down), /GitHub/);
+});
+
+test("a base of the PR that origin does not have is said", () => {
+  const s = sandbox();
+  s.git(s.main, "rm", "-rq", "docs/topics");
+  commit(s, {});
+  openPr(s, "", { base: "gone" });
+
+  fails(check(s, inCi), /fetch origin\/gone/);
+  const loose = check(s, ["--committed", "--pull-request", "900"]);
+  fine(loose);
+  assert.match(loose.err, /fetch origin\/gone/);
+});
+
+test("a base of the PR that is not in the clone is fetched", () => {
+  const s = sandbox({ [STUB_FILE]: STUB_TEXT });
+  s.git(s.main, "push", "-q", "origin", "main:refs/heads/release");
+  s.git(s.main, "update-ref", "-d", "refs/remotes/origin/release");
+  s.git(s.main, "rm", "-rq", "docs/topics");
+  commit(s, baseIsItself);
+  pushAs(s, BRANCH);
+  openPr(s, "", { base: "release" });
+
+  fails(check(s, inCi), /^src\/server\.stub\.js: /m);
+});
+
+test("a base with odd characters reaches git as one argument", () => {
+  const s = sandbox();
+  const base = "--upload-pack=$(touch${IFS}pwned);'&";
+  commit(s, { "code.js": "1\n" });
+  pushAs(s, base);
+  openPr(s, "Part of #214", { base });
+
+  // It is the base: nothing is new against it.
+  fine(check(s, inCi));
+  assert.equal(existsSync(join(s.main, "pwned")), false);
+});
+
+// A branch naming another repo, where PR 900 has that branch as its own base.
+function foreignRepo() {
+  const s = sandbox();
+  const config = JSON.stringify({ repo: "acme/other" });
+  commit(s, { ".agents/flow.json": config, "code.js": "1\n" });
+  pushAs(s, BRANCH);
+  openPr(s, "Part of #214");
+  s.world.elsewhere = {
+    "repos/acme/other/pulls/900": {
+      head: { ref: BRANCH, sha: "" },
+      base: { ref: BRANCH },
+    },
+  };
+  return s;
+}
+
+test("without -R, the repo a branch names answers for the PR and it passes", () => {
+  fine(check(foreignRepo(), inCi));
+});
+
+test("with -R, the PR of this repo answers, whatever repo the branch names", () => {
+  const r = check(foreignRepo(), [...inCi, "-R", "acme/widgets"]);
+
+  fails(r, new RegExp(DECISIONS));
+});
+
+// The options of a run where gh answers `body` for PR 900, and 404 for the rest.
+function answering(s, body) {
+  const routes = join(s.tmp, "pr.json");
+  const route = { "GET repos/acme/widgets/pulls/900": { body } };
+  writeFileSync(routes, JSON.stringify(route));
+  return { env: { FAKE_GH_WORLD: "", FAKE_GH_ROUTES: routes } };
+}
+
+test("a PR that GitHub answers with null is GitHub not answering", () => {
+  const s = sandbox();
+  commit(s, { "code.js": "1\n" });
+
+  const loose = check(s, ["--pull-request", "900"], answering(s, null));
+  fine(loose);
+  assert.match(loose.err, /GitHub did not answer.*#900/);
+  assert.match(loose.err, /compared with origin\/main/);
+  fails(check(s, inCi, answering(s, null)), /GitHub did not answer.*#900/);
+});
+
+test("a base of the PR that is no ref fails with --strict", () => {
+  const s = sandbox();
+  commit(s, { [DECISIONS]: decisions() });
+  openPr(s, "Part of #214", { base: "x..y" });
+
+  fails(check(s, inCi), /fetch origin\/x\.\.y/);
+});
+
+test("a PR that does not exist may be one the token cannot see", () => {
+  const s = sandbox();
+
+  fails(check(s, ["--pull-request", "999"]), /#999 does not exist.*token/);
+});
+
+test("without gh in PATH, the PR says so as the rest of the CLI", (context) => {
+  const s = sandbox();
+  commit(s, { "code.js": "1\n" });
+  const bin = mkdtempSync(join(tmpdir(), "issue-flow-no-gh-"));
+  context.after(() => rmSync(bin, { recursive: true, force: true }));
+  const git = execFileSync("sh", ["-c", "command -v git"], {
+    encoding: "utf8",
+  });
+  symlinkSync(git.trim(), join(bin, "git"));
+
+  const r = check(s, inCi, { env: { PATH: bin } });
+
+  fails(r, /#900: gh not found in PATH/);
+  assert.doesNotMatch(r.err, /ENOENT|spawn/);
 });

@@ -43,7 +43,9 @@ function answerRoute() {
     process.exit(1);
   }
   const status = route.status ?? 200;
-  process.stdout.write(JSON.stringify(route.body ?? {}));
+  process.stdout.write(
+    JSON.stringify(route.body === undefined ? {} : route.body),
+  );
   if (status >= 300) {
     process.stderr.write(
       `gh: ${route.body?.message ?? "error"} (HTTP ${status})\n`,

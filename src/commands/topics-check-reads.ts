@@ -6,7 +6,6 @@ import {
   getPr,
   GitHubError,
   type IssueView,
-  type Pr,
   viewIssue,
 } from "@ramon-sg/github-rest";
 import { currentBranch, git, hasRef } from "../git.js";
@@ -20,7 +19,12 @@ import {
   type Worked,
 } from "../topics/check-rules.js";
 import type { Concession } from "../topics/concessions.js";
-import { openPrLookup, readTopicIssues } from "../topics/github.js";
+import {
+  type CheckedPr,
+  openPrLookup,
+  readPr,
+  readTopicIssues,
+} from "../topics/github.js";
 import {
   hasTopicLabel,
   ownTopicLine,
@@ -45,7 +49,7 @@ export interface Found {
 }
 
 /** The PR of a branch: the one given, or its open one. */
-export type PrOf = (branch: string) => Promise<Pr | null>;
+export type PrOf = (branch: string) => Promise<CheckedPr | null>;
 
 /**
  * Asks GitHub, and keeps why it did not answer.
@@ -85,16 +89,16 @@ export function pullRequests(
   const { repo, out } = run;
   const t = out.t.topics;
   const { pullRequest } = options;
-  const asked = new Map<string, Promise<Pr | null>>();
+  const asked = new Map<string, Promise<CheckedPr | null>>();
 
   /**
    * Reads the PR given.
    * @param number - The one of `--pull-request`.
    * @returns It; null if there is none or GitHub did not say.
    */
-  const given = async (number: number): Promise<Pr | null> => {
+  const given = async (number: number): Promise<CheckedPr | null> => {
     const read = await answered(found.unread, t, async () => ({
-      pr: await getPr(repo, number),
+      pr: await readPr(repo, number),
     }));
 
     if (read?.pr === null) found.problems.push(t.check.noPr(number));
@@ -109,7 +113,7 @@ export function pullRequests(
    * @param branch - Its name, without refs/heads.
    * @returns It, or null.
    */
-  const open = async (branch: string): Promise<Pr | null> => {
+  const open = async (branch: string): Promise<CheckedPr | null> => {
     const read = await answered(found.unread, t, () => lookup(branch));
 
     if (read?.cut) found.unread.push(t.check.prsCut);

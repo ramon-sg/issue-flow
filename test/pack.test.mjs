@@ -33,6 +33,7 @@ test("the package has the bundle, the schema and the recipes, and no dependencie
     "schema.json",
     "recipes/pnpm.json",
     "recipes/docker-compose.json",
+    "skills/topics/rules.md",
     "package.json",
     "README.md",
     "LICENSE",
@@ -43,7 +44,7 @@ test("the package has the bundle, the schema and the recipes, and no dependencie
       (file) =>
         file.startsWith("dist/") ||
         file.startsWith("test/") ||
-        file.startsWith("skills/") ||
+        (file.startsWith("skills/") && file !== "skills/topics/rules.md") ||
         file.startsWith("src/"),
     ),
     [],

@@ -214,6 +214,7 @@ issue-flow topics creatable <id>              # si se puede crear su issue y, si
 issue-flow topics start <id> [--free]         # crea la issue si falta y la empieza
 issue-flow topics concessions [--due] [--json] # lo entregado a medias; con --due, lo que ya toca retomar
 issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<rama>...]
+issue-flow topics setup [--dry-run] [--json]  # deja el repo listo para los temas
 issue-flow pr mark ready|blocked|clear        # la marca del PR que espera a la persona
 ```
 
@@ -221,6 +222,22 @@ issue-flow pr mark ready|blocked|clear        # la marca del PR que espera a la 
 - **`start`** crea la issue con `claude -p "/topics <id> --create"` en el checkout principal y la empieza como `issue start`, con Remote Control: en el teléfono la sesión se llama como el tema. Para crearla pide `claude-repo-guard` o `--free`. Solo se salta la pregunta con la issue que acaba de crear; si ya existía, pregunta antes. No empieza una con `needs-human`.
 - **`check`** revisa la forma de los temas y lo que la rama de un tema tiene que traer: sus decisiones, sus concesiones y los stubs conectados. Sin `--committed` lee el disco; con él, `HEAD`. Sin `--strict`, si no puede leer git o GitHub avisa y sigue. Las dependencias que revisa son las de `package.json`: en otros lenguajes, agrega su manifiesto (`**/go.mod`, `**/pyproject.toml`…) a `topics.decisionPaths`, sin quitar las rutas de por defecto.
 - **Autopilot:** una issue con el label `autopilot` la trabaja el agente sin preguntar, y termina con un resumen que espera tu «ok». Nunca mergea sin él ([guía](skills/start-issue/autopilot.md)).
+
+### Preparar un repo: `topics setup`
+
+```sh
+issue-flow topics setup [--dry-run] [--json]
+```
+
+Con el ejecutor y la versión de `.agents/runner.json` (sin él, corre antes `apply`), deja en el checkout:
+
+| Archivo                        | Contenido                                                                            | Si ya existe                              |
+| ------------------------------ | ------------------------------------------------------------------------------------ | ----------------------------------------- |
+| `docs/topics/README.md`        | Qué es un tema, los comandos y las [reglas de sentido común](skills/topics/rules.md) | Se deja                                   |
+| `.github/workflows/topics.yml` | El paso de «En la CI»; con Node usa `setup-node` y `npx --yes`                       | Se deja, y lo dice si no corre el chequeo |
+| El `pre-push` del repo         | Una línea al final, que revisa la rama actual con `topics check --committed`         | Se agrega una sola vez                    |
+
+El `pre-push` es el de `core.hooksPath` si está dentro del repo; si no, `.husky/pre-push` (también con husky 9, que apunta git a `.husky/_`). No crea ningún hook: sin él quedan `pr mark ready` y la CI. Un hook que puede salir antes de su final (un `exec` que corre un comando, o un `exit` cuyo estado no es un número de 1 a 255), que termina a la mitad de un comando, que no es de `sh` o que tiene finales de línea CRLF no se toca, y se dice qué hacer. También avisa si git va a ignorar el hook porque no es ejecutable. La línea empieza con `[ $? -eq 0 ] || exit 1;` para que el fallo del último comando siga frenando el push. No sobrescribe nada, rechaza enlaces simbólicos y sale con 1 si no puede. `--json` da `{ changes, kept, written }`, en inglés.
 
 ### Un grupo de ejemplo
 
@@ -272,7 +289,9 @@ Mientras la API no está, usa datos inventados en un archivo `*.stub.*`.
 ### En la CI
 
 ```yaml
-on: pull_request
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
 permissions: { contents: read, issues: read, pull-requests: read }
 jobs:
   topics:
@@ -281,7 +300,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: oven-sh/setup-bun@v2
-      - run: bunx --bun @ramon-sg/issue-flow@0.7.0 topics check --committed --strict --pull-request "$PR_NUMBER"
+      - run: bunx --bun @ramon-sg/issue-flow@0.8.0 topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
         env:
           PR_NUMBER: "${{ github.event.pull_request.number }}"
           GH_TOKEN: "${{ github.token }}"
@@ -289,9 +308,12 @@ jobs:
 
 - **`fetch-depth: 0`** hace falta para comparar con la rama base.
 - **Usa `pull_request`, nunca `pull_request_target`:** este daría a un PR de un fork un token con permisos sobre el repo, mientras el chequeo lee sus archivos.
+- **`-R "$GITHUB_REPOSITORY"`** fija el repo: sin él, el `repo` del `.agents/flow.json` de la rama gana sobre origin y el PR se leería de otro.
+- **`types` con `edited`:** cambiar la base del PR vuelve a correr el chequeo; sin él quedaría el verde de la base anterior.
+- **Con `--pull-request`, la base es la del PR** y no el `baseBranch` de la rama; si el PR no se puede leer, `--strict` falla.
 - **El PR se pasa con `--pull-request`, sin la rama:** con ella fallarían los PR de forks y las corridas que otro push dejó atrás.
 - Para que frene el merge, márcalo como check requerido en GitHub.
-- Editar el cuerpo del PR o los labels de la issue no lo corre de nuevo: vuelve a correrlo a mano, o con el commit siguiente.
+- Editar el título, el cuerpo o la base del PR lo corre de nuevo. Los labels de la issue no: vuelve a correrlo a mano, o con el commit siguiente.
 
 ### Antes de cada push
 
@@ -307,7 +329,7 @@ while read -r local_ref _; do
     HEAD) set -- "$@" "$(git rev-parse --abbrev-ref HEAD)" ;;
   esac
 done
-[ $# -eq 0 ] || bun x --bun @ramon-sg/issue-flow@0.7.0 topics check --committed -- "$@"
+[ $# -eq 0 ] || bun x --bun @ramon-sg/issue-flow@0.8.0 topics check --committed -- "$@"
 ```
 
 La versión y el ejecutor son los de `.agents/runner.json`.
@@ -369,6 +391,8 @@ bun x --bun @ramon-sg/issue-flow@<versión> doctor                   # revisa qu
 Con Node, es el mismo comando con `npx --yes` en lugar de `bun x --bun`. Después de `apply`, el ejecutor y la versión son los de `.agents/runner.json`.
 
 `apply` deja el repo como lo pide la versión que corre, y correrlo otra vez no cambia nada. La versión la elige quien actualiza, al elegir cuál correr: `apply` no cambia la versión de ningún otro paquete.
+
+En las líneas que deja `topics setup`, `apply` mueve solo el ejecutor y la versión, y `doctor` revisa la versión; un workflow sin cambios se reescribe entero para el ejecutor nuevo, y nunca escribe a través de un enlace: dice qué poner a mano.
 
 1. **`.agents/flow.json`:** si no existe, lo crea con el `$schema` de esta versión y, si el repo tiene `paseo.json`, con su plantilla de rama y sus tipos. Esa primera vez propone las recetas que sugieren los archivos del repo (con `--yes`, todas; sin terminal y sin `--yes`, no escribe nada y lo dice). Si ya existe, no pregunta: corre las migraciones de esta versión, mueve el `$schema` y suma las recetas de `--recipe`.
 2. **`.agents/runner.json` y `package.json`:** `runner.json` guarda el ejecutor del repo (`bun` por defecto, o `node`) y las versiones exactas de `@ramon-sg/issue-flow` (la que corre) y `@ramon-sg/github-rest`; nunca baja una versión, y un `github-rest` más nuevo se queda, con un aviso si no llega a la que necesitan las skills. En `package.json` deja los atajos `issue:start`, `issue:start:free`, `worktree:prune` y `pr:worktree`, que llaman a esas herramientas con el ejecutor y la versión de `runner.json` (el repo no tiene dependencias de desarrollo del flujo: quita las antiguas). `issue:start:free` no se agrega si el repo tiene su propio `issue:start`, que se saltaría.

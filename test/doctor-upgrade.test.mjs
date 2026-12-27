@@ -4,7 +4,13 @@
 // check and move to.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { startSandbox } from "./start-helpers.mjs";
 import {
@@ -635,4 +641,27 @@ test("doctor fails when a shortcut is written for another runner than runner.jso
     /✗ tool pins: the version matches, but the "issue:start" shortcut is not written for node/,
   );
   assert.match(r.out, /"pr:worktree" shortcut/);
+});
+
+test("doctor fails when a topics line names another version, and passes over a commented one", () => {
+  const s = setUp();
+  const line = (version) =>
+    `bun x --bun @ramon-sg/issue-flow@${version} topics check --committed`;
+  const hook = (text) => {
+    mkdirSync(join(s.main, ".husky"), { recursive: true });
+    writeFileSync(join(s.main, ".husky", "pre-push"), text);
+    return s.cli(["doctor"], { env: npxEnv(s) });
+  };
+
+  const stale = hook(`${line("0.0.9")}\n`);
+
+  assert.equal(stale.status, 1);
+  assert.match(
+    stale.out,
+    /✗ tool pins: .*\.husky\/pre-push: @ramon-sg\/issue-flow@0\.0\.9/,
+  );
+
+  const fine = hook(`# ${line("0.0.9")}\n${line(VERSION)}\n`);
+
+  assert.equal(fine.status, 0, fine.out);
 });

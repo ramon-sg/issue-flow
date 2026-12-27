@@ -41,6 +41,7 @@ export const es = {
   issue-flow topics start <id> [--free] [-R owner/repo]
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
   issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<rama>...]
+  issue-flow topics setup [--dry-run] [--json]
   issue-flow --version [--json]
 
 En cualquier comando: [--lang es|en] elige el idioma de los mensajes (español por defecto;
@@ -88,6 +89,11 @@ devDependencies (quita las antiguas); nunca baja una versión, y rechaza un issu
 nuevo o un rango en package.json. doctor los revisa. agent-kitchen apply ejecuta
 apply en la versión que elige, junto con las skills, agent-cloud-kit y claude-repo-guard.
 init y upgrade todavía ejecutan apply, con una advertencia, hasta la 0.4.0.
+
+topics setup deja un checkout listo para los temas con el ejecutor y la versión de
+.agents/runner.json: docs/topics/README.md, .github/workflows/topics.yml y una línea al final
+del pre-push del repo (el de core.hooksPath si está dentro, o .husky/pre-push; no crea ningún
+hook). No sobrescribe nada y dice lo que deja; --dry-run no escribe.
 
 topics list muestra los temas de docs/topics/ en la rama base de origin (la trae antes) y en
 qué está cada uno según sus issues y PRs; con un grupo, solo los suyos. creatable dice si se
@@ -759,6 +765,16 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       command: string,
     ): string =>
       `${where} tiene issue-flow ${found}, más reciente que este ${ours}; ejecuta '${command}', o instala primero si se subió package.json a mano.`,
+    topicsAt: (version: string, runner: string): string =>
+      `topics check en v${version} con ${runner}`,
+    topicsSetupStep: (runner: string): string =>
+      `cambiaste este workflow: revisa su paso de instalación, nuestra línea ahora corre con ${runner}`,
+    topicsCommand: (runner: string): string =>
+      `la línea de topics check no es el comando de ${runner}, el ejecutor de .agents/runner.json: solo cambia su versión, revisa el comando`,
+    topicsLinked: (version: string, runner: string): string =>
+      `se llega por un enlace simbólico y no se escribe: pon a mano issue-flow ${version} con ${runner} en su línea de topics check`,
+    topicsUnpinned: (found: string): string =>
+      `la línea de topics check corre issue-flow ${found}, que no es una versión: se deja`,
     schemaAt: (version: string): string => `$schema en v${version}`,
     freshNew: "nuevo",
     freshPaseo: "nuevo, con las reglas de rama de paseo.json",
@@ -815,6 +831,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       `la versión coincide, pero el atajo "${name}" no está escrito para ${runner}, el ejecutor de runner.json: ${hint}`,
     hookRunner: (runner: string, hint: string): string =>
       `la versión coincide, pero el hook no está escrito para ${runner}, el ejecutor de runner.json: ${hint}`,
+    topicsUnpinned: (path: string, found: string): string =>
+      `${path}: su línea de topics check corre issue-flow ${found}, que no es una versión: no se revisa`,
     noLegacy: "sin issue-flow ni github-rest",
     legacyLeft: (names: string, hint: string): string =>
       `${names} siguen en package.json; ahora van en .agents/runner.json: quítalas con apply (${hint})`,
@@ -930,6 +948,33 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         "El trabajo empieza desde staging y los PR van allá; main solo recibe los releases.",
     })[name] ?? fallback,
   topics: {
+    setup: {
+      created: (path: string): string => `${path}: se crea`,
+      appended: (path: string): string => `${path}: el chequeo va al final`,
+      writes: "topics setup escribió:",
+      wouldWrite: "topics setup escribiría:",
+      nothing: "No hay nada que escribir.",
+      keptReadme: (path: string): string => `${path}: ya existe y se deja.`,
+      keptWorkflow: (path: string): string =>
+        `${path}: ya existe sin el chequeo y se deja: agrégale el paso de «En la CI» del README de issue-flow.`,
+      noHook: (path: string): string =>
+        `no hay un hook pre-push (${path}) y no se crea ninguno: quedan \`pr mark ready\` y la CI.`,
+      keptLeaves: (path: string, line: string): string =>
+        `${path}: puede salir antes de su final (exit o exec) y no se toca: donde salga, agrega antes la línea «${line}».`,
+      keptUnfinished: (path: string, line: string): string =>
+        `${path}: termina a la mitad de un comando (una «\\» o un heredoc sin cerrar) y no se toca: agrega antes de ese comando la línea «${line}».`,
+      keptCrlf: (path: string): string =>
+        `${path}: tiene finales de línea de Windows (CRLF) y no se toca: pásalo a LF y corre topics setup otra vez.`,
+      notExecutable: (path: string): string =>
+        `${path}: no es ejecutable y git lo ignora: dale el permiso (chmod +x).`,
+      keptShell: (path: string, line: string): string =>
+        `${path}: no es un script de sh y no se toca: haz que corra «${line}» y falle si ella falla.`,
+      noRunner: (apply: string): string =>
+        `.agents/runner.json no existe o no fija issue-flow: ejecuta apply primero (agent-kitchen apply, o ${apply} con tu ejecutor).`,
+      noCheckout: "ejecuta topics setup dentro de un checkout del repo.",
+      link: (path: string): string =>
+        `${path} es un enlace simbólico: no se escribe nada a través de él.`,
+    },
     list: {
       state: {
         free: "libre",
@@ -998,7 +1043,10 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `esperaba el tema «${topic}», que este PR cierra, y su nueva condición ya se cumplió: págala o ponle una que falte por cumplirse.`,
       prsCut:
         "GitHub devolvió una lista incompleta de PR: el de la rama podría no verse.",
-      noPr: (pr: number): string => `el PR #${pr} no existe.`,
+      noPr: (pr: number): string =>
+        `el PR #${pr} no existe, o el token no tiene acceso al repo.`,
+      baseUnread: (base: string): string =>
+        `sin la base del PR se compara con origin/${base}, la configurada.`,
       noTopicLine: (label: string): string =>
         `lleva el label «${label}» y no dice su tema: súmale al final la línea «Tema: \`<id>\`».`,
       foreignTopic: (issue: number, topic: string): string =>
