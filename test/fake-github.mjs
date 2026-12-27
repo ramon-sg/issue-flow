@@ -102,7 +102,14 @@ export function handle(method, path, body) {
     if (world.issuesFail || (world.issuesPageFails && page > 1))
       return answer(503, { message: "Service Unavailable" });
     const wanted = (params.get("labels") ?? "").split(",").filter(Boolean);
+    // An issue with `hiddenLists` is left out of that many lists, as one GitHub is slow to show.
+    const late = Object.values(world.issues).filter(
+      (issue) => issue.hiddenLists > 0,
+    );
+    for (const issue of late) issue.hiddenLists -= 1;
+    if (late.length > 0) save();
     const found = Object.values(world.issues)
+      .filter((issue) => !late.includes(issue))
       .filter((issue) => inState(issue.state, params.get("state")))
       .filter((issue) =>
         wanted.every((name) =>

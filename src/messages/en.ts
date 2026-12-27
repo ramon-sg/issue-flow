@@ -78,7 +78,8 @@ first) and where each one stands, from its issues and PRs; with a group, only it
 creatable says whether the issue of a topic can be created and, if not, why. start creates
 it if there is none (with /topics in the main checkout; it needs claude-repo-guard or --free)
 and starts it as issue start does, with Remote Control: on the phone the session is named
-after the topic. concessions
+after the topic. An issue that was already open is asked about first, as issue start does.
+concessions
 shows the open concessions, and with --due those to take up now. check looks in this checkout
 at the shape of topics, decisions, concessions and stubs, and that the branch of a topic
 brings its decisions and pays what its PR closes; with --committed it reads HEAD and not the
@@ -897,9 +898,9 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
     },
     start: {
       several: (issues: string): string =>
-        `${issues}: close the extra ones and try again.`,
-      cutWithIssue: (issue: number): string =>
-        `GitHub did not give every issue and, besides #${issue}, the topic may have another open one: try again, or start it with "issue-flow issue start ${issue}".`,
+        `${issues} Close the extra ones and try again.`,
+      cutWithIssue: (issue: number, command: string): string =>
+        `GitHub did not give every issue and, besides #${issue}, the topic may have another open one: try again, or start it with "${command}".`,
       needsHuman: (issue: number): string =>
         `issue #${issue} has "needs-human": a person works on it and no agent starts it.`,
       noGuard: (id: string): string =>
@@ -910,8 +911,16 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `Topic "${id}" has no issue: Claude creates it.`,
       nothingCreated: (id: string, ended: string | null): string =>
         `${ended === null ? "claude finished" : `claude failed (${ended})`} and there is no issue open for topic "${id}" (label "topic" and line "Tema:"). Before trying again, check on GitHub that none was left half made; if there is none, write "/topics ${id}" in a Claude session to see what holds it.`,
-      createdButFailed: (issue: number, ended: string, id: string): string =>
-        `claude created issue #${issue} and then failed (${ended}). Do not create another: check it and start it with "issue-flow topics start ${id}".`,
+      createdButFailed: (
+        issue: number,
+        ended: string,
+        command: string,
+      ): string =>
+        `claude created issue #${issue} and then failed (${ended}). Do not create another: check it and start it with "${command}".`,
+      goOn: (command: string): string =>
+        `To start it, check it and run "${command}".`,
+      busy: (id: string): string =>
+        `another run is creating the issue of topic "${id}": wait for it to finish and try again.`,
     },
     creatable: {
       issuesCut:

@@ -176,7 +176,7 @@ test("an open issue is started without creating, even in another state of case",
   const s = sandbox({ guard: false });
   s.world.issues[300] = issueOf(300, "Acme/Widgets:connect-mac");
 
-  const r = start(s, ["connect-mac"]);
+  const r = start(s, ["connect-mac"], { input: "y\n" });
 
   assert.equal(r.status, 0, r.all);
   assert.deepEqual(prompts(s), []);
@@ -190,7 +190,7 @@ test("an open issue of a topic that still waits is started too", () => {
   const s = sandbox();
   s.world.issues[300] = issueOf(300, "detail");
 
-  const r = start(s, ["detail"]);
+  const r = start(s, ["detail"], { input: "y\n" });
 
   assert.equal(r.status, 0, r.all);
   assert.equal(sessions(s)[0].args[1], "detail");
@@ -204,7 +204,7 @@ test("two open issues of the topic: names them and starts nothing", () => {
   const r = start(s, ["connect-mac"]);
 
   assert.equal(r.status, 1, r.all);
-  assert.match(r.all, /#301, #300/);
+  assert.match(r.all, /#301, #300\. Close/);
   assert.deepEqual(s.claudeCalls(), []);
   assert.deepEqual(s.writes(), []);
 });
@@ -310,4 +310,146 @@ test("without claude in the PATH it says so instead of creating", () => {
 
   assert.equal(r.status, 1, r.all);
   assert.match(r.all, /claude.*PATH/);
+});
+
+test("an issue that was already open is asked about, and without an answer nothing starts", () => {
+  const s = sandbox();
+  s.world.issues[300] = issueOf(300);
+
+  const r = start(s, ["connect-mac"]);
+
+  assert.equal(r.status, 1, r.all);
+  assert.match(r.out, /Issue: +#300 — Avisar devoluciones a Odoo/);
+  assert.match(r.err, /Start the issue\? \[y\/N\]/);
+  assert.match(r.err, /issue-flow issue start 300\b/);
+  assert.deepEqual(s.claudeCalls(), []);
+  assert.deepEqual(s.writes(), []);
+});
+
+test("an older issue that shows up after creating is asked about too", () => {
+  const s = sandbox();
+  s.world.issues[290] = issueOf(290, "connect-mac", { body: "No line." });
+
+  const r = start(s, ["connect-mac"], creating(issueOf(290)));
+
+  assert.equal(r.status, 1, r.all);
+  assert.match(r.err, /Start the issue\?/);
+  assert.equal(prompts(s).length, 1);
+  assert.deepEqual(sessions(s), []);
+});
+
+test("the claude that creates is told the repo, so it cannot create elsewhere", () => {
+  const s = sandbox();
+
+  const r = start(s, ["connect-mac"], creating(issueOf(300)));
+
+  assert.equal(r.status, 0, r.all);
+  assert.equal(prompts(s)[0].ghRepo, "acme/widgets");
+});
+
+const lockOf = (s) =>
+  join(s.main, ".git", "issue-flow-topic-locks", "connect-mac");
+
+function lockedBy(s, pid) {
+  mkdirSync(lockOf(s), { recursive: true });
+  writeFileSync(join(lockOf(s), "pid"), `${pid}\n`);
+}
+
+test("while another run creates the issue of the topic, this one does not", () => {
+  const s = sandbox();
+  lockedBy(s, process.pid);
+
+  const r = start(s, ["connect-mac"], creating(issueOf(300)));
+
+  assert.equal(r.status, 1, r.all);
+  assert.match(r.all, /another .* is creating/i);
+  assert.deepEqual(s.claudeCalls(), []);
+  assert.ok(existsSync(lockOf(s)));
+});
+
+test("the lock of a process that died is taken over, and released after creating", () => {
+  const s = sandbox();
+  lockedBy(s, 99_999_999);
+
+  const r = start(s, ["connect-mac"], creating(issueOf(300)));
+
+  assert.equal(r.status, 0, r.all);
+  assert.ok(!existsSync(lockOf(s)));
+});
+
+test("an issue another run created before the lock was taken is not created again", () => {
+  const s = sandbox();
+  s.world.issues[300] = issueOf(300, "connect-mac", { hiddenLists: 1 });
+
+  const r = start(s, ["connect-mac"], creating(issueOf(301)));
+
+  assert.equal(r.status, 1, r.all);
+  assert.match(r.err, /Start the issue\?/);
+  assert.deepEqual(prompts(s), []);
+  assert.ok(!existsSync(lockOf(s)));
+});
+
+test("two issues created by a claude that fails: names both", () => {
+  const s = sandbox();
+
+  const r = start(
+    s,
+    ["connect-mac"],
+    creating([issueOf(300), issueOf(301)], { FAKE_CLAUDE_EXIT: "7" }),
+  );
+
+  assert.equal(r.status, 1, r.all);
+  assert.match(r.all, /#301, #300/);
+  assert.deepEqual(sessions(s), []);
+});
+
+test("the ways to go on keep -R and --lang", () => {
+  const s = sandbox();
+  const flags = ["-R", "acme/widgets", "--lang", "es"];
+
+  const failed = start(
+    s,
+    ["connect-mac", ...flags],
+    creating(issueOf(300), { FAKE_CLAUDE_EXIT: "7" }),
+  );
+  s.world.issues = { 300: issueOf(300) };
+  const declined = start(s, ["connect-mac", ...flags]);
+
+  assert.match(
+    failed.all,
+    /issue-flow topics start connect-mac -R acme\/widgets --lang es/,
+  );
+  assert.match(
+    declined.all,
+    /issue-flow issue start 300 -R acme\/widgets --lang es/,
+  );
+});
+
+test("an issue GitHub shows only on a later look is found", SLOW, () => {
+  const s = sandbox();
+
+  const r = start(
+    s,
+    ["connect-mac"],
+    creating(issueOf(300, "connect-mac", { hiddenLists: 2 })),
+  );
+
+  assert.equal(r.status, 0, r.all);
+  assert.equal(sessions(s).length, 1);
+});
+
+test("an open issue in an incomplete list is not started: another may be missing", () => {
+  const s = sandbox();
+  const closed = { state: "closed", state_reason: "not_planned" };
+  for (let number = 1; number <= 100; number += 1) {
+    s.world.issues[number] = issueOf(number, "detail", closed);
+  }
+  s.world.issues[300] = issueOf(300);
+  s.world.issuesPageFails = true;
+
+  const r = start(s, ["connect-mac"]);
+
+  assert.equal(r.status, 1, r.all);
+  assert.match(r.all, /besides #300.*issue-flow issue start 300/s);
+  assert.deepEqual(s.claudeCalls(), []);
 });

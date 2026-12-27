@@ -5,7 +5,8 @@
 // was merged during the session. It also logs the folder's .claude/settings.json and git
 // status; FAKE_CLAUDE_SETTINGS=<text> writes that file, as a session that edits it, and
 // FAKE_CLAUDE_WRITE=<path> with FAKE_CLAUDE_TEXT=<text> writes any file. With
-// FAKE_CLAUDE_CREATE_ISSUE=<json>, a `-p "/topics …"` call adds that issue to FAKE_GH_WORLD.
+// FAKE_CLAUDE_CREATE_ISSUE=<json>, a `-p "/topics …"` call adds that issue (or those, in an
+// array) to FAKE_GH_WORLD.
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -42,7 +43,7 @@ try {
 } catch {}
 appendFileSync(
   process.env.FAKE_CLAUDE_LOG,
-  `${JSON.stringify({ args, input, cwd: process.cwd(), lock, settings, status })}\n`,
+  `${JSON.stringify({ args, input, cwd: process.cwd(), lock, settings, status, ghRepo: process.env.GH_REPO ?? null })}\n`,
 );
 if (process.env.FAKE_CLAUDE_SETTINGS && !args.includes("-p"))
   writeFileSync(".claude/settings.json", process.env.FAKE_CLAUDE_SETTINGS);
@@ -72,8 +73,8 @@ if (
   args.includes("-p")
 ) {
   const world = JSON.parse(readFileSync(process.env.FAKE_GH_WORLD, "utf8"));
-  const issue = JSON.parse(process.env.FAKE_CLAUDE_CREATE_ISSUE);
-  world.issues[issue.number] = issue;
+  for (const issue of [JSON.parse(process.env.FAKE_CLAUDE_CREATE_ISSUE)].flat())
+    world.issues[issue.number] = issue;
   writeFileSync(process.env.FAKE_GH_WORLD, JSON.stringify(world, null, 2));
 }
 if (process.env.FAKE_CLAUDE_MERGE && !args.includes("-p")) {

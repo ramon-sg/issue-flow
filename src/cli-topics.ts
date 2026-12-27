@@ -70,7 +70,7 @@ function startCommand(rest: string[], flags: Flags, out: Output): Command {
 
   if (!SLUG.test(id)) throw new UsageError(out.t.cli.topicsBadId(id));
 
-  return (run) => topicsStart(id, { free: flags.free ?? false }, run);
+  return (run) => topicsStart(id, flags, run);
 }
 
 /**

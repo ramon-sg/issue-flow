@@ -87,7 +87,8 @@ topics list muestra los temas de docs/topics/ en la rama base de origin (la trae
 qué está cada uno según sus issues y PRs; con un grupo, solo los suyos. creatable dice si se
 puede crear la issue de un tema y, si no, por qué. start la crea si falta (con /topics en
 el checkout principal; pide claude-repo-guard o --free) y la empieza como issue start, con
-Remote Control: desde el teléfono la sesión se llama como el tema. concessions muestra las concesiones
+Remote Control: desde el teléfono la sesión se llama como el tema. Si la issue ya estaba
+abierta, pregunta antes, como issue start. concessions muestra las concesiones
 abiertas, y con --due las que ya toca retomar. check revisa en este checkout la forma de temas,
 decisiones, concesiones y stubs, y que la rama de un tema traiga sus decisiones y pague lo
 que su PR cierra; con --committed lee HEAD y no el disco, y con --strict (la CI) falla si no
@@ -994,9 +995,9 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
     },
     start: {
       several: (issues: string): string =>
-        `${issues}: cierra las que sobran y vuelve a intentarlo.`,
-      cutWithIssue: (issue: number): string =>
-        `GitHub no entregó todas las issues y, además de la #${issue}, el tema puede tener otra abierta: vuelve a intentarlo, o empiézala con «issue-flow issue start ${issue}».`,
+        `${issues} Cierra las que sobran y vuelve a intentarlo.`,
+      cutWithIssue: (issue: number, command: string): string =>
+        `GitHub no entregó todas las issues y, además de la #${issue}, el tema puede tener otra abierta: vuelve a intentarlo, o empiézala con «${command}».`,
       needsHuman: (issue: number): string =>
         `la issue #${issue} tiene «needs-human»: la trabaja una persona y no se empieza con un agente.`,
       noGuard: (id: string): string =>
@@ -1007,8 +1008,16 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `El tema «${id}» no tiene issue: Claude la crea.`,
       nothingCreated: (id: string, ended: string | null): string =>
         `${ended === null ? "claude terminó" : `claude falló (${ended})`} y no hay ninguna issue abierta del tema «${id}» (etiqueta «topic» y línea «Tema:»). Antes de repetir, mira en GitHub que no haya quedado a medias; si no la hay, escribe «/topics ${id}» en una sesión de Claude para ver qué la frena.`,
-      createdButFailed: (issue: number, ended: string, id: string): string =>
-        `claude creó la issue #${issue} y después falló (${ended}). No crees otra: revísala y empiézala con «issue-flow topics start ${id}».`,
+      createdButFailed: (
+        issue: number,
+        ended: string,
+        command: string,
+      ): string =>
+        `claude creó la issue #${issue} y después falló (${ended}). No crees otra: revísala y empiézala con «${command}».`,
+      goOn: (command: string): string =>
+        `Para empezarla, revísala y ejecuta «${command}».`,
+      busy: (id: string): string =>
+        `otra ejecución está creando la issue del tema «${id}»: espera a que termine y vuelve a intentarlo.`,
     },
     creatable: {
       issuesCut:

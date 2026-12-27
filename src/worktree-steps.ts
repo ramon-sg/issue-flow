@@ -213,15 +213,16 @@ export function checkOnly(place: StepPlace, only: string | null): void {
 }
 
 /**
- * Takes the setup's lock: a folder with the pid. A lock of a process that is gone is taken
- * over, and so is one without a pid that is some seconds old (its process died before
- * writing it); another one is waited for.
- * @param lock - The folder.
- * @param out - Where the wait is said.
- * @returns True if it was taken, false if it waited too long.
+ * Takes a lock without waiting: a folder with the pid. A lock of a process that is gone is
+ * taken over, and so is one without a pid that is some seconds old (its process died
+ * before writing it).
+ * @param lock - The folder; its parent must exist.
+ * @returns True if it was taken, false if another process holds it.
+ * @example tryLock("/repo/.git/issue-flow-topic-locks/connect-mac")
  */
-async function takeLock(lock: string, out: Output): Promise<boolean> {
-  for (let waited = 0; waited < LOCK_WAIT_SECONDS; waited += 1) {
+export function tryLock(lock: string): boolean {
+  // NOTE: the second attempt is the one after removing a lock nobody holds.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       mkdirSync(lock);
       writeFileSync(join(lock, "pid"), `${process.pid}\n`);
@@ -238,14 +239,28 @@ async function takeLock(lock: string, out: Output): Promise<boolean> {
         existsSync(lock) &&
         Date.now() - statSync(lock).mtimeMs > LOCK_NO_PID_MS;
 
-      if (orphan || (Number.isInteger(owner) && owner > 0 && !alive(owner))) {
-        rmSync(lock, { recursive: true, force: true });
-        continue;
+      if (!orphan && !(Number.isInteger(owner) && owner > 0 && !alive(owner))) {
+        return false;
       }
 
-      if (waited === 0) warn(out, out.t.steps.waiting);
-      await sleep(1000);
+      rmSync(lock, { recursive: true, force: true });
     }
+  }
+
+  return false;
+}
+
+/**
+ * Takes the setup's lock, waiting while another process holds it.
+ * @param lock - The folder.
+ * @param out - Where the wait is said.
+ * @returns True if it was taken, false if it waited too long.
+ */
+async function takeLock(lock: string, out: Output): Promise<boolean> {
+  for (let waited = 0; waited < LOCK_WAIT_SECONDS; waited += 1) {
+    if (tryLock(lock)) return true;
+    if (waited === 0) warn(out, out.t.steps.waiting);
+    await sleep(1000);
   }
 
   return false;

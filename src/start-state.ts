@@ -112,6 +112,22 @@ function pinnedFlow(cwd: string): { runner: Runner; version: string } | null {
 }
 
 /**
+ * A command of issue-flow for the messages, run with the one pinned in `runner.json` if the
+ * repo has it.
+ * @param cwd - Where issue-flow runs.
+ * @param words - The command and its arguments.
+ * @returns The command line.
+ * @example flowCommand(cwd, ["topics", "start", "connect-mac"]) // "issue-flow topics start connect-mac"
+ */
+export function flowCommand(cwd: string, words: string[]): string {
+  const flow = pinnedFlow(cwd);
+
+  return flow === null
+    ? ["issue-flow", ...words].join(" ")
+    : toolCommandText(flow.runner, PACKAGE, flow.version, words);
+}
+
+/**
  * The command that starts or resumes this issue, for the messages: it repeats how
  * issue-flow was launched (`bun run issue:start:free 34`), or runs the issue-flow pinned in
  * `runner.json` with its runner (without it, plain `issue-flow issue start`).
@@ -138,18 +154,11 @@ export function again(
 
   const rest = [...flags, ...(extra === "" ? [] : [extra])];
   if (manager === null || script === null) {
-    const flow = pinnedFlow(options.cwd);
-    const words = [
-      String(options.number),
-      ...rest.flatMap((flag) => flag.split(" ")),
-    ];
-
-    if (flow === null) return ["issue-flow issue start", ...words].join(" ");
-
-    return toolCommandText(flow.runner, PACKAGE, flow.version, [
+    return flowCommand(options.cwd, [
       "issue",
       "start",
-      ...words,
+      String(options.number),
+      ...rest.flatMap((flag) => flag.split(" ")),
     ]);
   }
 
