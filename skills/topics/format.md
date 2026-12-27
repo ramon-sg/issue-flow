@@ -103,8 +103,9 @@ Queda fuera sacar a alguien de la lista.
   fuera, dónde mirar.
 - **Dos campos opcionales,** en la misma lista: `Fase` (en un tema suelto o
   de un grupo sin fase) y `Repo`, como `owner/name`, si el tema se trabaja en
-  otro repo. Un tema con otro `Repo` se ve en la lista, pero todavía no se
-  puede crear ni empezar desde aquí.
+  otro repo. `issue-flow topics start` crea su issue y la empieza en la copia
+  de ese repo que haya en este equipo, si ese repo no lo ve más gente que
+  este.
 - **Si depende de algo que no es un tema,** escribe ese tema también: una
   condición que solo está en el texto no frena a nadie.
 

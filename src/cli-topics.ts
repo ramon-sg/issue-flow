@@ -3,9 +3,9 @@ import type { Flags } from "./cli-flags.js";
 import {
   type TopicsRun,
   topicsConcessions,
-  topicsCreatable,
   topicsList,
 } from "./commands/topics.js";
+import { topicsCreatable } from "./commands/topics-creatable.js";
 import { topicsStart } from "./commands/topics-start.js";
 import { topicsCheck } from "./commands/topics-check.js";
 import { topicsSetup } from "./commands/topics-setup.js";

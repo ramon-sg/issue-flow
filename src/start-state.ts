@@ -43,6 +43,8 @@ export interface StartOptions {
   adopt: boolean;
   remoteSession: string | null;
   launchedAs: Launch;
+  /** The main repo of the topic the issue comes from, if it is another one. */
+  mainRepo?: string;
 }
 
 /** The branch of the worktree `--adopt` runs in, and whether another tool just made it. */
@@ -128,9 +130,21 @@ export function flowCommand(cwd: string, words: string[]): string {
 }
 
 /**
+ * A path as one word of a command to copy.
+ * @param path - Of a folder, absolute.
+ * @returns It, between quotes if it needs them.
+ */
+function shellWord(path: string): string {
+  return /^[\w@%+=:,./-]+$/u.test(path)
+    ? path
+    : `'${path.replaceAll("'", String.raw`'\''`)}'`;
+}
+
+/**
  * The command that starts or resumes this issue, for the messages: it repeats how
  * issue-flow was launched (`bun run issue:start:free 34`), or runs the issue-flow pinned in
- * `runner.json` with its runner (without it, plain `issue-flow issue start`).
+ * `runner.json` with its runner (without it, plain `issue-flow issue start`). If the person
+ * is in another repo, it goes first to the folder of the launch.
  * @param options - The options of the run: the issue and how it was launched.
  * @param extra - Flags to add, at the end.
  * @returns The command.
@@ -139,6 +153,24 @@ export function flowCommand(cwd: string, words: string[]): string {
 export function again(
   options: Pick<StartOptions, "number" | "launchedAs" | "cwd">,
   extra = "",
+): string {
+  const { folder } = options.launchedAs;
+  const command = startCommand(options, extra);
+
+  return folder === undefined
+    ? command
+    : `cd ${shellWord(folder)} && ${command}`;
+}
+
+/**
+ * The command of `again`, to run where the issue is worked.
+ * @param options - The issue and how issue-flow was launched.
+ * @param extra - Flags to add, at the end.
+ * @returns The command line.
+ */
+function startCommand(
+  options: Pick<StartOptions, "number" | "launchedAs" | "cwd">,
+  extra: string,
 ): string {
   const { manager, flags: launched } = options.launchedAs;
   // --cloud does not go with the permission flags, and the free script implies them: a resume that repeated them would fail.

@@ -1044,10 +1044,10 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
     start: {
       several: (issues: string): string =>
         `${issues} Close the extra ones and try again.`,
-      cutWithIssue: (issue: number, command: string): string =>
-        `GitHub did not give every issue and, besides #${issue}, the topic may have another open one: try again, or start it with "${command}".`,
-      needsHuman: (issue: number): string =>
-        `issue #${issue} has "needs-human": a person works on it and no agent starts it.`,
+      cutWithIssue: (issue: string, command: string): string =>
+        `GitHub did not give every issue and, besides ${issue}, the topic may have another open one: try again, or start it with "${command}".`,
+      needsHuman: (issue: string): string =>
+        `issue ${issue} has "needs-human": a person works on it and no agent starts it.`,
       noGuard: (id: string): string =>
         `to create the issue, Claude runs with nobody to answer its permission prompts, and this repo has no claude-repo-guard. Install it, or write "/topics ${id}" in a Claude session. If you accept that it runs without asking anything, use --free.`,
       noClaude: (id: string): string =>
@@ -1057,15 +1057,33 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       nothingCreated: (id: string, ended: string | null): string =>
         `${ended === null ? "claude finished" : `claude failed (${ended})`} and there is no issue open for topic "${id}" (label "topic" and line "Tema:"). Before trying again, check on GitHub that none was left half made; if there is none, write "/topics ${id}" in a Claude session to see what holds it.`,
       createdButFailed: (
-        issue: number,
+        issue: string,
         ended: string,
         command: string,
       ): string =>
-        `claude created issue #${issue} and then failed (${ended}). Do not create another: check it and start it with "${command}".`,
+        `claude created issue ${issue} and then failed (${ended}). Do not create another: check it and start it with "${command}".`,
       goOn: (command: string): string =>
         `To start it, check it and run "${command}".`,
       busy: (id, lock) =>
         `another run is creating the issue of topic "${id}": wait for it to finish and try again. If no other run is active, remove the lock's folder: ${lock}`,
+      other: {
+        noFlow: (repo, path, command) =>
+          `${path} has no .agents/flow.json, so nothing of ${repo} is started there: run "${command}" in that folder.`,
+        badFlow: (path, why) => `the config of ${path} cannot be used: ${why}`,
+        otherFlow: (path, configured, repo) =>
+          `the .agents/flow.json of ${path} says its repo is ${configured}, not ${repo}: fix "repo" there, or delete it.`,
+        noSkill: (repo, path) =>
+          `${path} has no topics skill, with which Claude creates the issue in ${repo}: install it there with skills-manager.`,
+        noGuard: (repo, path) =>
+          `to create the issue in ${repo}, Claude runs with nobody to answer its permission prompts, and ${path} has no claude-repo-guard: install it there. If you accept that it runs without asking anything, use --free.`,
+        noLabel: (repo, path) =>
+          `${repo} lacks the label "topic", by which the issue is recognized: run "issue-flow labels sync" in ${path}.`,
+        noClaude: "claude is not in the PATH: install it.",
+        creating: (id, repo, path) =>
+          `Topic "${id}" has no issue: Claude creates it in ${repo}, from ${path}.`,
+        nothingCreated: (topic, repo, ended, command) =>
+          `${ended === null ? "claude finished" : `claude failed (${ended})`} and there is no issue open with the label "topic" and the line "Tema: \`${topic}\`" in ${repo}. Before trying again, check there that none was left half made; if there is none, run "${command}".`,
+      },
     },
     creatable: {
       issuesCut:
@@ -1075,14 +1093,17 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `«${id}» is a group, not a topic: «issue-flow topics list ${id}» shows its topics.`,
       unknown: (id: string): string =>
         `topic «${id}» does not exist in the base branch: it is not in docs/topics/.`,
-      otherRepo: (id: string, repo: string): string =>
-        `topic «${id}» is worked in ${repo}: that comes with groups of several repos.`,
+      unread: (id, repo) =>
+        `could not read everything of ${repo}, and topic «${id}» may already have its issue there: try again.`,
+      moreVisible: (work, main) =>
+        `more people see ${work.repo} (${work.visibility}) than ${main.repo} (${main.visibility}), and the issue would publish the text of the topic there. Plan it in a group of ${work.repo}.`,
+      visibilityUnread: (unread, repo) =>
+        `could not read who sees ${unread}, and the issue could publish the text of the topic: try again. If more people see ${repo} than the main repo, plan it in a group of ${repo}.`,
       waits: (ids: string): string => `it waits for: ${ids}.`,
-      hasIssue: (issue: number): string =>
-        `it already has an issue: #${issue}.`,
-      done: (issue: number): string => `it is already done in issue #${issue}.`,
-      discarded: (issue: number): string =>
-        `it was discarded in issue #${issue}; to take it up again, reopen that one.`,
+      hasIssue: (issue: string): string => `it already has an issue: ${issue}.`,
+      done: (issue: string): string => `it is already done in issue ${issue}.`,
+      discarded: (issue: string): string =>
+        `it was discarded in issue ${issue}; to take it up again, reopen that one.`,
     },
     parse: {
       unclosedFence:
