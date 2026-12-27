@@ -207,6 +207,26 @@ describe("skill contents", () => {
     }
   });
 
+  test("the one-person approval rule is stated in finish-pr, and the others point to its step", () => {
+    const read = (path) => readFileSync(join(ROOT, "skills", path), "utf8");
+    const skill = read("finish-pr/SKILL.md");
+    const step = skill.slice(
+      skill.indexOf("## Paso 7:"),
+      skill.indexOf("## Paso 8:"),
+    );
+    const template = read("finish-pr/project.md.template");
+    const autopilot = read("start-issue/autopilot.md");
+
+    assert.match(step, /collaborators\?per_page=100/);
+    assert.match(step, /«Review aprobado»/);
+    assert.match(template, /^## Review aprobado$/m);
+    assert.match(template, /\(Paso 7\)/);
+    assert.match(autopilot, /Paso 7 de `finish-pr`/);
+    for (const other of [template, autopilot]) {
+      assert.doesNotMatch(other, /collaborators/);
+    }
+  });
+
   test("no file of a shared skill names the project it came from", () => {
     for (const file of files(join(ROOT, "skills"))) {
       assert.doesNotMatch(readFileSync(file, "utf8"), PROJECT_NAMES, file);

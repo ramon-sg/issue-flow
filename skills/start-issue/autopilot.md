@@ -114,6 +114,8 @@ la siguiente la empieza la persona.
 ### Qué te detiene
 
 - una duda que cae en «Parar y preguntar» del grupo;
+- el trabajo no cabe en un solo plan y hay que proponer un grupo de temas, que
+  necesita el OK de la persona;
 - un permiso que se rechaza o una credencial que falta;
 - un chequeo que falla por algo ajeno a la rama;
 - un error que sigue sin arreglo después de buscar la causa con un plan.
@@ -192,6 +194,10 @@ Pide que el push esté hecho y corre el chequeo por su cuenta: si falla, no
 marca; corrige y repite. Con el PR marcado, muestra el mismo resumen en la
 conversación y espera. La marca vale para ese commit: un push posterior la
 deja sin efecto, y hay que mostrar el resumen y marcar otra vez.
+
+Antes de escribirlo, mira en el Paso 7 de `finish-pr` si el «ok» vale también
+como la aprobación del PR. Si vale, el resumen lo dice justo antes de la
+pregunta, para no preguntar dos veces.
 
 Es corto, porque la persona decide con él. Este ejemplo es inventado:
 

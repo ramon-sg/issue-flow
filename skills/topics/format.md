@@ -328,7 +328,8 @@ forma de estos archivos, esto es lo que le exige a la rama de un tema:
 Las dependencias solo se miran en `package.json`. En otros lenguajes, agrega
 su manifiesto (`**/go.mod`, `**/pyproject.toml`…) a `topics.decisionPaths`, en
 `.agents/flow.json`. Esa lista reemplaza a la de por defecto: conserva en ella
-las migraciones y los workflows.
+las migraciones y los workflows. Si tienes bloqueado ese archivo, propón el
+texto exacto y lo edita la persona.
 
 **Lo que no puede saber:**
 

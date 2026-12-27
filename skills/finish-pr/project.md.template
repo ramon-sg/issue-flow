@@ -29,8 +29,8 @@ dejar viejos (`docs/api.yaml`, el README de un paquete). -->
 
 Hace falta un review en `APPROVED` y ninguno en `CHANGES_REQUESTED`.
 
-<!-- Si el repo es de una persona y GitHub no deja aprobar el propio PR:
-"basta el OK del usuario en la conversación, después de ver los checks". -->
+<!-- Si el repo es de una sola persona no hace falta cambiar nada: con la línea
+de arriba, la skill acepta su «ok» (Paso 7). Escribe aquí solo otra regla. -->
 
 ## Revisión automática y CI
 
