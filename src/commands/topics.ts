@@ -172,6 +172,7 @@ export async function readState(run: TopicsRun): Promise<TopicsState> {
           issues: read.issues,
           cut: read.truncated || pulls.truncated,
         },
+        repo,
         t.topics,
       ),
       ...[...others].flatMap(([name, state]) =>

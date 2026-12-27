@@ -318,7 +318,14 @@ test("readGroupRepos reads each other repo once, all at once", async () => {
   const gate = new Promise((resolve) => {
     release = resolve;
   });
-  const state = { issues: [], prs: [], concessions: new Map(), cut: false };
+  const state = {
+    issues: [],
+    prs: [],
+    concessions: new Map(),
+    concessionsUnread: null,
+    issuesCut: false,
+    prsCut: false,
+  };
   const all = readGroupRepos(
     ["acme/api", null, "ACME/Api", "acme/web", "Acme/Widgets"].map((repo) => ({
       repo,
@@ -334,4 +341,89 @@ test("readGroupRepos reads each other repo once, all at once", async () => {
   assert.deepEqual(asked, ["acme/api", "acme/web"]);
   release();
   assert.deepEqual([...(await all).keys()], ["acme/api", "acme/web"]);
+});
+
+test("a topic whose issue may be on the missing page of its repo is unread", () => {
+  // 100 issues of that repo's own come first; ours is on the page that fails.
+  const issues = Object.fromEntries(
+    Array.from({ length: 101 }, (_, index) => [
+      index + 1,
+      issue(index + 1, index === 0 ? "acme/widgets:server" : "server"),
+    ]),
+  );
+  const s = sandbox(PAIR, { "acme/api": { issues, issuesPageFails: true } });
+
+  const r = topics(s, ["list"]);
+
+  assert.equal(r.status, 0, r.all);
+  assert.match(block(r.out, "server"), /unread · Server · acme\/api/);
+  assert.match(r.out, /2 in all: 0 free, 0 done\./);
+  assert.match(r.err, /incomplete list for acme\/api.*unread/);
+  assert.deepEqual(states(data(s)), { screen: "blocked", server: "unread" });
+  assert.equal(topics(s, ["creatable", "screen"]).status, 1);
+});
+
+test("only missing issues, or a repo not given, leave a foreign topic unread", async () => {
+  const { topicStatuses } = await import("../dist/topics/status.js");
+  const list = [{ id: "server", repo: "acme/api", waitsFor: [] }];
+  const read = {
+    issues: [],
+    prs: [],
+    concessions: new Map(),
+    concessionsUnread: null,
+    issuesCut: false,
+    prsCut: true,
+  };
+  const stateWith = (others) =>
+    topicStatuses(list, [], [], "acme/widgets", others).get("server").state;
+
+  assert.equal(stateWith(new Map([["acme/api", read]])), "free");
+  assert.equal(
+    stateWith(new Map([["acme/api", { ...read, issuesCut: true }]])),
+    "unread",
+  );
+  assert.equal(stateWith(new Map()), "unread");
+  assert.equal(stateWith(undefined), "free");
+});
+
+test("a plain line in the main repo for a topic of another one is warned", () => {
+  const s = sandbox(PAIR, { "acme/api": {} });
+  s.issue(12, { ...issue(12, "server") });
+  s.issue(13, { ...issue(13, "server", done) });
+
+  const r = topics(s, ["list"]);
+
+  assert.equal(r.status, 0, r.all);
+  assert.match(r.err, /issue #12 .*server.*acme\/api/);
+  assert.doesNotMatch(r.err, /#13/);
+  assert.equal(states(data(s)).server, "free");
+});
+
+test("control characters of the text of another repo are not printed", () => {
+  const dirty = concession("Fa\u001b[31mr\u009b2J", "señal: a\u0007b", {
+    topicId: "acme/widgets:server",
+  }).replace("little", "lit\u001btle\u007f");
+  const s = sandbox(PAIR, {
+    "acme/api": {
+      issues: { 7: issue(7, "acme/widgets:server", done) },
+      files: {
+        [at("concessions/far")]: dirty.replace(
+          "señal: a\u0007b",
+          "tema acme/widgets:server",
+        ),
+        [at("concessions/sig")]: dirty,
+      },
+    },
+  });
+  const controls = /(?!\n)\p{Cc}/u;
+
+  const all = topics(s, ["concessions"]).out;
+  const list = topics(s, ["list"]).out;
+
+  assert.match(all, /far · Fa\[31mr2J/);
+  assert.match(all, /Hoy: lit/);
+  assert.match(all, /señal: ab/);
+  assert.match(list, /far · Fa\[31mr2J · acme\/api/);
+  assert.doesNotMatch(all, controls);
+  assert.doesNotMatch(list, controls);
 });

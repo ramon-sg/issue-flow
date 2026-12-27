@@ -18,6 +18,9 @@ export interface Shown {
 /** A concession and, if it is not of the main one, the repo that holds its file. */
 export type GroupConcession = Concession & { elsewhere: string | null };
 
+/** The C0 and C1 control characters: a terminal takes them as orders. */
+const CONTROLS = /\p{Cc}/gu;
+
 /**
  * Writes the list: the loose topics, each group with its own, what is left half done and
  * a total.
@@ -56,7 +59,9 @@ export function renderList(
     ...section(
       t.list.dueTitle,
       due.map(({ slug, title, elsewhere }) =>
-        [slug, title, elsewhere].filter(Boolean).join(" · "),
+        elsewhere === null
+          ? `${slug} · ${title}`
+          : printable(`${slug} · ${title} · ${elsewhere}`),
       ),
     ),
     ...section(
@@ -173,8 +178,8 @@ export function renderConcessions(
   t: Messages["topics"],
 ): string {
   return concessions
-    .map((one) =>
-      [
+    .map((one) => {
+      const lines = [
         `${one.slug} · ${one.title}`,
         `  ${[
           t.list.origin(one.topic, one.issue, one.pr),
@@ -185,9 +190,21 @@ export function renderConcessions(
         `  Completo: ${one.complete}`,
         `  Mientras tanto: ${one.meanwhile}`,
         `  Se retoma: ${revisitText(one)}`,
-      ].join("\n"),
-    )
+      ];
+
+      // NOTE: the text of another repo is not of whoever runs this.
+      return (one.elsewhere === null ? lines : lines.map(printable)).join("\n");
+    })
     .join("\n\n");
+}
+
+/**
+ * A line without control characters.
+ * @param line - Without its end.
+ * @returns It, safe to print.
+ */
+function printable(line: string): string {
+  return line.replaceAll(CONTROLS, "");
 }
 
 /**

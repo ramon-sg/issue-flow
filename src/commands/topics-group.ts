@@ -19,11 +19,13 @@ const FOREIGN_LINE = /^Tema:[ \t]*`[\w.-]+\/[\w.-]+:[a-z0-9-]+`[ \t]*\r?$/mu;
  * @param read.topics - Those of the base branch.
  * @param read.issues - Those with the label, open and closed.
  * @param read.cut - Whether a list came back incomplete.
+ * @param repo - The main one, as `owner/repo`.
  * @param t - The messages of the topics.
  * @returns One line for each thing to look at.
  */
 export function warningsOf(
   read: { topics: Topic[]; issues: TopicIssue[]; cut: boolean },
+  repo: string,
   t: Messages["topics"],
 ): string[] {
   const { topics, issues, cut } = read;
@@ -36,9 +38,20 @@ export function warningsOf(
       !FOREIGN_LINE.test(body),
   );
 
+  // NOTE: the issue of a topic of another repo goes there, naming this one.
+  const misplaced = issues.flatMap(({ number, state, body }) => {
+    const id = topicOfIssue(body);
+    const topic = topics.find((one) => one.id === id);
+
+    return state === "OPEN" && topic !== undefined && isForeign(topic, repo)
+      ? [t.list.misplacedIssue(number, topic.id, topic.repo ?? "")]
+      : [];
+  });
+
   return [
     ...(cut ? [t.list.truncated] : []),
     ...orphans.map(({ number }) => t.list.orphanIssue(`#${number}`)),
+    ...misplaced,
   ];
 }
 
@@ -65,14 +78,14 @@ export function repoWarnings(
     return [t.list.unread(name, own.join(", "), state.unread)];
   }
 
-  const { issues, cut, concessionsUnread } = state;
+  const { issues, issuesCut, prsCut, concessionsUnread } = state;
   const orphans = issues.filter(
     (issue) =>
       issue.state === "OPEN" && !own.includes(topicOfIssue(issue.body) ?? ""),
   );
 
   return [
-    ...(cut ? [t.list.truncatedIn(name)] : []),
+    ...(issuesCut || prsCut ? [t.list.truncatedIn(name)] : []),
     ...(concessionsUnread === null
       ? []
       : [t.list.concessionsUnread(name, concessionsUnread)]),

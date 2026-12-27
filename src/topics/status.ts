@@ -25,7 +25,7 @@ export type TopicState =
   | "in-progress"
   | "done"
   | "discarded"
-  /** Its repo could not be read. */
+  /** Its repo could not be read, or its issue may be missing from what was read. */
   | "unread";
 
 /** An issue with the label of the topics. */
@@ -157,7 +157,8 @@ export function openIssuesOf(id: string, issues: TopicIssue[]): TopicIssue[] {
  * @param prs - The PRs of the main repo, open and closed.
  * @param repo - The main repo, as `owner/repo`.
  * @param others - What was read of the other repos; without it every topic is looked for
- * in the main one.
+ * in the main one. With it, a topic of another repo is unread if its repo is not there, or
+ * its issues came incomplete and none of it was found.
  * @returns The state of each topic, by id.
  * @example topicStatuses(topics, issues, prs, "acme/widgets").get("list")?.state
  */
@@ -167,15 +168,20 @@ export function topicStatuses(
   issues: TopicIssue[],
   prs: Pr[],
   repo: string,
-  others: ReadonlyMap<string, RepoState> = new Map(),
+  others?: ReadonlyMap<string, RepoState>,
 ): Map<string, TopicStatus> {
-  const main = { issues, worked: workedBy(prs, repo) };
+  // NOTE: what the main repo has cut is only warned about.
+  const main = { issues, worked: workedBy(prs, repo), issuesCut: false };
   const read = new Map(
-    [...others].map(([name, state]) => [
+    [...(others ?? [])].map(([name, state]) => [
       name.toLowerCase(),
       "unread" in state
         ? null
-        : { issues: state.issues, worked: workedBy(state.prs, name) },
+        : {
+            issues: state.issues,
+            worked: workedBy(state.prs, name),
+            issuesCut: state.issuesCut,
+          },
     ]),
   );
 
@@ -185,10 +191,9 @@ export function topicStatuses(
    * @returns It; null if that repo could not be read.
    */
   const readOf = (topic: Topic): typeof main | null => {
-    if (!isForeign(topic, repo)) return main;
-    const found = read.get(topic.repo?.toLowerCase() ?? "");
+    if (others === undefined || !isForeign(topic, repo)) return main;
 
-    return found === undefined ? main : found;
+    return read.get(topic.repo?.toLowerCase() ?? "") ?? null;
   };
 
   const chosen = new Map(
@@ -203,6 +208,8 @@ export function topicStatuses(
       const { id, waitsFor } = topic;
       const where = readOf(topic);
       const issue = chosen.get(id) ?? null;
+      // NOTE: its issue may be among those that did not come.
+      const unread = where === null || (issue === null && where.issuesCut);
       const working =
         issue === null
           ? []
@@ -219,8 +226,7 @@ export function topicStatuses(
       return [
         id,
         {
-          state:
-            where === null ? "unread" : stateOf(issue, working, waitingFor),
+          state: unread ? "unread" : stateOf(issue, working, waitingFor),
           issue,
           prs: working,
           waitingFor,

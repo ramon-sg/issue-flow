@@ -1015,7 +1015,9 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       concessionsUnread: (repo: string, why: string): string =>
         `no se pudieron leer las concesiones de ${repo}, así que faltan aquí: ${why}`,
       truncatedIn: (repo: string): string =>
-        `GitHub devolvió una lista incompleta de ${repo}: algunos estados pueden estar mal.`,
+        `GitHub devolvió una lista incompleta de ${repo}: algunos estados pueden estar mal, y un tema cuya issue no llegó queda sin leer.`,
+      misplacedIssue: (issue: number, id: string, repo: string): string =>
+        `la issue #${issue} nombra el tema «${id}», que se trabaja en ${repo}: desde este repo no cuenta.`,
       fetchFailed: (base: string): string => `no se pudo traer origin/${base}`,
       gitFailed: (command: string, why: string): string =>
         `falló «git ${command}»: ${why}`,

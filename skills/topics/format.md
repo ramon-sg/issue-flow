@@ -121,7 +121,7 @@ issues y los PR de GitHub. Los temas se leen de la rama base de `origin`.
 | en curso | Un PR trabaja su issue, o ya se mergeó uno y la issue sigue abierta |
 | hecho | Su issue se cerró como completada |
 | descartado | Su issue se cerró por otro motivo; no libera a los que lo esperan |
-| sin leer | Es de otro repo y ese repo no se pudo leer; no libera a los que lo esperan |
+| sin leer | Es de otro repo y ese repo no se pudo leer, o su lista de issues llegó incompleta y la del tema no vino; no libera a los que lo esperan |
 
 Junto al PR puede decir «espera tu ok» o «detenido»: son las marcas de
 `issue-flow pr mark`.

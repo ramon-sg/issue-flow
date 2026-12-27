@@ -106,7 +106,8 @@ export async function readOtherRepo(
     prs: pulls.prs,
     concessions: concessions.files,
     concessionsUnread: concessions.unread,
-    cut: listed.truncated || pulls.truncated,
+    issuesCut: listed.truncated,
+    prsCut: pulls.truncated,
   };
 }
 

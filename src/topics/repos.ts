@@ -16,8 +16,10 @@ export interface RepoRead {
   concessions: Map<string, string>;
   /** Why the concessions could not be read; null if they could. */
   concessionsUnread: string | null;
-  /** Whether a list came back incomplete. */
-  cut: boolean;
+  /** Whether the list of issues came back incomplete: one of a topic may be missing. */
+  issuesCut: boolean;
+  /** Whether the list of PRs came back incomplete. */
+  prsCut: boolean;
 }
 
 /** A repo of the group: what was read, or why it could not be. */

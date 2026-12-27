@@ -920,7 +920,9 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       concessionsUnread: (repo: string, why: string): string =>
         `could not read the concessions of ${repo}, so they are missing here: ${why}`,
       truncatedIn: (repo: string): string =>
-        `GitHub returned an incomplete list for ${repo}: some states may be wrong.`,
+        `GitHub returned an incomplete list for ${repo}: some states may be wrong, and a topic whose issue did not come is unread.`,
+      misplacedIssue: (issue: number, id: string, repo: string): string =>
+        `issue #${issue} names the topic «${id}», which is worked in ${repo}: it does not count from this repo.`,
       fetchFailed: (base: string): string => `could not fetch origin/${base}`,
       gitFailed: (command: string, why: string): string =>
         `«git ${command}» failed: ${why}`,
