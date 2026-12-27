@@ -180,6 +180,12 @@ export function handle(method, path, body) {
         )
         .sort((a, b) => b.number - a.number)
         .map((pull) => rawPull(world, pull));
+      // `afterList` is what someone else does to a PR right after it was listed.
+      for (const pull of world.pulls.filter((item) => item.afterList)) {
+        Object.assign(pull, pull.afterList);
+        delete pull.afterList;
+        save();
+      }
       return answer(200, pageOf(listed, params, page));
     }
     const head = decodeURIComponent(params.get("head") ?? "")

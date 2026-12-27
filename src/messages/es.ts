@@ -29,6 +29,7 @@ export const es = {
   issue-flow worktree cleanup [--path <dir>]
   issue-flow worktree prune [--only <dir>] [--yes] [-R owner/repo]
   issue-flow pr worktree <n> [--no-setup] [-R owner/repo] [-- [<comando>...]]
+  issue-flow pr mark ready|blocked|clear [-R owner/repo]
   issue-flow adapter setup [--only <paso>] | issue [<url>] | archive [-R owner/repo]
   issue-flow session
   issue-flow hook worktree-create | worktree-remove
@@ -68,6 +69,10 @@ worktrees cuyo PR se fusionó o se cerró (no mientras la madre de la issue teng
 sub-issues abiertas, que lo comparten), y luego adelanta la base local a la de origin (solo
 si no se pierde nada: ni con cambios donde está checked out, ni con commits que origin no
 tenga). session es el hook SessionStart de Claude Code.
+
+pr mark pone en el PR abierto de la rama la marca de que te espera (ready, terminado, o
+blocked, detenido) o la quita (clear). La marca vale solo para el commit del PR: antes hay
+que hacer push. ready corre antes topics check --committed --strict y no marca si falla.
 
 pr worktree crea (o reutiliza) un worktree en la rama de un PR, para revisarlo y corregirlo;
 con --, ejecuta el comando ahí (Claude si no das ninguno). adapter es lo que ejecutan Orca y
@@ -188,7 +193,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       command === "issue"
         ? `adapter ${command} lleva como mucho una URL.`
         : `adapter ${command} no lleva argumentos.`,
-    prExpects: "pr espera worktree.",
+    prExpects: "pr espera worktree o mark.",
+    prMarkExpects: "pr mark espera ready, blocked o clear.",
     prNeedsNumber: "pr worktree necesita un número de PR.",
     topicsListArguments: "topics list lleva como mucho un grupo.",
     topicsNeedsId: (command: string): string =>
@@ -712,6 +718,26 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
     reusing: "El worktree ya existe; se reutiliza.",
     runFailed: (command: string, message: string): string =>
       `no se pudo ejecutar ${command}: ${message}`,
+    mark: {
+      detached: "HEAD no está en una rama: cámbiate a la rama del PR y repite.",
+      noPr: (branch: string): string =>
+        `no hay un PR abierto de ${branch}: ábrelo y repite.`,
+      closed: (number: number): string =>
+        `el PR #${number} ya no está abierto: no se marcó.`,
+      notPushed: (number: number): string =>
+        `HEAD no es el commit del PR #${number} en GitHub: falta el push (o traer lo que hay allá). No se marcó.`,
+      dirty:
+        "hay cambios sin commit: el «ok» se pide por lo que está en GitHub, no por lo que está en el disco.",
+      checkFailed: "topics check falló: el PR no se marcó.",
+      done: (number: number, mark: "ready" | "blocked" | null): string =>
+        mark === null
+          ? `PR #${number}: marca quitada.`
+          : `PR #${number}: marcado ${mark}.`,
+      unchanged: (number: number, mark: "ready" | "blocked" | null): string =>
+        mark === null
+          ? `PR #${number}: no tenía marca.`
+          : `PR #${number}: ya estaba marcado ${mark}.`,
+    },
   },
   apply: {
     unknownRecipe: (name: string, names: string): string =>

@@ -44,3 +44,34 @@ export function readPrs(
 ): Promise<{ prs: Pr[]; truncated: boolean }> {
   return listPrs(repo, { state: "all", limit: Number.POSITIVE_INFINITY });
 }
+
+/** The open PR of a branch, and whether it may be missing because the list was cut. */
+export interface OpenPr {
+  pr: Pr | null;
+  cut: boolean;
+}
+
+/**
+ * Finds the open PRs of branches of this repo, listing them once. Only the open ones are
+ * asked for: a closed one of the same name is history, even if it is newer.
+ * @param repo - `owner/repo`.
+ * @returns The lookup by branch name, without refs/heads; it throws GitHubError if GitHub
+ * fails.
+ * @example await openPrLookup("acme/widgets")("feat/12-x")
+ */
+export function openPrLookup(
+  repo: string,
+): (branch: string) => Promise<OpenPr> {
+  let listed: ReturnType<typeof listPrs> | null = null;
+
+  return async (branch) => {
+    listed ??= listPrs(repo, {
+      state: "open",
+      limit: Number.POSITIVE_INFINITY,
+    });
+    const { prs, truncated } = await listed;
+    const pr = prs.find((one) => one.branch === branch && !one.fork) ?? null;
+
+    return { pr, cut: pr === null && truncated };
+  };
+}

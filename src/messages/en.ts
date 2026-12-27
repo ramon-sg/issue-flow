@@ -19,6 +19,7 @@ export const en: Messages = {
   issue-flow worktree cleanup [--path <dir>]
   issue-flow worktree prune [--only <dir>] [--yes] [-R owner/repo]
   issue-flow pr worktree <n> [--no-setup] [-R owner/repo] [-- [<command>...]]
+  issue-flow pr mark ready|blocked|clear [-R owner/repo]
   issue-flow adapter setup [--only <step>] | issue [<url>] | archive [-R owner/repo]
   issue-flow session
   issue-flow hook worktree-create | worktree-remove
@@ -58,6 +59,10 @@ whose PR was merged or closed (not while the issue's mother has other sub-issues
 which share it), then moves the local base forward to origin's (only if
 nothing is lost: not with changes where it is checked out, nor with commits not in
 origin). session is the SessionStart hook of Claude Code.
+
+pr mark puts in the open PR of the branch the mark that it waits for you (ready, finished,
+or blocked) or removes it (clear). A mark holds only for the commit of the PR: push first.
+ready runs topics check --committed --strict before and does not mark if it fails.
 
 pr worktree makes (or reuses) a worktree on a PR's own branch, to review and fix it; with
 --, it runs the command there (Claude if none). adapter is what Orca and Paseo run: setup
@@ -175,7 +180,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       command === "issue"
         ? `adapter ${command} takes at most one URL.`
         : `adapter ${command} takes no arguments.`,
-    prExpects: "pr expects worktree.",
+    prExpects: "pr expects worktree or mark.",
+    prMarkExpects: "pr mark expects ready, blocked or clear.",
     prNeedsNumber: "pr worktree needs one PR number.",
     topicsListArguments: "topics list takes at most one group.",
     topicsNeedsId: (command) => `topics ${command} needs the id of a topic.`,
@@ -654,6 +660,26 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       `Worktree on ${branch}: what you commit and push updates the PR.`,
     reusing: "The worktree already exists; reusing it.",
     runFailed: (command, message) => `could not run ${command}: ${message}`,
+    mark: {
+      detached:
+        "HEAD is not on a branch: switch to the branch of the PR and try again.",
+      noPr: (branch) =>
+        `there is no open PR of ${branch}: open one and try again.`,
+      closed: (number) => `PR #${number} is no longer open: not marked.`,
+      notPushed: (number) =>
+        `HEAD is not the commit of PR #${number} on GitHub: push is missing (or pull what is there). Not marked.`,
+      dirty:
+        "there are uncommitted changes: the ok is asked for what is on GitHub, not for what is on the disk.",
+      checkFailed: "topics check failed: the PR was not marked.",
+      done: (number, mark) =>
+        mark === null
+          ? `PR #${number}: mark removed.`
+          : `PR #${number}: marked ${mark}.`,
+      unchanged: (number, mark) =>
+        mark === null
+          ? `PR #${number}: it had no mark.`
+          : `PR #${number}: already marked ${mark}.`,
+    },
   },
   apply: {
     unknownRecipe: (name, names) =>

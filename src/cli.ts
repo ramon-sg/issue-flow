@@ -21,10 +21,12 @@ import {
 import { runSetupCommand, SETUP_COMMANDS } from "./cli-setup.js";
 import { runTopics } from "./cli-topics.js";
 import { repoOf } from "./repo-of.js";
+import { prMark } from "./commands/pr-mark.js";
 import { prWorktree } from "./commands/pr-worktree.js";
 import { ConfigError } from "./config-base.js";
 import { type FlowConfig, loadConfig, type Namer } from "./config.js";
 import type { Permissions } from "./launch.js";
+import type { Attention } from "./pr-marks.js";
 import { LangError, resolveLang } from "./lang.js";
 import { show } from "./banner.js";
 import { launchOf } from "./launch-as.js";
@@ -324,8 +326,45 @@ export async function main(
   return runIssue(group, sub, rest, flags, { out, cwd });
 }
 
+/** What `pr mark` takes, and the mark each one leaves. */
+const PR_MARKS = new Map<string, Attention | null>([
+  ["ready", "ready"],
+  ["blocked", "blocked"],
+  ["clear", null],
+]);
+
 /**
- * Runs `issue-flow pr worktree <n>`.
+ * Runs `issue-flow pr mark ready|blocked|clear`.
+ * @param rest - The positionals after `pr mark`.
+ * @param flags - The flags.
+ * @param run - Where it writes and runs.
+ * @returns The exit code.
+ * @throws UsageError if the arguments do not fit; GitHubError if GitHub fails.
+ */
+function runPrMark(
+  rest: string[],
+  flags: Flags,
+  run: { out: Output; cwd: string },
+): Promise<number> {
+  const { out, cwd } = run;
+  ownFlags("pr mark", flags, out.t);
+  const [word, ...extra] = rest;
+  const mark = word === undefined ? undefined : PR_MARKS.get(word);
+  if (mark === undefined || extra.length > 0) {
+    throw new UsageError(out.t.cli.prMarkExpects);
+  }
+
+  const config = loadConfig(cwd, out.t);
+
+  return prMark(mark, {
+    out,
+    cwd,
+    repo: repoOf(flags.repo, config, cwd, out.t),
+  });
+}
+
+/**
+ * Runs `issue-flow pr worktree <n>` and `pr mark`.
  * @param sub - The word after `pr`.
  * @param rest - The positionals after it.
  * @param flags - The flags.
@@ -339,6 +378,7 @@ async function runPr(
   flags: Flags,
   run: { out: Output; cwd: string; command: string[] | null },
 ): Promise<number> {
+  if (sub === "mark") return runPrMark(rest, flags, run);
   if (sub !== "worktree") throw new UsageError(run.out.t.cli.prExpects);
   ownFlags("pr worktree", flags, run.out.t);
   const [text, ...extra] = rest;

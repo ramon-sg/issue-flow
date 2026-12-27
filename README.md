@@ -188,6 +188,18 @@ issue-flow pr worktree 42 --no-setup    # sin los pasos de setup
 - Nunca toca el checkout principal: si la rama está abierta ahí o en otro worktree, se detiene. Un PR de un fork no se abre, porque su rama no está en origin.
 - Se borra con `issue-flow worktree prune` cuando el PR se mergea o se cierra, como cualquier worktree.
 
+## La marca de un PR: `issue-flow pr mark`
+
+```sh
+issue-flow pr mark ready     # terminó y espera tu «ok»
+issue-flow pr mark blocked   # no puede seguir sin ti
+issue-flow pr mark clear     # quita la marca
+```
+
+- La escribe en el cuerpo del PR abierto de la rama, con el commit del PR: un push posterior la deja sin efecto. El resto del cuerpo no cambia.
+- `ready` corre antes `topics check --committed --strict`, y si falla no marca.
+- `ready` y `blocked` piden que `HEAD` sea el commit del PR en GitHub: antes hay que hacer push.
+
 ## Orca y Paseo: `issue-flow adapter`
 
 `orca.yaml` y `paseo.json` solo llaman al adaptador, que deja el worktree igual que uno de `issue start`. `doctor` revisa que esos comandos lleven la versión de `runner.json`; tras un `apply`, actualízalos:

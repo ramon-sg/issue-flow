@@ -75,6 +75,7 @@ export const COMMAND_FLAGS: Record<string, Array<keyof Flags>> = {
   "worktree prune": ["only", "yes"],
   session: [],
   "pr worktree": ["no-setup"],
+  "pr mark": [],
   "adapter setup": ["only"],
   "adapter issue": [],
   "adapter archive": [],

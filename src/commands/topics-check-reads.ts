@@ -6,7 +6,6 @@ import {
   getPr,
   GitHubError,
   type IssueView,
-  listPrs,
   type Pr,
   viewIssue,
 } from "@ramon-sg/github-rest";
@@ -21,7 +20,7 @@ import {
   type Worked,
 } from "../topics/check-rules.js";
 import type { Concession } from "../topics/concessions.js";
-import { readTopicIssues } from "../topics/github.js";
+import { openPrLookup, readTopicIssues } from "../topics/github.js";
 import {
   hasTopicLabel,
   ownTopicLine,
@@ -103,33 +102,19 @@ export function pullRequests(
     return read?.pr ?? null;
   };
 
-  let listed: ReturnType<typeof listOpen> | null = null;
+  const lookup = openPrLookup(repo);
 
   /**
-   * Reads the open PRs, once for every branch.
-   * @returns Them, or null without an answer.
-   */
-  const listOpen = async (): Promise<Awaited<
-    ReturnType<typeof listPrs>
-  > | null> =>
-    answered(found.unread, t, () =>
-      listPrs(repo, { state: "open", limit: Number.POSITIVE_INFINITY }),
-    );
-
-  /**
-   * Finds the open PR of a branch of this repo. Only the open ones are asked for: a
-   * closed one of the same name is history, even if it is newer.
+   * Finds the open PR of a branch of this repo.
    * @param branch - Its name, without refs/heads.
    * @returns It, or null.
    */
   const open = async (branch: string): Promise<Pr | null> => {
-    listed ??= listOpen();
-    const read = await listed;
-    const pr = read?.prs.find((one) => one.branch === branch && !one.fork);
+    const read = await answered(found.unread, t, () => lookup(branch));
 
-    if (pr === undefined && read?.truncated) found.unread.push(t.check.prsCut);
+    if (read?.cut) found.unread.push(t.check.prsCut);
 
-    return pr ?? null;
+    return read?.pr ?? null;
   };
 
   return (branch) => {

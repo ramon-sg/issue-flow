@@ -277,6 +277,6 @@ test("every old mark goes, wherever it is, and the one of the head is read", () 
   assert.equal(attentionOf(body, "abc"), "blocked");
   assert.equal(
     withMark(body, "ready", "def"),
-    "\r\n\r\nText\n\n<!-- issue-flow:ready sha=def -->",
+    "\r\n\r\nText\r\n\r\n\r\n<!-- issue-flow:ready sha=def -->",
   );
 });
