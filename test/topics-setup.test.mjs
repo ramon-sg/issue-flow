@@ -395,6 +395,8 @@ const LEFT = {
     "exec after a quoted variable target": 'exec 2>"${LOG}" other\n',
     "exec after a target with a default": "exec 2>>${LOG:-/dev/null} other\n",
     "exec after a target with a hash": "exec 2>log#1 other\n",
+    "exec after a comment that ends in a backslash":
+      "exec 2>&1 # \\\nexec other\n",
   },
   unfinished: {
     "an unclosed heredoc": "cat <<EOF\ntext\n",
@@ -427,6 +429,12 @@ describe("whether the end of a hook is reached", () => {
       });
     }
   }
+
+  test("a long run of redirections is read in linear time", () => {
+    const started = performance.now();
+    assert.equal(hookObstacle(`exec ${">11".repeat(24)} x\n`), "leaves");
+    assert.ok(performance.now() - started < 100);
+  });
 
   test("a redirection from the terminal is not a command", () => {
     assert.equal(hookObstacle("exec < /dev/tty\n"), null);

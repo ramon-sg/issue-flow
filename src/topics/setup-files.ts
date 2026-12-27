@@ -59,10 +59,14 @@ const EXEC = /(?<![\w$.-])exec(?![\w=.-])/u;
 
 /**
  * The only line with `exec` that goes on: it redirects to a descriptor or a plain path and
- * runs nothing.
+ * runs nothing. A descriptor number is only taken after a space, so the pattern cannot split
+ * a run of digits in two ways and stays linear.
  */
 const REDIRECT_ONLY =
-  /^[ \t]*exec(?:[ \t]*\d*(?:[<>]&(?:\d+|-)|(?:>>|>\||<>|>|<)[ \t]*[\w./-]+))+(?:[ \t]+(?:#.*)?)?$/u;
+  /^[ \t]*exec(?:(?:[ \t]+\d+|[ \t]*)(?:[<>]&(?:\d+|-)|(?:>>|>\||<>|>|<)[ \t]*[\w./-]+))+(?:[ \t]+(?:#.*)?)?$/u;
+
+/** A `#` that may start a comment. */
+const COMMENT = /(?:^|[ \t;&|()])#/u;
 
 /** The start of a heredoc; the second group is the word that closes it. */
 const HEREDOC = /(?<!<)<<(?!<)(-?)[ \t]*\\?["']?([^\s'";&|<>()\\]+)/gu;
@@ -210,9 +214,13 @@ export function hookObstacle(text: string): HookObstacle | null {
   if (text.includes("\0")) return "shell";
   if (text.includes("\r")) return "crlf";
 
-  // NOTE: comments go before the continuations are joined: one ending in `\` does not
-  // swallow the next line.
-  const code = text.replaceAll(/^[ \t]*#.*$/gmu, "").replaceAll("\\\n", "");
+  // NOTE: comments go before the continuations are joined, and a line with one is not joined
+  // to the next: a comment ending in `\` does not swallow it.
+  const code = text
+    .replaceAll(/^[ \t]*#.*$/gmu, "")
+    .replaceAll(/^.*\\\n/gmu, (line) =>
+      COMMENT.test(line) ? line : line.replace("\\\n", ""),
+    );
 
   const runsInstead = code
     .split("\n")
