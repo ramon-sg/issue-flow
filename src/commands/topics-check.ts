@@ -39,6 +39,7 @@ import {
   workedTopics,
   worksOf,
 } from "./topics-check-reads.js";
+import { publishedRepos } from "./topics-check-visibility.js";
 import { traceProblems } from "./topics-check-traces.js";
 import { showProblems, today, type TopicsRun } from "./topics.js";
 import { baseBranch } from "./worktree.js";
@@ -298,8 +299,13 @@ export async function topicsCheck(
     prOf,
   });
 
+  const published = await publishedRepos(form, checkout, run, unread);
+
+  for (const warning of published.warnings) warn(out, warning);
   found.problems.push(
-    ...[...shape, ...branch].map(({ place, text }) => `${place}: ${text}`),
+    ...[...shape, ...published.problems, ...branch].map(
+      ({ place, text }) => `${place}: ${text}`,
+    ),
   );
 
   return report(run, options, found);

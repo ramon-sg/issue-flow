@@ -15,6 +15,7 @@ import {
 import { topicText } from "../topics/text-file.js";
 import { issueStart } from "./issue-start.js";
 import { obstacles, otherRepoOf } from "./topics-creatable.js";
+import { awaitedText } from "./topics-awaited.js";
 import { createIssue } from "./topics-create.js";
 import {
   type Asked,
@@ -181,7 +182,11 @@ export async function topicsStart(
   const held = await placeObstacles(job);
 
   if (held.length > 0) return refuse(held, run);
-  const text = topicText(topic, state.topicFiles, repo);
+  // NOTE: in the main repo Claude reads the files, and nothing else is asked.
+  const awaited =
+    place.mainRepo === null ? "" : await awaitedText(topic, place, state, repo);
+
+  const text = `${topicText(topic, state.topicFiles, repo)}${awaited}`;
   const creation = await createIssue(job, text);
 
   return "refused" in creation

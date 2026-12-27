@@ -10,7 +10,7 @@ import {
   listPrs,
   type Pr,
 } from "@ramon-sg/github-rest";
-import { CONCESSIONS_DIR } from "./parse.js";
+import { CONCESSIONS_DIR, TOPICS_DIR } from "./parse.js";
 import type { RepoRead } from "./repos.js";
 import {
   ownTopicLine,
@@ -166,6 +166,23 @@ async function askContents(repo: string, path: string): Promise<unknown> {
       0,
     );
   }
+}
+
+/**
+ * Asks GitHub whether a repo has topics in a branch.
+ * @param repo - `owner/repo`.
+ * @param base - The branch, or null for the default one.
+ * @returns True if the folder of the topics is there.
+ * @throws GitHubError if GitHub fails.
+ * @example await hasTopicsFolder("acme/api", null)
+ */
+export async function hasTopicsFolder(
+  repo: string,
+  base: string | null,
+): Promise<boolean> {
+  const ref = base === null ? "" : `?ref=${encodeURIComponent(base)}`;
+
+  return (await askContents(repo, `${TOPICS_DIR}${ref}`)) !== null;
 }
 
 /**

@@ -1003,6 +1003,12 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `cannot find branch "${branch}", so nothing was demanded of it: fetch it (git fetch origin ${branch}) and check it out. In CI, pass --pull-request <n> instead of the branch.`,
       noIssue: (issue) =>
         `the PR names issue #${issue} and GitHub does not find it.`,
+      publishesRepo: (work, main) =>
+        `fewer people see ${work.repo} (${work.visibility}) than ${main.repo} (${main.visibility}), and this file would publish its name and the topic. Plan it in a group of ${work.repo}.`,
+      visibilityUnread: (repo, path) =>
+        `could not read who sees ${repo}, which ${path} names: if fewer people see it than this repo, the file would publish its name and the topic.`,
+      mainVisibilityUnread: (repo) =>
+        `could not read who sees ${repo}, and it was not checked whether the topics publish the name of another repo.`,
       noReason: (topic) =>
         `it waited for the topic "${topic}", which this PR closes, and its condition changed without a reason: add " — <reason>" to "Se retoma".`,
       alreadyMet: (topic) =>
@@ -1074,6 +1080,11 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
           `${path} has no topics skill, with which Claude creates the issue in ${repo}: install it there with skills-manager.`,
         noGuard: (repo, path) =>
           `to create the issue in ${repo}, Claude runs with nobody to answer its permission prompts, and ${path} has no claude-repo-guard: install it there. If you accept that it runs without asking anything, use --free.`,
+        // oxlint-disable-next-line eslint/max-params -- each one is a word of the sentence
+        oldFlow: (repo, path, version, command) =>
+          `to create in ${repo} the issue of a topic of another repo it takes issue-flow ${version} or later, with its topics skill, and ${path} has something older: run "${command}" in that folder and try again.`,
+        noTopics: (repo, path, command) =>
+          `the base branch of ${repo} has no docs/topics/, and without that folder "topics check" checks nothing there: run "${command}" in ${path} and merge what it leaves.`,
         noLabel: (repo, path, command) =>
           `${repo} lacks the label "topic", by which the issue is recognized: run "${command}" in ${path}.`,
         badTexts: (folder) =>
@@ -1089,6 +1100,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       issuesCut:
         "GitHub did not give every issue, and this topic may already have one: try again.",
       yes: (id: string): string => `The issue of topic «${id}» can be created.`,
+      yesThere: (id, repo, command) =>
+        `The issue of topic «${id}» can be created, but in ${repo}, not in this repo: "${command}" creates and starts it.`,
       isGroup: (id: string): string =>
         `«${id}» is a group, not a topic: «issue-flow topics list ${id}» shows its topics.`,
       unknown: (id: string): string =>

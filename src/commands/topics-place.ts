@@ -2,9 +2,9 @@
  * @file Where a topic is worked: the main repo or, with `Repo`, another one and its checkout
  * in this computer. `topics start` does the same in both; only what a place says differs.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { effectiveRunner } from "@ramon-sg/runner";
+import { effectiveRunner, type Runner } from "@ramon-sg/runner";
 import { checkoutOf, originOf } from "../board-config.js";
 import type { Flags } from "../cli-flags.js";
 import { CONFIG_PATH, ConfigError } from "../config-base.js";
@@ -13,10 +13,11 @@ import { locateRepo } from "../git.js";
 import { type Launch, launchOf } from "../launch-as.js";
 import { AUTO_MODE_FILE, inPath } from "../launch.js";
 import type { Messages } from "../messages/index.js";
+import { isNewer } from "../package-edits.js";
 import { applyCommand, readRunnerFile } from "../runner-file.js";
 import { ownVersions, PACKAGE, SetupError } from "../setup-files.js";
 import { flowCommand, StartError } from "../start-state.js";
-import { hasLabel, issuesOfMain } from "../topics/github.js";
+import { hasLabel, hasTopicsFolder, issuesOfMain } from "../topics/github.js";
 import type { Topic } from "../topics/parse.js";
 import { TOPIC_LABEL, type TopicIssue } from "../topics/status.js";
 import { issueName, mainObstacle, otherRepoOf } from "./topics-creatable.js";
@@ -24,6 +25,15 @@ import type { TopicsRun } from "./topics.js";
 
 /** The skill Claude creates the issue with, where it is installed. */
 const SKILL = ".agents/skills/topics/SKILL.md";
+
+/** How that skill is called for a topic of another main repo, as its own text writes it. */
+const SKILL_FORM = "/topics <owner>/<repo>:<id> --create <";
+
+/** The first issue-flow whose skill has that form. */
+const FIRST_FLOW = "0.9.0";
+
+/** Where agent-kitchen keeps what a repo uses of it. */
+const KITCHEN = ".agents/kitchen.json";
 
 /** What `topics start` was asked; the ways to go on repeat it. */
 export type Asked = Pick<Flags, "free" | "repo" | "lang">;
@@ -93,26 +103,68 @@ function originObstacle(root: string, repo: string, t: Messages): string[] {
 }
 
 /**
+ * The runner of a checkout and the issue-flow it pins; without a `runner.json` that can be
+ * used, Node and none.
+ * @param root - The checkout.
+ * @returns Both.
+ * @throws whatever reading it throws that is not its content's fault.
+ */
+function pinnedIn(root: string): { runner: Runner; version: string | null } {
+  try {
+    const config = readRunnerFile(root);
+
+    return config === null
+      ? { runner: "node", version: null }
+      : {
+          runner: effectiveRunner(config),
+          version: config.tools[PACKAGE] ?? null,
+        };
+  } catch (error) {
+    if (!(error instanceof SetupError)) throw error;
+
+    return { runner: "node", version: null };
+  }
+}
+
+/**
  * The command that leaves a checkout ready for issue-flow, to copy and run in it: with the
  * runner and the version it pins or, without a `runner.json` that can be used, with npx.
  * @param root - The checkout.
  * @returns The command line.
- * @throws whatever reading it throws that is not its content's fault.
  */
 function applyIn(root: string): string {
-  const own = ownVersions().issueFlow;
+  const { runner, version } = pinnedIn(root);
 
-  try {
-    const pinned = readRunnerFile(root);
+  return applyCommand(runner, version ?? ownVersions().issueFlow);
+}
 
-    return pinned === null
-      ? applyCommand("node", own)
-      : applyCommand(effectiveRunner(pinned), pinned.tools[PACKAGE] ?? own);
-  } catch (error) {
-    if (!(error instanceof SetupError)) throw error;
+/**
+ * The command that brings a checkout to this issue-flow, with the skill of the topics.
+ * @param root - The checkout.
+ * @returns The command line.
+ */
+function updateIn(root: string): string {
+  if (existsSync(join(root, KITCHEN))) return "agent-kitchen apply";
+  const { runner } = pinnedIn(root);
+  const run = runner === "bun" ? "bun x --bun" : "npx --yes";
+  const flow = applyCommand(runner, ownVersions().issueFlow);
 
-    return applyCommand("node", own);
-  }
+  return `${flow} && ${run} @ramon-sg/skills-manager update topics`;
+}
+
+/**
+ * Whether Claude can create the issue of a topic of another main repo in a checkout: older
+ * skills do not know how it is asked.
+ * @param root - The checkout.
+ * @returns False if the issue-flow it pins, or the skill installed, is older.
+ */
+function knowsOtherRepos(root: string): boolean {
+  const { version } = pinnedIn(root);
+
+  return (
+    (version === null || !isNewer(FIRST_FLOW, version)) &&
+    readFileSync(join(root, SKILL), "utf8").includes(SKILL_FORM)
+  );
 }
 
 /**
@@ -216,14 +268,31 @@ export function placeOfTopic(
  * @throws GitHubError if GitHub fails.
  */
 async function missingThere(place: Place, t: Messages): Promise<string[]> {
-  const { repo, mainRoot } = place;
+  const { repo, mainRoot, config } = place;
   const { other } = t.topics.start;
+  const [labelled, planned] = await Promise.all([
+    hasLabel(repo, TOPIC_LABEL),
+    hasTopicsFolder(repo, config.baseBranch),
+  ]);
+
+  const skill = existsSync(join(mainRoot, SKILL));
+  const old = skill && !knowsOtherRepos(mainRoot);
 
   return [
-    ...(existsSync(join(mainRoot, SKILL))
+    ...(skill ? [] : [other.noSkill(repo, mainRoot)]),
+    ...(old
+      ? [other.oldFlow(repo, mainRoot, FIRST_FLOW, updateIn(mainRoot))]
+      : []),
+    ...(planned
       ? []
-      : [other.noSkill(repo, mainRoot)]),
-    ...((await hasLabel(repo, TOPIC_LABEL))
+      : [
+          other.noTopics(
+            repo,
+            mainRoot,
+            flowCommand(mainRoot, ["topics", "setup"]),
+          ),
+        ]),
+    ...(labelled
       ? []
       : [
           other.noLabel(

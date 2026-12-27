@@ -4,6 +4,7 @@
  */
 import { originOf } from "../board-config.js";
 import { locateRepo } from "../git.js";
+import { flowCommand } from "../start-state.js";
 import type { Messages } from "../messages/index.js";
 import { warn } from "../output.js";
 import { TOPICS_DIR, type Topic } from "../topics/parse.js";
@@ -166,7 +167,8 @@ export async function obstacles(
 }
 
 /**
- * `topics creatable <id>`: says whether the issue of a topic can be created.
+ * `topics creatable <id>`: says whether the issue of a topic can be created and, for one of
+ * another repo, with which command: from here it would go to the wrong one.
  * @param id - The id of the topic.
  * @param run - Where the command runs.
  * @returns 0 if it can; 1 with the reasons if not.
@@ -177,7 +179,7 @@ export async function topicsCreatable(
   id: string,
   run: TopicsRun,
 ): Promise<number> {
-  const { out } = run;
+  const { out, cwd, repo } = run;
   const state = await readState(run);
   const reasons = await obstacles(id, state, run);
 
@@ -185,7 +187,17 @@ export async function topicsCreatable(
   for (const reason of reasons) warn(out, reason);
   if (formatProblems(id, state).length > 0) nameGuide(run);
   if (reasons.length > 0) return 1;
-  out.stdout(`${out.t.topics.creatable.yes(id)}\n`);
+  const { yes, yesThere } = out.t.topics.creatable;
+  const other = state.parsed.topics
+    .filter((topic) => topic.id === id)
+    .map((topic) => otherRepoOf(topic, repo))
+    .find((name) => name !== null);
+
+  out.stdout(
+    other === undefined
+      ? `${yes(id)}\n`
+      : `${yesThere(id, other, flowCommand(cwd, ["topics", "start", id]))}\n`,
+  );
 
   return 0;
 }

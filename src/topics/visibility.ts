@@ -1,6 +1,7 @@
 /**
  * @file Who sees each repo: the issue of a topic carries its text, so it is not created
- * where more people would read it than in the repo it was planned in.
+ * where more people would read it than in the repo it was planned in; and the file of a
+ * topic names its repo.
  */
 import type { Messages } from "../messages/index.js";
 import { ghGet } from "./github.js";
@@ -12,8 +13,9 @@ const LEVELS = ["private", "internal", "public"];
  * Asks GitHub who sees a repo.
  * @param repo - `owner/repo`.
  * @returns Its visibility, or null if it could not be read or is not a known one.
+ * @example await visibilityOf("acme/widgets") // "private"
  */
-async function visibilityOf(repo: string): Promise<string | null> {
+export async function visibilityOf(repo: string): Promise<string | null> {
   let answer: { visibility?: unknown } | null;
   try {
     answer = (await ghGet(`repos/${repo}`)) as typeof answer;
@@ -26,6 +28,27 @@ async function visibilityOf(repo: string): Promise<string | null> {
   return typeof visibility === "string" && LEVELS.includes(visibility)
     ? visibility
     : null;
+}
+
+/**
+ * Whether fewer people see one repo than another.
+ * @param one - Its visibility.
+ * @param other - That of the other.
+ * @returns True if so.
+ * @example fewerSee("private", "public") // true
+ */
+export function fewerSee(one: string, other: string): boolean {
+  return LEVELS.indexOf(one) < LEVELS.indexOf(other);
+}
+
+/**
+ * Whether no repo can be seen by fewer people.
+ * @param visibility - That of a repo.
+ * @returns True for a private one.
+ * @example seenByFewest("private") // true
+ */
+export function seenByFewest(visibility: string): boolean {
+  return visibility === LEVELS[0];
 }
 
 /**
@@ -50,7 +73,7 @@ export async function visibilityObstacles(
   if (there === null) return [creatable.visibilityUnread(work, work)];
   if (here === null) return [creatable.visibilityUnread(main, work)];
 
-  return LEVELS.indexOf(there) > LEVELS.indexOf(here)
+  return fewerSee(here, there)
     ? [
         creatable.moreVisible(
           { repo: work, visibility: there },

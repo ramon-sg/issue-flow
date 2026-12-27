@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { rawIssue, startSandbox } from "./start-helpers.mjs";
 
 const CLI = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+const OWN_SKILL = new URL("../skills/topics/SKILL.md", import.meta.url);
 const MAIN = "acme/widgets";
 const WORK = "acme/server";
 const GUARD = ".claude/repo-guard.auto-mode.json";
@@ -101,7 +102,7 @@ function sandbox({ flow = {}, base = "main", folder = "server" } = {}) {
   s.git(s.work, "config", `url.${s.workOrigin}.insteadOf`, url);
   write(s.work, ".gitignore", ".claude/\n");
   write(s.work, ".agents/flow.json", JSON.stringify(flow));
-  write(s.work, SKILL, "---\nname: topics\n---\n");
+  write(s.work, SKILL, readFileSync(OWN_SKILL, "utf8"));
   s.git(s.work, "add", "--all");
   s.git(s.work, "commit", "-q", "-m", "init");
   s.git(s.work, "push", "-q", "-u", "origin", base);
@@ -113,6 +114,7 @@ function sandbox({ flow = {}, base = "main", folder = "server" } = {}) {
       issues: {},
       pulls: [],
       nextPr: 900,
+      files: { "docs/topics/README.md": "# Topics\n" },
     },
     "acme/lib": {},
   };
@@ -780,4 +782,106 @@ test("creatable from a checkout of another main repo compares no visibility", ()
     assert.match(r.err, /origin is acme\/widgets, not acme\/other/);
     assert.ok(!s.ghCalls().some(({ path }) => path === "repos/acme/other"));
   }
+});
+
+test("creatable says where the issue of a topic of another repo is created", () => {
+  const s = sandbox();
+
+  assert.match(
+    creatable(s).out,
+    /acme\/server.*"issue-flow topics start push-api"/,
+  );
+});
+
+test("a work repo without topics in its base creates nothing", () => {
+  const s = sandbox({ flow: { baseBranch: "main" } });
+  s.far.files = {};
+
+  refused(s, start(s), /acme\/server.*docs\/topics.*topics setup/);
+  const [asked] = s
+    .ghCalls()
+    .filter(({ path }) => path.includes("/contents/docs/topics?"));
+  assert.equal(asked.path, `repos/${WORK}/contents/docs/topics?ref=main`);
+});
+
+test("a work repo with an older issue-flow or skill creates nothing", () => {
+  const old = sandbox();
+  pin(old, "0.8.0");
+  refused(
+    old,
+    start(old),
+    /0\.9\.0.*run "npx --yes @ramon-sg\/issue-flow@\S+ apply && npx --yes @ramon-sg\/skills-manager update topics" in/,
+  );
+
+  const skill = sandbox();
+  write(skill.work, SKILL, "`/topics <id> --create`\n");
+  refused(skill, start(skill), /0\.9\.0.*skills-manager update topics/);
+  write(skill.work, ".agents/kitchen.json", "{}");
+  refused(skill, start(skill), /0\.9\.0.*run "agent-kitchen apply" in/);
+
+  const fresh = sandbox();
+  pin(fresh, "0.9.0");
+  const r = start(fresh, ["push-api"], creating(issueOf(300)));
+  assert.equal(r.status, 0, r.all);
+});
+
+const closed = { state: "closed", state_reason: "completed" };
+
+function awaiting(work, lib) {
+  const s = sandbox();
+  s.world.visibility = "public";
+  s.far.visibility = work;
+  s.world.repos["acme/lib"] = {
+    visibility: lib,
+    issues: {
+      5: issueOf(5, `${MAIN}:push-lib`, {
+        ...closed,
+        html_url: "https://github.com/acme/lib/issues/5",
+      }),
+    },
+  };
+  return s;
+}
+
+test("the text names the awaited topics, with their issues", () => {
+  const s = awaiting("private", "private");
+
+  const r = start(
+    s,
+    ["push-late"],
+    creating(issueOf(300, `${MAIN}:push-late`)),
+  );
+
+  assert.equal(r.status, 0, r.all);
+  assert.match(
+    creations(s)[0].file.text,
+    /\n<!-- acme\/widgets: awaited topics -->\n\n- `push-lib`, in acme\/lib: done, https:\/\/github\.com\/acme\/lib\/issues\/5\n$/,
+  );
+});
+
+test("an awaited topic of a repo fewer people see, or unknown, is not named", () => {
+  for (const [work, lib] of [
+    ["public", "private"],
+    ["internal", "private"],
+    ["private", null],
+  ]) {
+    const s = awaiting(work, lib);
+
+    const r = start(
+      s,
+      ["push-late"],
+      creating(issueOf(300, `${MAIN}:push-late`)),
+    );
+
+    assert.equal(r.status, 0, r.all);
+    assert.doesNotMatch(creations(s)[0].file.text, /acme\/lib|awaited topics/);
+  }
+});
+
+test("a topic that waits for nothing has no such block", () => {
+  const s = sandbox();
+
+  start(s, ["push-api"], creating(issueOf(300)));
+
+  assert.doesNotMatch(creations(s)[0].file.text, /awaited topics/);
 });

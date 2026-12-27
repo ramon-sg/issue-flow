@@ -1100,6 +1100,15 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `no se encuentra la rama «${branch}» y no se le exigió nada: tráela (git fetch origin ${branch}) y haz checkout de ella. En la CI, pasa --pull-request <n> en vez de la rama.`,
       noIssue: (issue: number): string =>
         `el PR nombra la issue #${issue} y GitHub no la encuentra.`,
+      publishesRepo: (
+        work: { repo: string; visibility: string },
+        main: { repo: string; visibility: string },
+      ): string =>
+        `${work.repo} (${work.visibility}) lo ve menos gente que ${main.repo} (${main.visibility}), y este archivo publicaría su nombre y el tema. Planéalo en un grupo de ${work.repo}.`,
+      visibilityUnread: (repo: string, path: string): string =>
+        `no se pudo leer quién ve ${repo}, que nombra ${path}: si lo ve menos gente que este repo, el archivo publicaría su nombre y el tema.`,
+      mainVisibilityUnread: (repo: string): string =>
+        `no se pudo leer quién ve ${repo}, y no se revisó si los temas publican el nombre de otro repo.`,
       noReason: (topic: string): string =>
         `esperaba el tema «${topic}», que este PR cierra, y su condición cambió sin motivo: agrega « — <motivo>» a «Se retoma».`,
       alreadyMet: (topic: string): string =>
@@ -1173,6 +1182,16 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
           `${path} no tiene la skill topics, con la que Claude crea la issue en ${repo}: instálala ahí con skills-manager.`,
         noGuard: (repo: string, path: string): string =>
           `para crear la issue en ${repo}, Claude corre sin nadie que responda sus preguntas de permisos, y ${path} no tiene claude-repo-guard: instálalo ahí. Si aceptas que corra sin preguntar nada, usa --free.`,
+        // oxlint-disable-next-line eslint/max-params -- each one is a word of the sentence
+        oldFlow: (
+          repo: string,
+          path: string,
+          version: string,
+          command: string,
+        ): string =>
+          `para crear en ${repo} la issue de un tema de otro repo hace falta issue-flow ${version} o posterior, con su skill topics, y ${path} tiene algo anterior: ejecuta «${command}» en esa carpeta y vuelve a intentarlo.`,
+        noTopics: (repo: string, path: string, command: string): string =>
+          `la rama base de ${repo} no tiene docs/topics/, y sin esa carpeta «topics check» no revisa nada ahí: ejecuta «${command}» en ${path} y mergea lo que deja.`,
         noLabel: (repo: string, path: string, command: string): string =>
           `a ${repo} le falta el label «topic», con el que se reconoce la issue: ejecuta «${command}» en ${path}.`,
         badTexts: (folder: string): string =>
@@ -1193,6 +1212,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       issuesCut:
         "GitHub no entregó todas las issues y este tema podría tener ya la suya: vuelve a intentarlo.",
       yes: (id: string): string => `Se puede crear la issue del tema «${id}».`,
+      yesThere: (id: string, repo: string, command: string): string =>
+        `Se puede crear la issue del tema «${id}», pero en ${repo}, no en este repo: la crea y la empieza «${command}».`,
       isGroup: (id: string): string =>
         `«${id}» es un grupo y no un tema: sus temas salen con «issue-flow topics list ${id}».`,
       unknown: (id: string): string =>
