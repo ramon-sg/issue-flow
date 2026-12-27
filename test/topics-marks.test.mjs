@@ -246,3 +246,32 @@ test("every message of the marks says what to write in both languages", () => {
     }
   }
 });
+
+test("a mark wrapped over comment lines is valid", () => {
+  for (const [sign, eol] of [
+    [" *", "\n"],
+    ["//", "\r\n"],
+    ["#", "\n"],
+    ["--", "\n"],
+  ]) {
+    const text = [`${sign} ${STUB}(a,`, `${sign}  b)`].join(eol);
+
+    assert.deepEqual(read(text), { stubs: [found], problems: [] }, sign);
+  }
+});
+
+test("a spaced mention of another pair is not dropped next to a valid mark", () => {
+  for (const mention of [`${STUB} (b, a)`, `${STUB} (c, d)`]) {
+    assert.deepEqual(read(`// ${STUB}(a, b)\n// ${mention}\n`), {
+      stubs: [found],
+      problems: [problem(t.marks.badStub(mention))],
+    });
+  }
+});
+
+test("closing one side of a pending stub asks to connect it", () => {
+  const pending = { path: "src/old.stub.ts", consumer: "c", provider: "d" };
+  const done = new Set(["c", "d"]);
+
+  assert.deepEqual(stubsToConnect([pending], new Set(["c"]), done), [pending]);
+});

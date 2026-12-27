@@ -29,7 +29,7 @@ const HEADER_LINES = 10;
 const STUB_MARK = /STUB(\s*)\(([^()]*)(\)?)/gu;
 
 /** A line break inside a mark, with the sign that continues the comment. */
-const COMMENT_SIGNS = /\n\s*(?:\*|\/\/|#)*/gu;
+const COMMENT_SIGNS = /\n\s*(?:\*|\/\/|#|--)*/gu;
 
 /**
  * Reads the header of every stub file.
@@ -150,12 +150,15 @@ export function concessionsToPay(
 interface Mention {
   spaced: boolean;
   names: string[];
+  /** Whether it names two ids written as such. */
+  paired: boolean;
   wrong: string | null;
 }
 
 /**
  * Reads the marks in the first lines of a stub file. Next to a well written one, a
- * mention with a space before its parenthesis is prose.
+ * mention with a space before its parenthesis is prose, unless it names another pair of
+ * ids: that one would be lost.
  * @param path - The file.
  * @param text - Its content.
  * @param topicIds - The ids of the topics that exist.
@@ -173,8 +176,17 @@ function readHeader(
     readMention(match, t),
   );
 
-  const valid = mentions.some(({ wrong }) => wrong === null);
-  const marks = mentions.filter(({ spaced }) => !(valid && spaced));
+  const declared = new Set(
+    mentions.flatMap(({ wrong, names }) =>
+      wrong === null ? [names.join()] : [],
+    ),
+  );
+
+  const marks = mentions.filter(
+    ({ spaced, paired, names }) =>
+      declared.size === 0 || !spaced || (paired && !declared.has(names.join())),
+  );
+
   const stubs = new Map<string, Stub>();
   const problems = new Set(marks.length === 0 ? [t.marks.noStub] : []);
 
@@ -207,14 +219,15 @@ function readHeader(
  */
 function readMention(match: RegExpExecArray, t: Messages["topics"]): Mention {
   const [written, space, inside = "", closed] = match;
-  const names = inside.split(",").map((name) => name.trim());
+  const names = inside
+    .replaceAll(COMMENT_SIGNS, " ")
+    .split(",")
+    .map((name) => name.trim());
+
   const [consumer = "", provider] = names;
   const spaced = space !== "";
-  const shaped =
-    !spaced &&
-    closed === ")" &&
-    names.length === 2 &&
-    names.every((name) => SLUG.test(name));
+  const paired = names.length === 2 && names.every((name) => SLUG.test(name));
+  const shaped = !spaced && closed === ")" && paired;
 
   if (!shaped) {
     const shown = closed === ")" ? written : (written.split("\n")[0] ?? "");
@@ -223,11 +236,12 @@ function readMention(match: RegExpExecArray, t: Messages["topics"]): Mention {
     return {
       spaced,
       names,
+      paired,
       wrong: t.marks.badStub(joined.replaceAll(/\s+/gu, " ").trim()),
     };
   }
 
   const same = consumer === provider ? t.marks.sameStub(consumer) : null;
 
-  return { spaced, names, wrong: same };
+  return { spaced, names, paired, wrong: same };
 }
