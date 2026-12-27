@@ -1,6 +1,15 @@
 /** @file What the topics read from GitHub, over REST: their issues and the PRs. */
-import { listIssues, listPrs, type Pr } from "@ramon-sg/github-rest";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import {
+  GitHubError,
+  listIssues,
+  listPrs,
+  type Pr,
+} from "@ramon-sg/github-rest";
 import { ownTopicLine, TOPIC_LABEL, type TopicIssue } from "./status.js";
+
+const run = promisify(execFile);
 
 /**
  * Reads the issues that came from a topic, open and closed. A topic line that names this
@@ -80,5 +89,69 @@ export function openPrLookup(
       others: others.map(({ number }) => number),
       cut: pr === null && truncated,
     };
+  };
+}
+
+/**
+ * What the check uses of a PR; `base`, the branch it goes into, comes only with the one
+ * asked for by number.
+ */
+export type CheckedPr = Pick<Pr, "number" | "branch" | "head" | "body"> & {
+  base?: string;
+};
+
+/** What is read of the answer of GitHub. */
+interface RawPr {
+  body?: string | null;
+  head?: { ref?: string; sha?: string };
+  base?: { ref?: string };
+}
+
+/**
+ * Reads one PR with its base branch, which `getPr` of github-rest does not give.
+ * @param repo - `owner/repo`.
+ * @param number - As in its URL.
+ * @returns It, or null if there is none.
+ * @throws GitHubError if GitHub fails or does not say its base.
+ * @example (await readPr("acme/widgets", 7))?.base // "main"
+ */
+export async function readPr(
+  repo: string,
+  number: number,
+): Promise<(CheckedPr & { base: string }) | null> {
+  const path = `repos/${repo}/pulls/${number}`;
+
+  /**
+   * The error of this read.
+   * @param why - What happened.
+   * @returns It.
+   */
+  const unread = (why: string): GitHubError =>
+    new GitHubError(`could not read PR #${number}: ${why}`, 0);
+
+  let raw: RawPr;
+
+  try {
+    const { stdout } = await run("gh", ["api", "--method", "GET", path]);
+
+    raw = JSON.parse(stdout) as RawPr;
+  } catch (error) {
+    const { stderr, message } = error as Error & { stderr?: string };
+    const why = (stderr?.trim() || message).split("\n")[0] ?? "";
+
+    if (why.includes("HTTP 404")) return null;
+    throw unread(why);
+  }
+
+  const base = raw.base?.ref ?? "";
+
+  if (base === "") throw unread("no base branch");
+
+  return {
+    number,
+    base,
+    branch: raw.head?.ref ?? "",
+    head: raw.head?.sha ?? "",
+    body: raw.body ?? "",
   };
 }

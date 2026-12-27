@@ -306,6 +306,7 @@ jobs:
 
 - **`fetch-depth: 0`** is needed to compare with the base branch.
 - **Use `pull_request`, never `pull_request_target`:** the latter would give a PR from a fork a token with rights on the repo, while the check reads its files.
+- **With `--pull-request`, the base is the PR's** and not the branch's `baseBranch`; if the PR cannot be read, `--strict` fails.
 - **The PR goes in `--pull-request`, without the branch:** with it, PRs from forks and runs superseded by another push would fail.
 - To make it block the merge, mark it as a required check on GitHub.
 - Editing the PR's body or the issue's labels does not run it again: run it again by hand, or with the next commit.

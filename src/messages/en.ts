@@ -947,6 +947,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       prsCut:
         "GitHub returned an incomplete list of PRs: the one of the branch may be missed.",
       noPr: (pr) => `PR #${pr} does not exist.`,
+      baseUnread: (base) =>
+        `without the base of the PR, this is compared with origin/${base}, the configured one.`,
       noTopicLine: (label) =>
         `has the label "${label}" and does not say its topic: add the line "Tema: \`<id>\`" at the end.`,
       foreignTopic: (issue, topic) =>

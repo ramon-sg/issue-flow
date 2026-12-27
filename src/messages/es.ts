@@ -1044,6 +1044,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       prsCut:
         "GitHub devolvió una lista incompleta de PR: el de la rama podría no verse.",
       noPr: (pr: number): string => `el PR #${pr} no existe.`,
+      baseUnread: (base: string): string =>
+        `sin la base del PR se compara con origin/${base}, la configurada.`,
       noTopicLine: (label: string): string =>
         `lleva el label «${label}» y no dice su tema: súmale al final la línea «Tema: \`<id>\`».`,
       foreignTopic: (issue: number, topic: string): string =>

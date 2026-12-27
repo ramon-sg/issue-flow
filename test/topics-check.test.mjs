@@ -2,7 +2,7 @@
 // holds the topics in main and the issues and PRs of the fake GitHub.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { startSandbox } from "./start-helpers.mjs";
 
@@ -681,4 +681,120 @@ test("an incomplete list of PRs is GitHub not answering", () => {
   }
 
   fails(check(s, ["--strict"]), /incomplete list of PRs/);
+});
+
+const inCi = ["--committed", "--strict", "--pull-request", "900"];
+
+const baseIsItself = {
+  ".agents/flow.json": JSON.stringify({ baseBranch: BRANCH }),
+};
+
+// Puts HEAD in origin as the branch `name`, without a ref of it in the checkout.
+function pushAs(s, name) {
+  s.git(s.main, "push", "-q", "origin", `HEAD:refs/heads/${name}`);
+  s.git(s.main, "update-ref", "-d", `refs/remotes/origin/${name}`);
+}
+
+test("with a PR, a branch that is its own base does not turn its check off", () => {
+  const s = sandbox();
+  commit(s, { ...baseIsItself, "code.js": "1\n" });
+  pushAs(s, BRANCH);
+  openPr(s, "Part of #214");
+
+  fails(check(s, inCi), new RegExp(DECISIONS));
+  fails(check(s, ["--pull-request", "900"]), new RegExp(DECISIONS));
+  assert.equal(
+    s.ghCalls().filter((call) => call.path.endsWith("/pulls/900")).length,
+    1,
+    "one read of the PR per run",
+  );
+});
+
+test("with a PR, nor deleting docs/topics with itself as the base", () => {
+  const s = sandbox({ [STUB_FILE]: STUB_TEXT });
+  s.git(s.main, "rm", "-rq", "docs/topics");
+  commit(s, baseIsItself);
+  pushAs(s, BRANCH);
+  openPr(s, "");
+
+  fails(check(s, inCi), /^src\/server\.stub\.js: /m);
+});
+
+test("a PR into another branch is compared with it", () => {
+  const s = sandbox();
+  // What `release` already has is not the branch's doing: a skipped test and a dependency.
+  commit(s, {
+    "a.test.js": `test.${"skip"}("x", () => {});\n`,
+    "package.json": JSON.stringify({ dependencies: { "left-pad": "1" } }),
+  });
+  pushAs(s, "release");
+  commit(s, { [DECISIONS]: decisions() });
+  openPr(s, "Part of #214", { base: "release" });
+
+  fails(check(s, ["--committed", "--strict"]), /left-pad/, /a\.test\.js/);
+  fine(check(s, inCi));
+
+  commit(s, {
+    "package.json": JSON.stringify({
+      dependencies: { "left-pad": "1", "right-pad": "1" },
+    }),
+  });
+  const r = check(s, inCi);
+  fails(r, /right-pad/);
+  assert.doesNotMatch(r.err, /left-pad|a\.test\.js/);
+});
+
+test("an unreadable PR: --strict fails; without it, the configured base", () => {
+  const s = sandbox();
+  commit(s, { "code.js": "1\n" });
+  const args = ["--committed", "--pull-request", "900"];
+
+  const loose = check(s, args, down);
+  // The rest is still checked against `main`.
+  fine(loose);
+  assert.match(loose.err, /GitHub/);
+  assert.match(loose.err, /compared with origin\/main/);
+  fails(check(s, inCi, down), /compared with origin\/main/);
+
+  // Not even with nothing to check against that base.
+  s.git(s.main, "rm", "-rq", "docs/topics");
+  commit(s, baseIsItself);
+  pushAs(s, BRANCH);
+  fails(check(s, inCi, down), /GitHub/);
+});
+
+test("a base of the PR that origin does not have is said", () => {
+  const s = sandbox();
+  s.git(s.main, "rm", "-rq", "docs/topics");
+  commit(s, {});
+  openPr(s, "", { base: "gone" });
+
+  fails(check(s, inCi), /fetch origin\/gone/);
+  const loose = check(s, ["--committed", "--pull-request", "900"]);
+  fine(loose);
+  assert.match(loose.err, /fetch origin\/gone/);
+});
+
+test("a base of the PR that is not in the clone is fetched", () => {
+  const s = sandbox({ [STUB_FILE]: STUB_TEXT });
+  s.git(s.main, "push", "-q", "origin", "main:refs/heads/release");
+  s.git(s.main, "update-ref", "-d", "refs/remotes/origin/release");
+  s.git(s.main, "rm", "-rq", "docs/topics");
+  commit(s, baseIsItself);
+  pushAs(s, BRANCH);
+  openPr(s, "", { base: "release" });
+
+  fails(check(s, inCi), /^src\/server\.stub\.js: /m);
+});
+
+test("a base with odd characters reaches git as one argument", () => {
+  const s = sandbox();
+  const base = "--upload-pack=$(touch${IFS}pwned);'&";
+  commit(s, { "code.js": "1\n" });
+  pushAs(s, base);
+  openPr(s, "Part of #214", { base });
+
+  // It is the base: nothing is new against it.
+  fine(check(s, inCi));
+  assert.equal(existsSync(join(s.main, "pwned")), false);
 });

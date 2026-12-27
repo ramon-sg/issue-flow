@@ -306,6 +306,7 @@ jobs:
 
 - **`fetch-depth: 0`** hace falta para comparar con la rama base.
 - **Usa `pull_request`, nunca `pull_request_target`:** este daría a un PR de un fork un token con permisos sobre el repo, mientras el chequeo lee sus archivos.
+- **Con `--pull-request`, la base es la del PR** y no el `baseBranch` de la rama; si el PR no se puede leer, `--strict` falla.
 - **El PR se pasa con `--pull-request`, sin la rama:** con ella fallarían los PR de forks y las corridas que otro push dejó atrás.
 - Para que frene el merge, márcalo como check requerido en GitHub.
 - Editar el cuerpo del PR o los labels de la issue no lo corre de nuevo: vuelve a correrlo a mano, o con el commit siguiente.

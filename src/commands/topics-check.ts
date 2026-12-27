@@ -1,7 +1,8 @@
 /**
  * @file `issue-flow topics check`: the shape of the topics and their records in the
  * checkout it runs in, and what the branch of a topic has to bring. One function per
- * rule. It writes nothing, besides the fetch of the base branch.
+ * rule. It writes nothing, besides the fetch of the base branch: that of the PR given, or
+ * the configured one.
  *
  * A wrong "all fine" is the worst it can answer: whatever it cannot read is said, and
  * with `--strict` it fails.
@@ -31,6 +32,7 @@ import { type Problem, TOPICS_DIR } from "../topics/parse.js";
 import {
   doneTopics,
   type Found,
+  type PrOf,
   pullRequests,
   type Unread,
   presentBranches,
@@ -76,23 +78,48 @@ function hasTopics(root: string, committed: boolean, base: string): boolean {
 }
 
 /**
- * Brings the base branch and reads the checkout against it.
+ * The branch this one is compared with. With a PR it is the PR's, as the branch being
+ * checked could name itself in its config and turn its check off.
  * @param options - What is checked.
  * @param run - Where the command runs.
- * @param root - The top folder of the checkout it runs in.
- * @param unread - Where to say what git did not give.
- * @returns The files and what the branch changes.
- * @throws GitReadError if the files of the checkout cannot be read.
+ * @param root - The checkout.
+ * @param read - What it reads with.
+ * @param read.prOf - For the PR given.
+ * @param read.unread - Where to say that the configured one is used instead.
+ * @returns The branch.
  */
-async function readCheckout(
+async function comparedBase(
   options: CheckOptions,
   run: TopicsRun,
   root: string,
+  read: { prOf: PrOf; unread: Unread },
+): Promise<string> {
+  if (options.pullRequest === null) return baseBranch(run.config, root);
+  const given = (await read.prOf(""))?.base;
+
+  if (given !== undefined) return given;
+  const base = baseBranch(run.config, root);
+
+  read.unread.push(run.out.t.topics.check.baseUnread(base));
+
+  return base;
+}
+
+/**
+ * Brings the base branch.
+ * @param run - Where the command runs.
+ * @param root - The checkout.
+ * @param base - The base branch.
+ * @param unread - Where to say that origin did not give it.
+ */
+async function fetchBase(
+  run: TopicsRun,
+  root: string,
+  base: string,
   unread: Unread,
-): Promise<Checkout> {
+): Promise<void> {
   const { out, config } = run;
   const { t } = out;
-  const base = baseBranch(config, root);
   const fetched = await fromOrigin(out, config, root, [
     "fetch",
     "-q",
@@ -103,7 +130,28 @@ async function readCheckout(
   if (!fetched.ok) {
     unread.push(failure(t.topics.list.fetchFailed(base), fetched, t));
   }
+}
 
+/**
+ * Reads the checkout against the base branch.
+ * @param options - What is checked.
+ * @param run - Where the command runs.
+ * @param root - The top folder of the checkout it runs in.
+ * @param read - What it compares with.
+ * @param read.base - The base branch.
+ * @param read.unread - Where to say what git did not give.
+ * @returns The files and what the branch changes.
+ * @throws GitReadError if the files of the checkout cannot be read.
+ */
+// oxlint-disable-next-line eslint/max-params -- what is checked and where the run reads and says things
+function readCheckout(
+  options: CheckOptions,
+  run: TopicsRun,
+  root: string,
+  read: { base: string; unread: Unread },
+): Checkout {
+  const { t } = run.out;
+  const { base, unread } = read;
   const ref = options.committed ? "HEAD" : null;
   const files = readTopicFiles(root, ref, t);
 
@@ -127,19 +175,18 @@ async function readCheckout(
  * @param options - What is checked.
  * @param run - Where the command runs.
  * @param checkout - What was read.
- * @param found - The form, and what takes what is wrong or was not read.
+ * @param found - The form, the base, the PRs, and what takes what is wrong or was not read.
  * @returns The problems of the rules of the branch.
  */
 async function branchProblems(
   options: CheckOptions,
   run: TopicsRun,
   checkout: Checkout,
-  found: Found & { form: Form },
+  found: Found & { form: Form; base: string; prOf: PrOf },
 ): Promise<Problem[]> {
-  const { form, unread } = found;
+  const { form, unread, base, prOf } = found;
   const t = run.out.t.topics;
   const { root } = checkout;
-  const prOf = pullRequests(options, run, found);
   // NOTE: before looking at the changes: a branch that is not read must not pass in silence.
   const branches = await presentBranches(options, run, root, { prOf, unread });
 
@@ -168,6 +215,7 @@ async function branchProblems(
     ...concessionsOwed(closed, form, checkout, t),
     ...traceProblems(worked, checkout, run, {
       committed: options.committed,
+      base,
       unread,
     }),
   ];
@@ -213,12 +261,22 @@ export async function topicsCheck(
     throw new GitReadError(out.t.worktree.insideCheckout);
   }
 
-  const base = baseBranch(run.config, root);
-
-  if (!hasTopics(root, options.committed, base)) return 0;
-
   const found: Found = { problems: [], unread: [] };
-  const checkout = await readCheckout(options, run, root, found.unread);
+  const { unread } = found;
+  const prOf = pullRequests(options, run, found);
+  const base = await comparedBase(options, run, root, { prOf, unread });
+  // NOTE: the base of a PR may not be in the clone yet, and it says if there are topics.
+  const early = options.pullRequest !== null;
+
+  if (early) await fetchBase(run, root, base, unread);
+
+  // NOTE: what was not read is said even with nothing to check.
+  if (!hasTopics(root, options.committed, base)) {
+    return report(run, options, found);
+  }
+
+  if (!early) await fetchBase(run, root, base, unread);
+  const checkout = readCheckout(options, run, root, { base, unread });
   const form = formOf(
     checkout.files,
     checkout.changed,
@@ -233,6 +291,8 @@ export async function topicsCheck(
   const branch = await branchProblems(options, run, checkout, {
     ...found,
     form,
+    base,
+    prOf,
   });
 
   found.problems.push(
