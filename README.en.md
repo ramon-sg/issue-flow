@@ -320,7 +320,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: oven-sh/setup-bun@v2
-      - run: bunx --bun @ramon-sg/issue-flow@0.9.0 topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
+      - run: bunx --bun @ramon-sg/issue-flow@0.10.0 topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
         env:
           PR_NUMBER: "${{ github.event.pull_request.number }}"
           GH_TOKEN: "${{ github.token }}"
@@ -350,7 +350,7 @@ while read -r local_ref _; do
     HEAD) set -- "$@" "$(git rev-parse --abbrev-ref HEAD)" ;;
   esac
 done
-[ $# -eq 0 ] || bun x --bun @ramon-sg/issue-flow@0.9.0 topics check --committed -- "$@"
+[ $# -eq 0 ] || bun x --bun @ramon-sg/issue-flow@0.10.0 topics check --committed -- "$@"
 ```
 
 The version and the runner are those of `.agents/runner.json`.
