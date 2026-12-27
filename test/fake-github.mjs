@@ -224,6 +224,7 @@ export function handle(method, path, body) {
     const pull = world.pulls.find((item) => item.number === Number(match[1]));
     if (pull === undefined) return answer(404, { message: "Not Found" });
     if (method === "PATCH") {
+      if (world.patchFails) return answer(403, { message: "Forbidden" });
       if (world.retitleFails && body.title !== undefined)
         return answer(403, { message: "Forbidden" });
       if (body.body !== undefined) pull.body = body.body;

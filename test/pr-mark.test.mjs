@@ -4,6 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { messages } from "../dist/messages/index.js";
+import { attentionOf, hasMark, withMark } from "../dist/pr-marks.js";
 import { startSandbox } from "./start-helpers.mjs";
 
 const BRANCH = "feat/214-connect-mac";
@@ -180,10 +182,8 @@ test("a commit that is not on GitHub is not marked: the push is missing", () => 
   const s = sandbox();
   commit(s, { "src/b.js": "1\n" });
 
-  for (const kind of ["ready", "blocked"]) {
-    fails(run(s, [kind]), /push/i);
-    assert.deepEqual(s.writes(), []);
-  }
+  fails(run(s, ["ready"]), /push/i);
+  assert.deepEqual(s.writes(), []);
 
   // Removing a mark puts none on a commit, so it needs no push.
   s.world.pulls[0].body = `A\n\n${mark("blocked", "abc")}`;
@@ -200,7 +200,7 @@ test("what others did to the PR meanwhile is kept, and a new commit is not marke
 
   s.world.pulls[0].body = BODY;
   s.world.pulls[0].afterList = { sha: "f".repeat(40) };
-  fails(run(s, ["blocked"]), /push/i);
+  fails(run(s, ["ready"]), /push/i);
   assert.deepEqual(s.writes(), []);
   assert.equal(bodyOf(s), BODY);
 });
@@ -260,4 +260,116 @@ test("bad usage", () => {
   }
   assert.equal(s.cli(["pr"]).status, 2);
   assert.deepEqual(s.writes(), []);
+});
+
+test("blocked needs no push: it marks the commit GitHub has and warns", () => {
+  const s = sandbox();
+  const pushed = head(s);
+  commit(s, { "src/b.js": "1\n" });
+
+  const r = run(s, ["blocked"]);
+
+  fine(r);
+  assert.match(r.err, /not pushed/i);
+  assert.equal(bodyOf(s), `${BODY}\r\n\r\n${mark("blocked", pushed)}`);
+});
+
+test("blocked takes the commit of the read made before writing", () => {
+  const s = sandbox();
+  const sha = "f".repeat(40);
+  s.world.pulls[0].afterList = { sha };
+
+  fine(run(s, ["blocked"]));
+
+  assert.ok(bodyOf(s).endsWith(mark("blocked", sha)));
+});
+
+test("a mark that is quoted, inline or in a fence, is text", () => {
+  const quoted = mark("ready", "abc");
+
+  for (const body of [
+    `Write \`${quoted}\` at the end.`,
+    `> ${quoted}`,
+    `\`\`\`html\n${quoted}\n\`\`\``,
+    `~~~~\r\n~~~\r\n${quoted}\r\n~~~~`,
+    `  \`\`\`\n${quoted}\n`,
+  ]) {
+    assert.equal(attentionOf(body, "abc"), null, body);
+    assert.equal(withMark(body, null, "abc"), body);
+    assert.equal(hasMark(body, null, "abc"), true, body);
+    assert.equal(attentionOf(withMark(body, "blocked", "d"), "d"), "blocked");
+  }
+});
+
+test("a mark alone on its line counts, with spaces around and after a closed fence", () => {
+  const body = `\`\`\` x \`\`\`\n\`\`\`\ncode\n\`\`\`\n  ${mark("ready", "abc")}  `;
+
+  assert.equal(attentionOf(body, "abc"), "ready");
+  assert.equal(hasMark(body, "ready", "abc"), true);
+});
+
+test("removing a mark eats the blank line before it only at the end or before another", () => {
+  const written = mark("ready", "abc");
+
+  for (const [body, rest] of [
+    [`A\n\n${written}\nB`, "A\n\nB"],
+    [`A\r\n\r\n${written}\r\nB`, "A\r\n\r\nB"],
+    [`A\n\n${written}\n\nB`, "A\n\nB"],
+    [`A\n\n${written}\n`, "A\n"],
+    [`A\n${written}\nB`, "A\nB"],
+    [`A\n\n${written}\n\n${written}`, "A"],
+  ]) {
+    assert.equal(withMark(body, null, "abc"), rest, JSON.stringify(body));
+  }
+});
+
+test("of several open PRs of the branch it marks the newest and names the others", () => {
+  const s = sandbox();
+  s.pull({ number: 905, branch: BRANCH, sha: head(s) });
+  s.pull({ number: 903, branch: BRANCH, sha: head(s) });
+
+  const r = run(s, ["blocked"]);
+
+  fine(r);
+  assert.match(r.err, /#903, #900/);
+  assert.ok(bodyOf(s, 905).includes("issue-flow:blocked"));
+  assert.equal(bodyOf(s), BODY);
+});
+
+test("a PR closed between the listing and the write is not marked", () => {
+  const s = sandbox();
+  s.world.pulls[0].afterList = { state: "closed" };
+
+  fails(run(s, ["blocked"]), /no longer open/i);
+
+  assert.deepEqual(s.writes(), []);
+});
+
+test("the PR of a fork with the same branch name is left alone", () => {
+  const s = sandbox();
+  s.pull({ number: 901, branch: BRANCH, fork: true, sha: head(s) });
+
+  const r = run(s, ["blocked"]);
+
+  fine(r);
+  assert.doesNotMatch(r.err, /#901/);
+  assert.ok(bodyOf(s).includes("issue-flow:blocked"));
+  assert.equal(bodyOf(s, 901), "");
+});
+
+test("a write GitHub rejects fails without saying it was done", () => {
+  const s = sandbox();
+  s.world.patchFails = true;
+
+  const r = run(s, ["blocked"]);
+
+  fails(r, /Forbidden/);
+  assert.doesNotMatch(r.out, /marked/);
+});
+
+test("the busy lock is told in the words of the catalogue", () => {
+  const text = messages("es").topics.start.busy("connect-mac", "/tmp/x");
+
+  assert.match(text, /ejecución.*bloqueo/s);
+  assert.doesNotMatch(text, /corrida|\block\b/i);
 });

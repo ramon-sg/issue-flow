@@ -7,11 +7,75 @@
 /** What a PR asks of the person. */
 export type Attention = "ready" | "blocked";
 
-/** A mark; a quoted example with a placeholder instead of a commit is not one. */
-const MARK = /<!-- issue-flow:(ready|blocked) sha=([0-9a-z]+) -->/gu;
+/**
+ * A mark alone on its line, with its end of line or without. Anywhere else (inline, in a
+ * quote) it is text that talks about marks, as is a placeholder instead of a commit.
+ */
+const MARK_LINE =
+  /^[ \t]*<!-- issue-flow:(ready|blocked) sha=([0-9a-z]+) -->[ \t]*(?=\r?\n?$)/u;
 
-/** A mark with the blank line `withMark` puts before it. */
-const PLACED_MARK = new RegExp(`(?:(?:\\r?\\n){2})?${MARK.source}`, "gu");
+/** The line that opens or closes a fenced code block, and what follows the fence. */
+const FENCE = /^[ \t]*(`{3,}|~{3,})(.*)$/su;
+
+/** What one mark says and where it is. */
+interface Mark {
+  kind: Attention;
+  sha: string;
+  /** The line it is on. */
+  line: number;
+}
+
+/**
+ * Splits a body into its lines, each with its end of line.
+ * @param body - The body of the PR.
+ * @returns The lines; joined, they give the body back.
+ */
+const linesOf = (body: string): string[] => body.split(/(?<=\n)/u);
+
+/**
+ * The fence a line leaves open.
+ * @param line - Read as the next one of the body.
+ * @param open - The fence open before it, or null.
+ * @returns The fence open after it, or null.
+ */
+function fenceAfter(line: string, open: string | null): string | null {
+  const found = FENCE.exec(line.trimEnd());
+
+  if (found === null) return open;
+
+  const [, fence = "", info = ""] = found;
+
+  if (open === null) {
+    // NOTE: three backticks with a backtick after them are inline code, not a block.
+    return fence.startsWith("`") && info.includes("`") ? null : fence;
+  }
+
+  return fence.startsWith(open) && info.trim() === "" ? null : open;
+}
+
+/**
+ * The marks of a body, the one place that decides what counts as one: alone on its line
+ * and outside a fenced code block.
+ * @param body - The body of the PR.
+ * @returns The marks, in order, and the fence left open at the end, or null.
+ */
+function marksOf(body: string): { marks: Mark[]; open: string | null } {
+  const marks: Mark[] = [];
+  let open: string | null = null;
+
+  for (const [line, text] of linesOf(body).entries()) {
+    const found = open === null ? MARK_LINE.exec(text) : null;
+
+    if (found !== null) {
+      const [, kind, sha = ""] = found;
+      marks.push({ kind: kind as Attention, sha, line });
+    }
+
+    open = fenceAfter(text, open);
+  }
+
+  return { marks, open };
+}
 
 /**
  * Reads the mark of a PR that is about its last commit.
@@ -21,11 +85,39 @@ const PLACED_MARK = new RegExp(`(?:(?:\\r?\\n){2})?${MARK.source}`, "gu");
  * @example attentionOf("<!-- issue-flow:ready sha=abc -->", "abc") // "ready"
  */
 export function attentionOf(body: string, head: string): Attention | null {
-  const current = [...body.matchAll(MARK)]
-    .filter((match) => match[2] === head)
+  const current = marksOf(body)
+    .marks.filter(({ sha }) => sha === head)
     .at(-1);
 
-  return (current?.[1] as Attention | undefined) ?? null;
+  return current?.kind ?? null;
+}
+
+/**
+ * Takes a mark out of a body. It eats the blank line before it, which `withMark` puts,
+ * only if what follows is the end or another blank line: else two blocks would join.
+ * @param body - The body of the PR.
+ * @param line - The line of the mark.
+ * @returns The body without it.
+ */
+function without(body: string, line: number): string {
+  const lines = linesOf(body);
+  // NOTE: slices, which give nothing past either end.
+  const before = lines.slice(Math.max(line - 1, 0), line).join("");
+  const after = lines.slice(line + 1, line + 2).join("");
+  const written = lines[line] ?? "";
+  const eol = /\r?\n$/u.exec(written)?.[0] ?? "";
+  const blankBefore = line > 0 && before.trim() === "";
+  const head = lines.slice(0, line).join("");
+  const tail = lines.slice(line + 1).join("");
+
+  if (blankBefore && after.trim() === "") {
+    const kept = lines.slice(0, line - 1).join("");
+
+    return `${kept.replace(/\r?\n$/u, "")}${eol}${tail}`;
+  }
+
+  // NOTE: at the very start there is no line before to join with the next one.
+  return line === 0 ? `${eol}${tail}` : `${head}${tail}`;
 }
 
 /**
@@ -42,14 +134,27 @@ export function withMark(
   mark: Attention | null,
   head: string,
 ): string {
-  const rest = body.replaceAll(PLACED_MARK, "");
+  let rest = body;
+  for (
+    let found = marksOf(rest).marks.at(-1);
+    found !== undefined;
+    found = marksOf(rest).marks.at(-1)
+  ) {
+    rest = without(rest, found.line);
+  }
 
   if (mark === null) return rest;
 
   const written = `<!-- issue-flow:${mark} sha=${head} -->`;
-  const eol = body.includes("\r\n") ? "\r\n" : "\n";
+  if (rest === "") return written;
 
-  return rest === "" ? written : `${rest}${eol}${eol}${written}`;
+  const eol = body.includes("\r\n") ? "\r\n" : "\n";
+  const { open } = marksOf(rest);
+  // NOTE: inside a code block that is never closed it would not count, so it is closed.
+  const closed =
+    open === null ? rest : `${rest}${rest.endsWith("\n") ? "" : eol}${open}`;
+
+  return `${closed}${eol}${eol}${written}`;
 }
 
 /**
@@ -66,9 +171,11 @@ export function hasMark(
   mark: Attention | null,
   head: string,
 ): boolean {
-  const found = [...body.matchAll(MARK)];
+  const { marks } = marksOf(body);
 
-  if (mark === null) return found.length === 0;
+  if (mark === null) return marks.length === 0;
 
-  return found.length === 1 && found[0]?.[1] === mark && found[0]?.[2] === head;
+  return (
+    marks.length === 1 && marks[0]?.kind === mark && marks[0]?.sha === head
+  );
 }

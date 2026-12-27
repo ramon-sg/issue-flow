@@ -48,13 +48,18 @@ async function targetOf(run: PrMarkRun): Promise<Target | null> {
     return null;
   }
 
-  const { pr, cut } = await openPrLookup(repo)(branch);
+  const { pr, others, cut } = await openPrLookup(repo)(branch);
 
   if (pr === null) {
     if (cut) warn(out, out.t.topics.check.prsCut);
     warn(out, out.t.pr.mark.noPr(branch));
 
     return null;
+  }
+
+  if (others.length > 0) {
+    const named = others.map((number) => `#${number}`).join(", ");
+    warn(out, out.t.pr.mark.several(pr.number, named));
   }
 
   return { root, head: git(root, ["rev-parse", "HEAD"]).out, pr };
@@ -84,7 +89,8 @@ async function passes(run: PrMarkRun, target: Target): Promise<boolean> {
 
 /**
  * Writes the mark on the body as it is now. The PR is read again, so what others did to it
- * meanwhile is kept and a commit that was not checked gets no mark.
+ * meanwhile is kept. `ready` goes only on the commit that was checked; `blocked` goes on
+ * the one GitHub has, pushed or not by this checkout: a rejected push may be why.
  * @param mark - What the PR asks, or null to ask nothing.
  * @param run - Where the command runs.
  * @param target - What is marked.
@@ -107,25 +113,24 @@ async function write(
     return 1;
   }
 
-  // NOTE: removing a mark puts none on a commit, so it needs no push.
-  if (
-    mark !== null &&
-    (pr.head !== target.head ||
-      git(target.root, ["rev-parse", "HEAD"]).out !== target.head)
-  ) {
+  const local = git(target.root, ["rev-parse", "HEAD"]).out;
+
+  if (mark === "ready" && (pr.head !== target.head || local !== target.head)) {
     warn(out, t.notPushed(number));
 
     return 1;
   }
 
-  if (hasMark(pr.body, mark, target.head)) {
+  if (mark === "blocked" && local !== pr.head) warn(out, t.unpushed(number));
+
+  if (hasMark(pr.body, mark, pr.head)) {
     out.stdout(`${t.unchanged(number, mark)}\n`);
 
     return 0;
   }
 
   await updatePr(repo, number, {
-    body: withMark(pr.body, mark, target.head),
+    body: withMark(pr.body, mark, pr.head),
   });
   out.stdout(`${t.done(number, mark)}\n`);
 
@@ -137,8 +142,8 @@ async function write(
  * the ok cannot be asked for with the check failing.
  * @param mark - What the PR asks, or null to ask nothing.
  * @param run - Where the command runs.
- * @returns 0 if the body says it; 1 without an open PR of the branch, if HEAD is not its
- * commit, or if the check of `ready` fails.
+ * @returns 0 if the body says it; 1 without an open PR of the branch or, for `ready`, if
+ * HEAD is not its commit or the check fails.
  * @throws GitReadError outside git; GitHubError if GitHub fails; ConfigError.
  * @example await prMark("ready", { out, cwd, repo: "acme/widgets" })
  */
@@ -150,7 +155,7 @@ export async function prMark(
 
   if (target === null) return 1;
 
-  if (mark !== null && target.pr.head !== target.head) {
+  if (mark === "ready" && target.pr.head !== target.head) {
     warn(run.out, run.out.t.pr.mark.notPushed(target.pr.number));
 
     return 1;

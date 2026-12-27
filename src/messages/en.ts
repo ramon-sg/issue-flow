@@ -61,8 +61,9 @@ nothing is lost: not with changes where it is checked out, nor with commits not 
 origin). session is the SessionStart hook of Claude Code.
 
 pr mark puts in the open PR of the branch the mark that it waits for you (ready, finished,
-or blocked) or removes it (clear). A mark holds only for the commit of the PR: push first.
-ready runs topics check --committed --strict before and does not mark if it fails.
+or blocked) or removes it (clear). A mark holds only for the commit of the PR on GitHub.
+ready asks HEAD to be that commit, runs topics check --committed --strict before and does not
+mark if it fails; blocked needs no push.
 
 pr worktree makes (or reuses) a worktree on a PR's own branch, to review and fix it; with
 --, it runs the command there (Claude if none). adapter is what Orca and Paseo run: setup
@@ -668,6 +669,10 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       closed: (number) => `PR #${number} is no longer open: not marked.`,
       notPushed: (number) =>
         `HEAD is not the commit of PR #${number} on GitHub: push is missing (or pull what is there). Not marked.`,
+      unpushed: (number) =>
+        `there are commits not pushed: the mark goes on the commit PR #${number} has on GitHub.`,
+      several: (number, others) =>
+        `the branch has more open PRs (${others}): the newest, #${number}, is marked.`,
       dirty:
         "there are uncommitted changes: the ok is asked for what is on GitHub, not for what is on the disk.",
       checkFailed: "topics check failed: the PR was not marked.",

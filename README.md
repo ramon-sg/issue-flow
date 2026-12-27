@@ -198,7 +198,9 @@ issue-flow pr mark clear     # quita la marca
 
 - La escribe en el cuerpo del PR abierto de la rama, con el commit del PR: un push posterior la deja sin efecto. El resto del cuerpo no cambia.
 - `ready` corre antes `topics check --committed --strict`, y si falla no marca.
-- `ready` y `blocked` piden que `HEAD` sea el commit del PR en GitHub: antes hay que hacer push.
+- `ready` pide que `HEAD` sea el commit del PR en GitHub: antes hay que hacer push. `blocked` no: marca el commit que está en GitHub y avisa si quedan commits sin push.
+- Si la rama tiene varios PR abiertos, marca el más nuevo y nombra los otros.
+- Una marca citada (dentro de una línea o de un bloque de código) es texto: no cuenta ni se toca.
 
 ## Orca y Paseo: `issue-flow adapter`
 

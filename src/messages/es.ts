@@ -71,8 +71,9 @@ si no se pierde nada: ni con cambios donde está checked out, ni con commits que
 tenga). session es el hook SessionStart de Claude Code.
 
 pr mark pone en el PR abierto de la rama la marca de que te espera (ready, terminado, o
-blocked, detenido) o la quita (clear). La marca vale solo para el commit del PR: antes hay
-que hacer push. ready corre antes topics check --committed --strict y no marca si falla.
+blocked, detenido) o la quita (clear). La marca vale solo para el commit del PR en GitHub.
+ready pide que HEAD sea ese commit, corre antes topics check --committed --strict y no marca
+si falla; blocked no necesita push.
 
 pr worktree crea (o reutiliza) un worktree en la rama de un PR, para revisarlo y corregirlo;
 con --, ejecuta el comando ahí (Claude si no das ninguno). adapter es lo que ejecutan Orca y
@@ -726,6 +727,10 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `el PR #${number} ya no está abierto: no se marcó.`,
       notPushed: (number: number): string =>
         `HEAD no es el commit del PR #${number} en GitHub: falta el push (o traer lo que hay allá). No se marcó.`,
+      unpushed: (number: number): string =>
+        `hay commits sin push: la marca queda en el commit que el PR #${number} tiene en GitHub.`,
+      several: (number: number, others: string): string =>
+        `la rama tiene más PR abiertos (${others}): se marca el más nuevo, #${number}.`,
       dirty:
         "hay cambios sin commit: el «ok» se pide por lo que está en GitHub, no por lo que está en el disco.",
       checkFailed: "topics check falló: el PR no se marcó.",
@@ -1045,7 +1050,7 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       goOn: (command: string): string =>
         `Para empezarla, revísala y ejecuta «${command}».`,
       busy: (id: string, lock: string): string =>
-        `otra corrida está creando la issue del tema «${id}»: espera a que termine y repite. Si no hay ninguna otra activa, borra la carpeta del lock: ${lock}`,
+        `otra ejecución está creando la issue del tema «${id}»: espera a que termine y vuelve a intentarlo. Si no hay ninguna otra activa, borra la carpeta del bloqueo: ${lock}`,
     },
     creatable: {
       issuesCut:

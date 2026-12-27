@@ -41,6 +41,9 @@ const LOCK_NAME = "issue-flow-setup.lock";
 /** How old a lock without a pid must be to count as left by a process that died at once. */
 const LOCK_NO_PID_MS = 10_000;
 
+/** Tries to take a lock: after removing a dead one, or after losing one to another run. */
+const LOCK_ATTEMPTS = 4;
+
 /** Seconds a setup waits for another one of the same worktree. */
 const LOCK_WAIT_SECONDS = 600;
 
@@ -217,20 +220,22 @@ export function checkOnly(place: StepPlace, only: string | null): void {
 /**
  * Whether nobody holds a lock: its process is gone, or it has no pid and is some seconds old.
  * @param lock - The folder.
- * @returns True if so; false if it is held or is not there.
+ * @returns True if so; false if it is held, or is not there or goes away while looked at.
  */
 function isDead(lock: string): boolean {
   const pidFile = join(lock, "pid");
 
-  if (!existsSync(pidFile)) {
-    return (
-      existsSync(lock) && Date.now() - statSync(lock).mtimeMs > LOCK_NO_PID_MS
-    );
+  try {
+    if (!existsSync(pidFile)) {
+      return Date.now() - statSync(lock).mtimeMs > LOCK_NO_PID_MS;
+    }
+
+    const owner = Number(readFileSync(pidFile, "utf8").trim());
+
+    return Number.isInteger(owner) && owner > 0 && !alive(owner);
+  } catch {
+    return false;
   }
-
-  const owner = Number(readFileSync(pidFile, "utf8").trim());
-
-  return Number.isInteger(owner) && owner > 0 && !alive(owner);
 }
 
 /**
@@ -274,15 +279,29 @@ function removeDead(lock: string): boolean {
  * @example tryLock("/repo/.git/issue-flow-topic-locks/connect-mac")
  */
 export function tryLock(lock: string): boolean {
-  // NOTE: the second attempt is the one after removing a lock nobody holds.
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  const pidFile = join(lock, "pid");
+  // NOTE: whether the folder this run made was taken from under it before it had its pid.
+  let lost = false;
+
+  for (let attempt = 0; attempt < LOCK_ATTEMPTS; attempt += 1) {
     try {
       mkdirSync(lock);
-      writeFileSync(join(lock, "pid"), `${process.pid}\n`);
+    } catch {
+      // NOTE: a folder without a pid after losing one may be it, given back.
+      if (!lost || existsSync(pidFile)) {
+        if (!isDead(lock) || !removeDead(lock)) return false;
+        continue;
+      }
+    }
+
+    try {
+      // NOTE: never over another pid, so only one run gets a folder.
+      writeFileSync(pidFile, `${process.pid}\n`, { flag: "wx" });
 
       return true;
-    } catch {
-      if (!isDead(lock) || !removeDead(lock)) return false;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false;
+      lost = true;
     }
   }
 

@@ -45,9 +45,10 @@ export function readPrs(
   return listPrs(repo, { state: "all", limit: Number.POSITIVE_INFINITY });
 }
 
-/** The open PR of a branch, and whether it may be missing because the list was cut. */
+/** The newest open PR of a branch, the numbers of its other open ones and whether it may be missing because the list was cut. */
 export interface OpenPr {
   pr: Pr | null;
+  others: number[];
   cut: boolean;
 }
 
@@ -70,8 +71,14 @@ export function openPrLookup(
       limit: Number.POSITIVE_INFINITY,
     });
     const { prs, truncated } = await listed;
-    const pr = prs.find((one) => one.branch === branch && !one.fork) ?? null;
+    const [pr = null, ...others] = prs.filter(
+      (one) => one.branch === branch && !one.fork,
+    );
 
-    return { pr, cut: pr === null && truncated };
+    return {
+      pr,
+      others: others.map(({ number }) => number),
+      cut: pr === null && truncated,
+    };
   };
 }
