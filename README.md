@@ -215,12 +215,18 @@ issue-flow topics start <id> [--free]         # crea la issue si falta y la empi
 issue-flow topics concessions [--due] [--json] # lo entregado a medias; con --due, lo que ya toca retomar
 issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<rama>...]
 issue-flow topics setup [--dry-run] [--json]  # deja el repo listo para los temas
+issue-flow topics register [--dry-run] [--json] # anota dónde está el repo en este equipo
 issue-flow pr mark ready|blocked|clear        # la marca del PR que espera a la persona
 ```
 
 - **El estado no se escribe en ningún archivo:** sale de las issues (label `topic` y una última línea ``Tema: `<id>` ``) y de los PR. Los temas se leen de la rama base de `origin`.
 - **`start`** crea la issue con `claude -p "/topics <id> --create"` en el checkout principal y la empieza como `issue start`, con Remote Control: en el teléfono la sesión se llama como el tema. Para crearla pide `claude-repo-guard` o `--free`. Solo se salta la pregunta con la issue que acaba de crear; si ya existía, pregunta antes. No empieza una con `needs-human`.
+- **Un tema de otro repo** (`Repo: acme/api`) se crea y se empieza igual, desde el repo principal: `start` busca la copia de ese repo en este equipo (la que anotó [`topics register`](#dónde-está-cada-repo-topics-register)) y trabaja ahí, con su configuración, su rama base y sus permisos. En el checkout del repo principal no escribe nada.
+  - Esa copia necesita `.agents/flow.json`. Para crear la issue pide además issue-flow 0.9.0 o posterior con su skill `topics`, `docs/topics/` en su rama base (`topics setup`), el label `topic` (`issue-flow labels sync`) y `claude-repo-guard` o `--free`; si falta algo, dice qué hacer.
+  - Claude recibe ahí el texto del tema y de su grupo, y los temas que esperaba, en un archivo privado dentro de `.git`, que se borra al terminar.
+  - No crea la issue, y `creatable` lo dice, si ese repo lo ve más gente que el principal (público, interno, privado) o si no se puede leer quién lo ve: publicaría el texto del tema. Planéalo en un grupo de ese repo. Una issue que ya existe sí se empieza.
 - **`check`** revisa la forma de los temas y lo que la rama de un tema tiene que traer: sus decisiones, sus concesiones y los stubs conectados. Sin `--committed` lee el disco; con él, `HEAD`. Sin `--strict`, si no puede leer git o GitHub avisa y sigue. Las dependencias que revisa son las de `package.json`: en otros lenguajes, agrega su manifiesto (`**/go.mod`, `**/pyproject.toml`…) a `topics.decisionPaths`, sin quitar las rutas de por defecto.
+  - También falla si la rama cambia un tema cuyo `Repo` lo ve menos gente que este: el archivo publicaría su nombre. Si no puede ver el otro repo, solo avisa, también con `--strict`.
 - **Autopilot:** una issue con el label `autopilot` la trabaja el agente sin preguntar, y termina con un resumen que espera tu «ok». Nunca mergea sin él ([guía](skills/start-issue/autopilot.md)).
 
 ### Preparar un repo: `topics setup`
@@ -238,6 +244,20 @@ Con el ejecutor y la versión de `.agents/runner.json` (sin él, corre antes `ap
 | El `pre-push` del repo         | Una línea al final, que revisa la rama actual con `topics check --committed`         | Se agrega una sola vez                    |
 
 El `pre-push` es el de `core.hooksPath` si está dentro del repo; si no, `.husky/pre-push` (también con husky 9, que apunta git a `.husky/_`). No crea ningún hook: sin él quedan `pr mark ready` y la CI. Un hook que puede salir antes de su final (un `exec` que corre un comando, o un `exit` cuyo estado no es un número de 1 a 255), que termina a la mitad de un comando, que no es de `sh` o que tiene finales de línea CRLF no se toca, y se dice qué hacer. También avisa si git va a ignorar el hook porque no es ejecutable. La línea empieza con `[ $? -eq 0 ] || exit 1;` para que el fallo del último comando siga frenando el push. No sobrescribe nada, rechaza enlaces simbólicos y sale con 1 si no puede. `--json` da `{ changes, kept, written }`, en inglés.
+
+### Dónde está cada repo: `topics register`
+
+```sh
+issue-flow topics register [--dry-run] [--json]
+```
+
+Córrelo en el checkout de cada repo que tenga temas. Anota la ruta del checkout principal (aunque lo corras en un worktree) en `~/.config/agent-kitchen/board.json`, o bajo `XDG_CONFIG_HOME` si es una ruta absoluta. El repo sale de su `origin`, no de `-R` ni de `GH_REPO`. El archivo es de cada equipo:
+
+```json
+{ "repos": { "acme/widgets": { "path": "~/Projects/widgets" } } }
+```
+
+Solo escribe `repos.<dueño/nombre>.path` (con `~/` si está bajo tu carpeta personal); el resto del archivo queda igual, y si es un enlace simbólico se escribe en su destino. Si la ruta cambió, la reemplaza y dice cuál había. Un archivo que no es un objeto JSON no se toca, y sale con 1. `--dry-run` no escribe, y en una sesión en la nube tampoco. `--json` da `{ repo, path, status, was }`; `status` es `new`, `moved` (en `was`, la ruta anterior), `registered` o `cloud`.
 
 ### Un grupo de ejemplo
 
@@ -300,7 +320,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: oven-sh/setup-bun@v2
-      - run: bunx --bun @ramon-sg/issue-flow@0.8.0 topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
+      - run: bunx --bun @ramon-sg/issue-flow@0.9.0 topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
         env:
           PR_NUMBER: "${{ github.event.pull_request.number }}"
           GH_TOKEN: "${{ github.token }}"
@@ -329,7 +349,7 @@ while read -r local_ref _; do
     HEAD) set -- "$@" "$(git rev-parse --abbrev-ref HEAD)" ;;
   esac
 done
-[ $# -eq 0 ] || bun x --bun @ramon-sg/issue-flow@0.8.0 topics check --committed -- "$@"
+[ $# -eq 0 ] || bun x --bun @ramon-sg/issue-flow@0.9.0 topics check --committed -- "$@"
 ```
 
 La versión y el ejecutor son los de `.agents/runner.json`.

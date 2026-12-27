@@ -92,4 +92,5 @@ export const COMMAND_FLAGS: Record<string, Array<keyof Flags>> = {
   "topics check": ["strict", "committed", "pull-request"],
   "topics start": ["free"],
   "topics setup": ["dry-run", "json"],
+  "topics register": ["dry-run", "json"],
 };

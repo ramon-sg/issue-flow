@@ -10,7 +10,6 @@ import {
 } from "@ramon-sg/github-rest";
 import { currentBranch, git, hasRef } from "../git.js";
 import type { Messages } from "../messages/index.js";
-import { warn } from "../output.js";
 import {
   type Form,
   issueNumbers,
@@ -26,17 +25,14 @@ import {
   readTopicIssues,
 } from "../topics/github.js";
 import {
+  doneNames,
   hasTopicLabel,
-  ownTopicLine,
+  namedTopicOf,
   TOPIC_LABEL,
-  topicOfIssue,
   topicStatuses,
 } from "../topics/status.js";
 import type { CheckOptions } from "./topics-check.js";
 import type { TopicsRun } from "./topics.js";
-
-/** The line of an issue that comes from a topic of another main repo. */
-const FOREIGN_LINE = /^Tema:[ \t]*`([\w.-]+\/[\w.-]+:[a-z0-9-]+)`[ \t]*\r?$/mu;
 
 /** What could not be read, and why. */
 export type Unread = string[];
@@ -239,37 +235,29 @@ export async function worksOf(
 }
 
 /**
- * Keeps the issues that came from a topic of this repo, which are the ones that demand
- * something.
+ * Reads the topic an issue came from, of this repo or of another main one: both demand the
+ * same of the branch.
  * @param issue - As GitHub gives it.
  * @param run - Where the command runs.
  * @param problems - Where to say that an issue of a topic does not name it.
- * @returns The id of its topic, or null.
+ * @returns The name of its topic, or null.
  */
-function topicIdOf(
+function topicNameOf(
   issue: IssueView,
   run: TopicsRun,
   problems: string[],
 ): string | null {
-  const { out, repo } = run;
-  const { check } = out.t.topics;
-
   if (!hasTopicLabel(issue.labels.map(({ name }) => name))) return null;
 
-  const body = ownTopicLine(issue.body, repo);
-  const id = topicOfIssue(body);
+  const topic = namedTopicOf(issue.body, run.repo);
 
-  if (id !== null) return id;
-
-  const foreign = FOREIGN_LINE.exec(body)?.[1];
-
-  if (foreign === undefined) {
-    problems.push(`#${issue.number}: ${check.noTopicLine(TOPIC_LABEL)}`);
-  } else {
-    warn(out, check.foreignTopic(issue.number, foreign));
+  if (topic === null) {
+    problems.push(
+      `#${issue.number}: ${run.out.t.topics.check.noTopicLine(TOPIC_LABEL)}`,
+    );
   }
 
-  return null;
+  return topic;
 }
 
 /**
@@ -311,10 +299,14 @@ async function workedTopic(
     return [];
   }
 
-  const id = topicIdOf(read.issue, run, found.problems);
-  const { prs, closes } = named;
+  const name = topicNameOf(read.issue, run, found.problems);
 
-  return id === null ? [] : [{ issue: number, id, prs, closes }];
+  if (name === null) return [];
+
+  const { prs, closes } = named;
+  const id = name.slice(name.indexOf(":") + 1);
+
+  return [{ issue: number, id, name, prs, closes }];
 }
 
 /**
@@ -376,7 +368,15 @@ export async function doneTopics(
 
   const statuses = topicStatuses(form.topics, read?.issues ?? [], [], repo);
 
-  return new Set(
-    [...statuses].filter(([, { state }]) => state === "done").map(([id]) => id),
+  // NOTE: those of other main repos have no state here, only the issues of this repo.
+  const elsewhere = [...doneNames(read?.issues ?? [], repo)].filter((name) =>
+    name.includes(":"),
   );
+
+  return new Set([
+    ...[...statuses]
+      .filter(([, { state }]) => state === "done")
+      .map(([id]) => id),
+    ...elsewhere,
+  ]);
 }

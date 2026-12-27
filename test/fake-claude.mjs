@@ -6,12 +6,15 @@
 // status; FAKE_CLAUDE_SETTINGS=<text> writes that file, as a session that edits it, and
 // FAKE_CLAUDE_WRITE=<path> with FAKE_CLAUDE_TEXT=<text> writes any file. With
 // FAKE_CLAUDE_CREATE_ISSUE=<json>, a `-p "/topics …"` call adds that issue (or those, in an
-// array) to FAKE_GH_WORLD.
+// array) to FAKE_GH_WORLD, in the repo FAKE_CLAUDE_CREATE_IN of its `repos` if it is set. A
+// file that follows `--create` is logged with its mode, and with FAKE_CLAUDE_HANG that call
+// stays until it is killed; with FAKE_CLAUDE_ENDS_IN=<ms> it ends that long after the signal.
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   mkdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -41,9 +44,17 @@ try {
     stdio: ["ignore", "pipe", "ignore"],
   });
 } catch {}
+let file = null;
+const [, path] = / --create (.+)$/.exec(args.at(-1) ?? "") ?? [];
+if (path !== undefined)
+  file = {
+    path,
+    text: readFileSync(path, "utf8"),
+    mode: statSync(path).mode & 0o777,
+  };
 appendFileSync(
   process.env.FAKE_CLAUDE_LOG,
-  `${JSON.stringify({ args, input, cwd: process.cwd(), lock, settings, status, ghRepo: process.env.GH_REPO ?? null })}\n`,
+  `${JSON.stringify({ args, input, cwd: process.cwd(), lock, settings, status, ghRepo: process.env.GH_REPO ?? null, file })}\n`,
 );
 if (process.env.FAKE_CLAUDE_SETTINGS && !args.includes("-p"))
   writeFileSync(".claude/settings.json", process.env.FAKE_CLAUDE_SETTINGS);
@@ -73,8 +84,9 @@ if (
   args.includes("-p")
 ) {
   const world = JSON.parse(readFileSync(process.env.FAKE_GH_WORLD, "utf8"));
+  const where = world.repos?.[process.env.FAKE_CLAUDE_CREATE_IN] ?? world;
   for (const issue of [JSON.parse(process.env.FAKE_CLAUDE_CREATE_ISSUE)].flat())
-    world.issues[issue.number] = issue;
+    where.issues[issue.number] = issue;
   writeFileSync(process.env.FAKE_GH_WORLD, JSON.stringify(world, null, 2));
 }
 if (process.env.FAKE_CLAUDE_MERGE && !args.includes("-p")) {
@@ -85,5 +97,14 @@ if (process.env.FAKE_CLAUDE_MERGE && !args.includes("-p")) {
   pull.state = "merged";
   writeFileSync(process.env.FAKE_GH_WORLD, JSON.stringify(world, null, 2));
 }
+if (process.env.FAKE_CLAUDE_HANG && file !== null) setTimeout(() => {}, 60_000);
+if (process.env.FAKE_CLAUDE_ENDS_IN && file !== null)
+  for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"])
+    process.on(signal, () =>
+      setTimeout(
+        () => process.exit(1),
+        Number(process.env.FAKE_CLAUDE_ENDS_IN),
+      ),
+    );
 process.stdout.write(process.env.FAKE_CLAUDE_OUTPUT ?? "");
 process.exitCode = Number(process.env.FAKE_CLAUDE_EXIT ?? 0);

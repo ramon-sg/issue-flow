@@ -42,6 +42,7 @@ export const es = {
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
   issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<rama>...]
   issue-flow topics setup [--dry-run] [--json]
+  issue-flow topics register [--dry-run] [--json]
   issue-flow --version [--json]
 
 En cualquier comando: [--lang es|en] elige el idioma de los mensajes (español por defecto;
@@ -94,6 +95,10 @@ topics setup deja un checkout listo para los temas con el ejecutor y la versión
 .agents/runner.json: docs/topics/README.md, .github/workflows/topics.yml y una línea al final
 del pre-push del repo (el de core.hooksPath si está dentro, o .husky/pre-push; no crea ningún
 hook). No sobrescribe nada y dice lo que deja; --dry-run no escribe.
+
+topics register anota dónde está en este equipo el checkout principal del repo, en
+~/.config/agent-kitchen/board.json (o bajo XDG_CONFIG_HOME), con el repo de su origin.
+No cambia nada más del archivo; --dry-run no escribe, y en la nube tampoco.
 
 topics list muestra los temas de docs/topics/ en la rama base de origin (la trae antes) y en
 qué está cada uno según sus issues y PRs; con un grupo, solo los suyos. creatable dice si se
@@ -975,6 +980,58 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       link: (path: string): string =>
         `${path} es un enlace simbólico: no se escribe nada a través de él.`,
     },
+    register: {
+      cloud:
+        "esta es una sesión en la nube: no hay equipo donde anotar un checkout, no se escribió nada.",
+      registered: (repo: string, path: string, was: string | null): string =>
+        `${repo}: anotado en ${path}${was === null ? "" : ` (estaba en ${was})`}.`,
+      would: (
+        repo: string,
+        path: string,
+        was: string | null,
+        file: string,
+      ): string =>
+        `${repo}: se anotaría en ${path} en ${file}${was === null ? "" : ` (ahora está en ${was})`}.`,
+      already: (repo: string, path: string): string =>
+        `${repo}: ya estaba anotado en ${path}.`,
+      noCheckout: "ejecuta topics register dentro de un checkout del repo.",
+      noOrigin: (root: string): string =>
+        `${root} no tiene un origin de GitHub: no hay repo que anotar.`,
+      busy: (lock: string): string =>
+        `otro topics register tiene el candado, no se escribió nada. Si no hay ninguno en marcha, borra la carpeta ${lock} y vuelve a intentarlo.`,
+    },
+    board: {
+      unreadable: (file: string, reason: string): string =>
+        `no se puede leer ${file} (${reason}).`,
+      unwritable: (file: string, reason: string): string =>
+        `no se puede escribir ${file}: ${reason}`,
+      notJson: (file: string): string =>
+        `${file} no es JSON válido, no se toca: corrígelo.`,
+      notObject: (file: string): string =>
+        `${file} no es un objeto JSON, no se toca: corrígelo.`,
+      reposNotObject: (file: string): string =>
+        `"repos" de ${file} no es un objeto, no se toca: corrígelo.`,
+      entryNotObject: (file: string, repo: string): string =>
+        `"repos"."${repo}" de ${file} no es un objeto, no se toca: corrígelo.`,
+      missing: {
+        broken: (repo: string, why: string): string =>
+          `no se sabe dónde está el checkout de ${repo}: ${why} Después ejecuta "issue-flow topics register" en ese checkout.`,
+        notRegistered: (repo: string, file: string): string =>
+          `${repo} no está anotado en ${file}: ejecuta "issue-flow topics register" en su checkout.`,
+        relative: (repo: string, path: string): string =>
+          `la ruta de ${repo} es relativa (${path}): ejecuta "issue-flow topics register" en su checkout.`,
+        gone: (repo: string, path: string): string =>
+          `el checkout de ${repo} no está (${path}): ejecuta "issue-flow topics register" en él, donde esté ahora.`,
+        notCheckout: (repo: string, path: string): string =>
+          `${path} no es el checkout principal de ${repo}: ejecuta "issue-flow topics register" en el que sí lo es.`,
+        otherOrigin: (
+          repo: string,
+          path: string,
+          origin: string | null,
+        ): string =>
+          `el origin de ${path} ${origin === null ? "no es de GitHub" : `es ${origin}`}, no ${repo}: ejecuta "issue-flow topics register" en el checkout de ${repo}.`,
+      },
+    },
     list: {
       state: {
         free: "libre",
@@ -983,9 +1040,9 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         "in-progress": "en curso",
         done: "hecho",
         discarded: "descartado",
+        unread: "sin leer",
       },
       attention: { ready: "espera tu ok", blocked: "detenido" },
-      ofRepo: (repo: string): string => `de ${repo}`,
       empty: (folder: string): string =>
         `No hay temas en ${folder}/. Planea un grupo con /topics new.`,
       goal: (value: string): string => `Objetivo: ${value}`,
@@ -1006,12 +1063,18 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       notAGroup: (id: string): string => `«${id}» es un tema, no un grupo.`,
       truncated:
         "GitHub devolvió una lista incompleta: algunos estados pueden estar mal.",
-      orphanIssue: (issue: number): string =>
-        `la issue #${issue} lleva el label «topic» y no nombra un tema de la rama base.`,
+      orphanIssue: (issue: string): string =>
+        `la issue ${issue} lleva el label «topic» y no nombra un tema de la rama base.`,
       severalIssues: (id: string, issues: string): string =>
         `el tema «${id}» tiene varias issues abiertas: ${issues}.`,
-      foreign: (ids: string): string =>
-        `estos temas se trabajan en otro repo y desde aquí no se ve su estado: ${ids}.`,
+      unread: (repo: string, ids: string, why: string): string =>
+        `no se pudo leer ${repo}, así que estos temas quedan sin leer: ${ids}. ${why}`,
+      concessionsUnread: (repo: string, why: string): string =>
+        `no se pudieron leer las concesiones de ${repo}, así que faltan aquí: ${why}`,
+      truncatedIn: (repo: string): string =>
+        `GitHub devolvió una lista incompleta de ${repo}: algunos estados pueden estar mal, y un tema cuya issue no llegó queda sin leer.`,
+      misplacedIssue: (issue: number, id: string, repo: string): string =>
+        `la issue #${issue} nombra el tema «${id}», que se trabaja en ${repo}: desde este repo no cuenta.`,
       fetchFailed: (base: string): string => `no se pudo traer origin/${base}`,
       gitFailed: (command: string, why: string): string =>
         `falló «git ${command}»: ${why}`,
@@ -1037,6 +1100,15 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `no se encuentra la rama «${branch}» y no se le exigió nada: tráela (git fetch origin ${branch}) y haz checkout de ella. En la CI, pasa --pull-request <n> en vez de la rama.`,
       noIssue: (issue: number): string =>
         `el PR nombra la issue #${issue} y GitHub no la encuentra.`,
+      publishesRepo: (
+        work: { repo: string; visibility: string },
+        main: { repo: string; visibility: string },
+      ): string =>
+        `${work.repo} (${work.visibility}) lo ve menos gente que ${main.repo} (${main.visibility}), y este archivo publicaría su nombre y el tema. Planéalo en un grupo de ${work.repo}.`,
+      visibilityUnread: (repo: string, path: string): string =>
+        `no se pudo leer quién ve ${repo}, que nombra ${path}: si lo ve menos gente que este repo, el archivo publicaría su nombre y el tema.`,
+      mainVisibilityUnread: (repo: string): string =>
+        `no se pudo leer quién ve ${repo}, y no se revisó si los temas publican el nombre de otro repo.`,
       noReason: (topic: string): string =>
         `esperaba el tema «${topic}», que este PR cierra, y su condición cambió sin motivo: agrega « — <motivo>» a «Se retoma».`,
       alreadyMet: (topic: string): string =>
@@ -1049,8 +1121,6 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `sin la base del PR se compara con origin/${base}, la configurada.`,
       noTopicLine: (label: string): string =>
         `lleva el label «${label}» y no dice su tema: súmale al final la línea «Tema: \`<id>\`».`,
-      foreignTopic: (issue: number, topic: string): string =>
-        `la issue #${issue} es del tema ${topic}, de otro repo principal: sus decisiones no se revisan todavía.`,
       noDecisions: (issue: number, id: string): string =>
         `falta: la issue #${issue} es el tema «${id}», y todo tema deja sus decisiones aunque no haya tomado ninguna («Ninguna.»).`,
       oldDecisions: (issue: number): string =>
@@ -1079,10 +1149,10 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
     start: {
       several: (issues: string): string =>
         `${issues} Cierra las que sobran y vuelve a intentarlo.`,
-      cutWithIssue: (issue: number, command: string): string =>
-        `GitHub no entregó todas las issues y, además de la #${issue}, el tema puede tener otra abierta: vuelve a intentarlo, o empiézala con «${command}».`,
-      needsHuman: (issue: number): string =>
-        `la issue #${issue} tiene «needs-human»: la trabaja una persona y no se empieza con un agente.`,
+      cutWithIssue: (issue: string, command: string): string =>
+        `GitHub no entregó todas las issues y, además de la ${issue}, el tema puede tener otra abierta: vuelve a intentarlo, o empiézala con «${command}».`,
+      needsHuman: (issue: string): string =>
+        `la issue ${issue} tiene «needs-human»: la trabaja una persona y no se empieza con un agente.`,
       noGuard: (id: string): string =>
         `para crear la issue, Claude corre sin nadie que responda sus preguntas de permisos, y este repo no tiene claude-repo-guard. Instálalo, o escribe «/topics ${id}» en una sesión de Claude. Si aceptas que corra sin preguntar nada, usa --free.`,
       noClaude: (id: string): string =>
@@ -1092,31 +1162,78 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       nothingCreated: (id: string, ended: string | null): string =>
         `${ended === null ? "claude terminó" : `claude falló (${ended})`} y no hay ninguna issue abierta del tema «${id}» (etiqueta «topic» y línea «Tema:»). Antes de repetir, mira en GitHub que no haya quedado a medias; si no la hay, escribe «/topics ${id}» en una sesión de Claude para ver qué la frena.`,
       createdButFailed: (
-        issue: number,
+        issue: string,
         ended: string,
         command: string,
       ): string =>
-        `claude creó la issue #${issue} y después falló (${ended}). No crees otra: revísala y empiézala con «${command}».`,
+        `claude creó la issue ${issue} y después falló (${ended}). No crees otra: revísala y empiézala con «${command}».`,
       goOn: (command: string): string =>
         `Para empezarla, revísala y ejecuta «${command}».`,
       busy: (id: string, lock: string): string =>
         `otra ejecución está creando la issue del tema «${id}»: espera a que termine y vuelve a intentarlo. Si no hay ninguna otra activa, borra la carpeta del bloqueo: ${lock}`,
+      other: {
+        noFlow: (repo: string, path: string, command: string): string =>
+          `${path} no tiene .agents/flow.json, así que no se empieza nada de ${repo} ahí: ejecuta en esa carpeta «${command}».`,
+        badFlow: (path: string, why: string): string =>
+          `la configuración de ${path} no se puede usar: ${why}`,
+        otherFlow: (path: string, configured: string, repo: string): string =>
+          `el .agents/flow.json de ${path} dice que su repo es ${configured}, no ${repo}: corrige «repo» ahí, o bórralo.`,
+        noSkill: (repo: string, path: string): string =>
+          `${path} no tiene la skill topics, con la que Claude crea la issue en ${repo}: instálala ahí con skills-manager.`,
+        noGuard: (repo: string, path: string): string =>
+          `para crear la issue en ${repo}, Claude corre sin nadie que responda sus preguntas de permisos, y ${path} no tiene claude-repo-guard: instálalo ahí. Si aceptas que corra sin preguntar nada, usa --free.`,
+        // oxlint-disable-next-line eslint/max-params -- each one is a word of the sentence
+        oldFlow: (
+          repo: string,
+          path: string,
+          version: string,
+          command: string,
+        ): string =>
+          `para crear en ${repo} la issue de un tema de otro repo hace falta issue-flow ${version} o posterior, con su skill topics, y ${path} tiene algo anterior: ejecuta «${command}» en esa carpeta y vuelve a intentarlo.`,
+        noTopics: (repo: string, path: string, command: string): string =>
+          `la rama base de ${repo} no tiene docs/topics/, y sin esa carpeta «topics check» no revisa nada ahí: ejecuta «${command}» en ${path} y mergea lo que deja.`,
+        noLabel: (repo: string, path: string, command: string): string =>
+          `a ${repo} le falta el label «topic», con el que se reconoce la issue: ejecuta «${command}» en ${path}.`,
+        badTexts: (folder: string): string =>
+          `${folder} no es una carpeta, y ahí va el texto del tema mientras Claude crea la issue: bórralo y vuelve a intentarlo.`,
+        noClaude: "no está claude en el PATH: instálalo.",
+        creating: (id: string, repo: string, path: string): string =>
+          `El tema «${id}» no tiene issue: Claude la crea en ${repo}, desde ${path}.`,
+        nothingCreated: (
+          topic: string,
+          repo: string,
+          ended: string | null,
+          command: string,
+        ): string =>
+          `${ended === null ? "claude terminó" : `claude falló (${ended})`} y no hay ninguna issue abierta con la etiqueta «topic» y la línea «Tema: \`${topic}\`» en ${repo}. Antes de repetir, mira ahí que no haya quedado a medias; si no la hay, ejecuta «${command}».`,
+      },
     },
     creatable: {
       issuesCut:
         "GitHub no entregó todas las issues y este tema podría tener ya la suya: vuelve a intentarlo.",
       yes: (id: string): string => `Se puede crear la issue del tema «${id}».`,
+      yesThere: (id: string, repo: string, command: string): string =>
+        `Se puede crear la issue del tema «${id}», pero en ${repo}, no en este repo: la crea y la empieza «${command}».`,
       isGroup: (id: string): string =>
         `«${id}» es un grupo y no un tema: sus temas salen con «issue-flow topics list ${id}».`,
       unknown: (id: string): string =>
         `el tema «${id}» no existe en la rama base: no está en docs/topics/.`,
-      otherRepo: (id: string, repo: string): string =>
-        `el tema «${id}» se trabaja en ${repo}: se podrá con grupos de varios repos.`,
+      unread: (id: string, repo: string): string =>
+        `no se pudo leer todo lo de ${repo}, y el tema «${id}» podría tener ya su issue ahí: vuelve a intentarlo.`,
+      otherMain: (origin: string, repo: string): string =>
+        `el origin de este checkout es ${origin}, no ${repo}, y de ahí se leen los temas: ejecútalo en un checkout de ${repo}, o quita -R y GH_REPO.`,
+      moreVisible: (
+        work: { repo: string; visibility: string },
+        main: { repo: string; visibility: string },
+      ): string =>
+        `${work.repo} (${work.visibility}) lo ve más gente que ${main.repo} (${main.visibility}), y la issue publicaría ahí el texto del tema. Planéalo en un grupo de ${work.repo}.`,
+      visibilityUnread: (unread: string, repo: string): string =>
+        `no se pudo leer quién ve ${unread}, y la issue podría publicar el texto del tema: vuelve a intentarlo. Si ${repo} lo ve más gente que el repo principal, planéalo en un grupo de ${repo}.`,
       waits: (ids: string): string => `espera a: ${ids}.`,
-      hasIssue: (issue: number): string => `ya tiene issue: #${issue}.`,
-      done: (issue: number): string => `ya está hecho en la issue #${issue}.`,
-      discarded: (issue: number): string =>
-        `se descartó en la issue #${issue}; para retomarlo, reabre esa.`,
+      hasIssue: (issue: string): string => `ya tiene issue: ${issue}.`,
+      done: (issue: string): string => `ya está hecho en la issue ${issue}.`,
+      discarded: (issue: string): string =>
+        `se descartó en la issue ${issue}; para retomarlo, reabre esa.`,
     },
     parse: {
       unclosedFence:

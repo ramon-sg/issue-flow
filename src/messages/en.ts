@@ -32,6 +32,7 @@ export const en: Messages = {
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
   issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<branch>...]
   issue-flow topics setup [--dry-run] [--json]
+  issue-flow topics register [--dry-run] [--json]
   issue-flow --version [--json]
 
 On any command: [--lang es|en] picks the language of the messages (Spanish by default;
@@ -84,6 +85,10 @@ topics setup leaves a checkout ready for topics with the runner and version of
 .agents/runner.json: docs/topics/README.md, .github/workflows/topics.yml and a line at the end
 of the repo's pre-push (the one of core.hooksPath if it is inside, or .husky/pre-push; it
 creates no hook). It overwrites nothing and says what it leaves; --dry-run writes nothing.
+
+topics register notes where the main checkout of this repo is in this computer, in
+~/.config/agent-kitchen/board.json (or under XDG_CONFIG_HOME), taking the repo from its origin.
+It changes nothing else of the file; --dry-run writes nothing, and in the cloud neither.
 
 topics list shows the topics of docs/topics/ in the base branch of origin (it fetches it
 first) and where each one stands, from its issues and PRs; with a group, only its own.
@@ -880,6 +885,58 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       link: (path: string): string =>
         `${path} is a symbolic link: nothing is written through it.`,
     },
+    register: {
+      cloud:
+        "this is a cloud session: there is no computer to note a checkout in, nothing written.",
+      registered: (repo: string, path: string, was: string | null): string =>
+        `${repo}: registered at ${path}${was === null ? "" : ` (it was at ${was})`}.`,
+      would: (
+        repo: string,
+        path: string,
+        was: string | null,
+        file: string,
+      ): string =>
+        `${repo}: would be registered at ${path} in ${file}${was === null ? "" : ` (now at ${was})`}.`,
+      already: (repo: string, path: string): string =>
+        `${repo}: already registered at ${path}.`,
+      noCheckout: "run topics register inside a checkout of the repo.",
+      noOrigin: (root: string): string =>
+        `${root} has no GitHub origin: there is no repo to register.`,
+      busy: (lock: string): string =>
+        `another topics register holds the lock, nothing written. If none is running, delete the folder ${lock} and try again.`,
+    },
+    board: {
+      unreadable: (file: string, reason: string): string =>
+        `${file} cannot be read (${reason}).`,
+      unwritable: (file: string, reason: string): string =>
+        `${file} cannot be written: ${reason}`,
+      notJson: (file: string): string =>
+        `${file} is not valid JSON, left as it is: fix it.`,
+      notObject: (file: string): string =>
+        `${file} is not a JSON object, left as it is: fix it.`,
+      reposNotObject: (file: string): string =>
+        `"repos" of ${file} is not an object, left as it is: fix it.`,
+      entryNotObject: (file: string, repo: string): string =>
+        `"repos"."${repo}" of ${file} is not an object, left as it is: fix it.`,
+      missing: {
+        broken: (repo: string, why: string): string =>
+          `the checkout of ${repo} is unknown: ${why} Then run "issue-flow topics register" in that checkout.`,
+        notRegistered: (repo: string, file: string): string =>
+          `${repo} is not registered in ${file}: run "issue-flow topics register" in its checkout.`,
+        relative: (repo: string, path: string): string =>
+          `the path of ${repo} is relative (${path}): run "issue-flow topics register" in its checkout.`,
+        gone: (repo: string, path: string): string =>
+          `the checkout of ${repo} is not there (${path}): run "issue-flow topics register" in it, wherever it is now.`,
+        notCheckout: (repo: string, path: string): string =>
+          `${path} is not the main checkout of ${repo}: run "issue-flow topics register" in the one that is.`,
+        otherOrigin: (
+          repo: string,
+          path: string,
+          origin: string | null,
+        ): string =>
+          `the origin of ${path} is ${origin ?? "not on GitHub"}, not ${repo}: run "issue-flow topics register" in the checkout of ${repo}.`,
+      },
+    },
     list: {
       state: {
         free: "free",
@@ -888,9 +945,9 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         "in-progress": "in progress",
         done: "done",
         discarded: "discarded",
+        unread: "unread",
       },
       attention: { ready: "waits for your ok", blocked: "stopped" },
-      ofRepo: (repo: string): string => `of ${repo}`,
       empty: (folder: string): string =>
         `No topics in ${folder}/. Plan a group with /topics new.`,
       goal: (value: string): string => `Goal: ${value}`,
@@ -911,12 +968,18 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       notAGroup: (id: string): string => `«${id}» is a topic, not a group.`,
       truncated:
         "GitHub returned an incomplete list: some states may be wrong.",
-      orphanIssue: (issue: number): string =>
-        `issue #${issue} has the «topic» label and names no topic of the base branch.`,
+      orphanIssue: (issue: string): string =>
+        `issue ${issue} has the «topic» label and names no topic of the base branch.`,
       severalIssues: (id: string, issues: string): string =>
         `topic «${id}» has several open issues: ${issues}.`,
-      foreign: (ids: string): string =>
-        `these topics are worked in another repo and their state cannot be seen from here: ${ids}.`,
+      unread: (repo: string, ids: string, why: string): string =>
+        `could not read ${repo}, so these topics are unread: ${ids}. ${why}`,
+      concessionsUnread: (repo: string, why: string): string =>
+        `could not read the concessions of ${repo}, so they are missing here: ${why}`,
+      truncatedIn: (repo: string): string =>
+        `GitHub returned an incomplete list for ${repo}: some states may be wrong, and a topic whose issue did not come is unread.`,
+      misplacedIssue: (issue: number, id: string, repo: string): string =>
+        `issue #${issue} names the topic «${id}», which is worked in ${repo}: it does not count from this repo.`,
       fetchFailed: (base: string): string => `could not fetch origin/${base}`,
       gitFailed: (command: string, why: string): string =>
         `«git ${command}» failed: ${why}`,
@@ -940,6 +1003,12 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `cannot find branch "${branch}", so nothing was demanded of it: fetch it (git fetch origin ${branch}) and check it out. In CI, pass --pull-request <n> instead of the branch.`,
       noIssue: (issue) =>
         `the PR names issue #${issue} and GitHub does not find it.`,
+      publishesRepo: (work, main) =>
+        `fewer people see ${work.repo} (${work.visibility}) than ${main.repo} (${main.visibility}), and this file would publish its name and the topic. Plan it in a group of ${work.repo}.`,
+      visibilityUnread: (repo, path) =>
+        `could not read who sees ${repo}, which ${path} names: if fewer people see it than this repo, the file would publish its name and the topic.`,
+      mainVisibilityUnread: (repo) =>
+        `could not read who sees ${repo}, and it was not checked whether the topics publish the name of another repo.`,
       noReason: (topic) =>
         `it waited for the topic "${topic}", which this PR closes, and its condition changed without a reason: add " — <reason>" to "Se retoma".`,
       alreadyMet: (topic) =>
@@ -952,8 +1021,6 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `without the base of the PR, this is compared with origin/${base}, the configured one.`,
       noTopicLine: (label) =>
         `has the label "${label}" and does not say its topic: add the line "Tema: \`<id>\`" at the end.`,
-      foreignTopic: (issue, topic) =>
-        `issue #${issue} is of the topic ${topic}, of another main repo: its decisions are not checked yet.`,
       noDecisions: (issue, id) =>
         `missing: issue #${issue} is the topic "${id}", and every topic leaves its decisions even if it took none ("Ninguna.").`,
       oldDecisions: (issue) =>
@@ -981,10 +1048,10 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
     start: {
       several: (issues: string): string =>
         `${issues} Close the extra ones and try again.`,
-      cutWithIssue: (issue: number, command: string): string =>
-        `GitHub did not give every issue and, besides #${issue}, the topic may have another open one: try again, or start it with "${command}".`,
-      needsHuman: (issue: number): string =>
-        `issue #${issue} has "needs-human": a person works on it and no agent starts it.`,
+      cutWithIssue: (issue: string, command: string): string =>
+        `GitHub did not give every issue and, besides ${issue}, the topic may have another open one: try again, or start it with "${command}".`,
+      needsHuman: (issue: string): string =>
+        `issue ${issue} has "needs-human": a person works on it and no agent starts it.`,
       noGuard: (id: string): string =>
         `to create the issue, Claude runs with nobody to answer its permission prompts, and this repo has no claude-repo-guard. Install it, or write "/topics ${id}" in a Claude session. If you accept that it runs without asking anything, use --free.`,
       noClaude: (id: string): string =>
@@ -994,32 +1061,64 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       nothingCreated: (id: string, ended: string | null): string =>
         `${ended === null ? "claude finished" : `claude failed (${ended})`} and there is no issue open for topic "${id}" (label "topic" and line "Tema:"). Before trying again, check on GitHub that none was left half made; if there is none, write "/topics ${id}" in a Claude session to see what holds it.`,
       createdButFailed: (
-        issue: number,
+        issue: string,
         ended: string,
         command: string,
       ): string =>
-        `claude created issue #${issue} and then failed (${ended}). Do not create another: check it and start it with "${command}".`,
+        `claude created issue ${issue} and then failed (${ended}). Do not create another: check it and start it with "${command}".`,
       goOn: (command: string): string =>
         `To start it, check it and run "${command}".`,
       busy: (id, lock) =>
         `another run is creating the issue of topic "${id}": wait for it to finish and try again. If no other run is active, remove the lock's folder: ${lock}`,
+      other: {
+        noFlow: (repo, path, command) =>
+          `${path} has no .agents/flow.json, so nothing of ${repo} is started there: run "${command}" in that folder.`,
+        badFlow: (path, why) => `the config of ${path} cannot be used: ${why}`,
+        otherFlow: (path, configured, repo) =>
+          `the .agents/flow.json of ${path} says its repo is ${configured}, not ${repo}: fix "repo" there, or delete it.`,
+        noSkill: (repo, path) =>
+          `${path} has no topics skill, with which Claude creates the issue in ${repo}: install it there with skills-manager.`,
+        noGuard: (repo, path) =>
+          `to create the issue in ${repo}, Claude runs with nobody to answer its permission prompts, and ${path} has no claude-repo-guard: install it there. If you accept that it runs without asking anything, use --free.`,
+        // oxlint-disable-next-line eslint/max-params -- each one is a word of the sentence
+        oldFlow: (repo, path, version, command) =>
+          `to create in ${repo} the issue of a topic of another repo it takes issue-flow ${version} or later, with its topics skill, and ${path} has something older: run "${command}" in that folder and try again.`,
+        noTopics: (repo, path, command) =>
+          `the base branch of ${repo} has no docs/topics/, and without that folder "topics check" checks nothing there: run "${command}" in ${path} and merge what it leaves.`,
+        noLabel: (repo, path, command) =>
+          `${repo} lacks the label "topic", by which the issue is recognized: run "${command}" in ${path}.`,
+        badTexts: (folder) =>
+          `${folder} is not a folder, and the text of the topic goes there while Claude creates the issue: delete it and try again.`,
+        noClaude: "claude is not in the PATH: install it.",
+        creating: (id, repo, path) =>
+          `Topic "${id}" has no issue: Claude creates it in ${repo}, from ${path}.`,
+        nothingCreated: (topic, repo, ended, command) =>
+          `${ended === null ? "claude finished" : `claude failed (${ended})`} and there is no issue open with the label "topic" and the line "Tema: \`${topic}\`" in ${repo}. Before trying again, check there that none was left half made; if there is none, run "${command}".`,
+      },
     },
     creatable: {
       issuesCut:
         "GitHub did not give every issue, and this topic may already have one: try again.",
       yes: (id: string): string => `The issue of topic «${id}» can be created.`,
+      yesThere: (id, repo, command) =>
+        `The issue of topic «${id}» can be created, but in ${repo}, not in this repo: "${command}" creates and starts it.`,
       isGroup: (id: string): string =>
         `«${id}» is a group, not a topic: «issue-flow topics list ${id}» shows its topics.`,
       unknown: (id: string): string =>
         `topic «${id}» does not exist in the base branch: it is not in docs/topics/.`,
-      otherRepo: (id: string, repo: string): string =>
-        `topic «${id}» is worked in ${repo}: that comes with groups of several repos.`,
+      unread: (id, repo) =>
+        `could not read everything of ${repo}, and topic «${id}» may already have its issue there: try again.`,
+      otherMain: (origin, repo) =>
+        `this checkout's origin is ${origin}, not ${repo}, and the topics are read from it: run it in a checkout of ${repo}, or drop -R and GH_REPO.`,
+      moreVisible: (work, main) =>
+        `more people see ${work.repo} (${work.visibility}) than ${main.repo} (${main.visibility}), and the issue would publish the text of the topic there. Plan it in a group of ${work.repo}.`,
+      visibilityUnread: (unread, repo) =>
+        `could not read who sees ${unread}, and the issue could publish the text of the topic: try again. If more people see ${repo} than the main repo, plan it in a group of ${repo}.`,
       waits: (ids: string): string => `it waits for: ${ids}.`,
-      hasIssue: (issue: number): string =>
-        `it already has an issue: #${issue}.`,
-      done: (issue: number): string => `it is already done in issue #${issue}.`,
-      discarded: (issue: number): string =>
-        `it was discarded in issue #${issue}; to take it up again, reopen that one.`,
+      hasIssue: (issue: string): string => `it already has an issue: ${issue}.`,
+      done: (issue: string): string => `it is already done in issue ${issue}.`,
+      discarded: (issue: string): string =>
+        `it was discarded in issue ${issue}; to take it up again, reopen that one.`,
     },
     parse: {
       unclosedFence:

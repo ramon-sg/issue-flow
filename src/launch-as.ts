@@ -17,6 +17,8 @@ export interface Launch {
   script: typeof START_SCRIPT | typeof FREE_SCRIPT | null;
   /** The flags to repeat, as arguments. */
   flags: string[];
+  /** The checkout to go to before repeating it, if the person is in another repo. */
+  folder?: string;
 }
 
 const MANAGERS: readonly string[] = ["bun", "npm", "pnpm", "yarn"];

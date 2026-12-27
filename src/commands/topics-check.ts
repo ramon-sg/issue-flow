@@ -39,6 +39,7 @@ import {
   workedTopics,
   worksOf,
 } from "./topics-check-reads.js";
+import { publishedRepos } from "./topics-check-visibility.js";
 import { traceProblems } from "./topics-check-traces.js";
 import { showProblems, today, type TopicsRun } from "./topics.js";
 import { baseBranch } from "./worktree.js";
@@ -154,10 +155,12 @@ function readCheckout(
   const { base, unread } = read;
   const ref = options.committed ? "HEAD" : null;
   const files = readTopicFiles(root, ref, t);
+  const repos = { main: run.repo, here: run.repo };
 
   try {
     return {
       root,
+      repos,
       files,
       before: readTopicFiles(root, mergeBase(root, base, t), t),
       changed: changedPaths(root, base, options.committed, t),
@@ -166,7 +169,7 @@ function readCheckout(
     if (!(error instanceof GitReadError)) throw error;
     unread.push(t.topics.check.gitUnread(error.message));
 
-    return { root, files, before: null, changed: new Set() };
+    return { root, repos, files, before: null, changed: new Set() };
   }
 }
 
@@ -196,7 +199,7 @@ async function branchProblems(
   const works = await worksOf(options, root, { branches, prOf, found, t });
   const worked = await workedTopics(works, run, found);
   const closing = new Set(
-    worked.filter(({ closes }) => closes).map(({ id }) => id),
+    worked.filter(({ closes }) => closes).map(({ name }) => name),
   );
 
   const moved = movedConcessions(closing, form, checkout, t);
@@ -282,6 +285,7 @@ export async function topicsCheck(
     checkout.changed,
     checkout.before?.marks ?? [],
     t,
+    checkout.repos,
   );
 
   const shape = options.committed
@@ -295,8 +299,13 @@ export async function topicsCheck(
     prOf,
   });
 
+  const published = await publishedRepos(form, checkout, run, unread);
+
+  for (const warning of published.warnings) warn(out, warning);
   found.problems.push(
-    ...[...shape, ...branch].map(({ place, text }) => `${place}: ${text}`),
+    ...[...shape, ...published.problems, ...branch].map(
+      ({ place, text }) => `${place}: ${text}`,
+    ),
   );
 
   return report(run, options, found);

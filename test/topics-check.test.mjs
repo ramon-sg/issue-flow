@@ -166,10 +166,69 @@ test("a topic issue that names no topic, and one of another repo", () => {
   topicIssue(s, 214, "x", { body: "No line." });
   fails(check(s), /^#214: /m);
 
+  // Its decisions are asked for, named with its main repo; that it exists is not checked.
+  topicIssue(s, 214, "x", { body: "Tema: `Acme/Other:x`" });
+  const path = "docs/topics/decisions/x.md";
+  const foreign = (head) =>
+    decisions({ id: "x", prs: "[1]" }).replace("topic: x", `topic: ${head}`);
+  fails(check(s, ["--strict"]), new RegExp(`^${path}: .*#214`, "m"));
+  commit(s, { [path]: foreign("x") });
+  fails(check(s), new RegExp(`^${path}: `, "m"));
+  commit(s, { [path]: foreign("acme/other:y") });
+  fails(check(s), new RegExp(`^${path}: `, "m"));
+  commit(s, { [path]: foreign("acme/other:x") });
+  fine(check(s, ["--strict"]));
+
+  commit(s, { "code.js": "// TO" + "DO later\n" });
+  fails(check(s), /^code\.js:1: /m);
+});
+
+test("a topic of another repo: what a concession waited for and its stubs", () => {
+  const s = sandbox({
+    [CONCESSION]: concession("tema acme/other:x").replace(
+      "topic: server",
+      "topic: acme/other:y",
+    ),
+  });
   topicIssue(s, 214, "x", { body: "Tema: `acme/other:x`" });
-  const r = check(s, ["--strict"]);
-  fine(r);
-  assert.match(r.err, /acme\/other:x/);
+  const path = "docs/topics/decisions/x.md";
+  const text = decisions({ id: "x" }).replace(
+    "topic: x",
+    "topic: acme/other:x",
+  );
+  commit(s, { [path]: text });
+  openPr(s, "Closes #214");
+  fails(check(s), new RegExp(`^${CONCESSION}: .*acme/other:x`, "m"));
+
+  // The topic of this repo with the same id is another one.
+  commit(s, { [CONCESSION]: concession("tema connect-mac — it moved") });
+  fine(check(s, ["--strict"]));
+
+  commit(s, { [STUB_FILE]: `// ${STUB}(acme/other:x, Acme/Other:y)\n` });
+  topicIssue(s, 7, "y", { body: "Tema: `acme/other:y`" });
+  fine(check(s, ["--strict"]));
+  topicIssue(s, 7, "y", { body: "Tema: `acme/other:y`", ...done });
+  fails(check(s), /^src\/server\.stub\.js: /m);
+  // One closed and opened again is not done.
+  topicIssue(s, 8, "y", { body: "Tema: `acme/other:y`" });
+  fine(check(s, ["--strict"]));
+});
+
+test("a topic named with this very repo is one of its own", () => {
+  const s = sandbox();
+  topicIssue(s, 214, "x", { body: "Tema: `acme/widgets:connect-mac`" });
+  const named = (id) =>
+    concession(`tema acme/widgets:${id}`).replace(
+      "topic: server",
+      "topic: acme/widgets:server",
+    );
+  commit(s, {
+    [DECISIONS]: decisions({ prs: "[1]" }),
+    [CONCESSION]: named("server"),
+  });
+  fine(check(s, ["--strict"]));
+  commit(s, { [CONCESSION]: named("nope") });
+  fails(check(s), new RegExp(`^${CONCESSION}: .*nope`, "m"));
 });
 
 test("rule 2: a decision of its own says why", () => {
@@ -881,4 +940,90 @@ test("without gh in PATH, the PR says so as the rest of the CLI", (context) => {
 
   fails(r, /#900: gh not found in PATH/);
   assert.doesNotMatch(r.err, /ENOENT|spawn/);
+});
+
+// A topic of another repo is written in a file of this one, which names that repo.
+const foreign = (id, repo) =>
+  topic(id).replace("- Hecho cuando", `- Repo: ${repo}\n- Hecho cuando`);
+const reposAsked = (s) =>
+  s
+    .ghCalls()
+    .map(({ path }) => path)
+    .filter((path) => /^repos\/[^/]+\/[^/]+$/.test(path));
+
+function crossing(main, work, base = {}) {
+  const s = sandbox(base);
+  s.git(s.main, "checkout", "-q", "-b", "docs/topics-x");
+  s.world.visibility = main;
+  s.world.repos =
+    work === undefined ? {} : { "acme/api": { visibility: work } };
+  return s;
+}
+
+test("a topic that would publish the name of a less visible repo fails", () => {
+  for (const [main, work, bad] of [
+    ["public", "private", true],
+    ["public", "internal", true],
+    ["internal", "private", true],
+    ["public", "public", false],
+    ["internal", "public", false],
+    ["private", "public", false],
+    ["private", "private", false],
+  ]) {
+    const s = crossing(main, work);
+    write(s.main, at("push"), foreign("push", "acme/api"));
+    const name = `${main} → ${work}`;
+
+    const r = check(s, ["--strict"]);
+
+    assert.equal(r.status, bad ? 1 : 0, `${name}: ${r.all}`);
+    if (!bad) continue;
+    assert.match(
+      r.err,
+      /^docs\/topics\/push\.md: .*acme\/api.*[Pp]lan.*group of acme\/api/m,
+      name,
+    );
+    fine(check(s, ["--strict", "--committed"]));
+    commit(s, { [at("push")]: foreign("push", "acme/api") });
+    fails(check(s, ["--strict", "--committed"]), /docs\/topics\/push\.md: /);
+    fails(check(s, ["--committed"]), /docs\/topics\/push\.md: /);
+  }
+});
+
+test("a repo the token does not see is warned about and does not fail", () => {
+  const s = crossing("public", undefined);
+  commit(s, { [at("push")]: foreign("push", "acme/api") });
+
+  const r = check(s, ["--strict", "--committed"]);
+
+  fine(r);
+  assert.match(r.err, /acme\/api.*docs\/topics\/push\.md/);
+});
+
+test("without the visibility of the main repo --strict fails", () => {
+  const s = crossing(null, "private");
+  commit(s, { [at("push")]: foreign("push", "acme/api") });
+
+  fine(check(s));
+  fails(check(s, ["--strict"]), /acme\/widgets/);
+});
+
+test("only the topics the branch changes ask who sees their repo", () => {
+  const s = crossing("public", "private", {
+    [at("push")]: foreign("push", "acme/api"),
+    [at("near")]: foreign("near", "ACME/Widgets"),
+  });
+  commit(s, {
+    [at("near")]: `${foreign("near", "ACME/Widgets")}\nMore.\n`,
+    [at("server")]: `${topic("server")}\nMore.\n`,
+  });
+
+  fine(check(s, ["--strict"]));
+  assert.deepEqual(reposAsked(s), []);
+
+  commit(s, { [at("push")]: `${foreign("push", "acme/api")}\nMore.\n` });
+  fails(check(s, ["--strict"]), /push\.md: .*acme\/api/);
+  commit(s, { [at("push")]: null });
+  fine(check(s, ["--strict"]));
+  assert.deepEqual(reposAsked(s), []);
 });

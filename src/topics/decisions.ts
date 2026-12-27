@@ -22,6 +22,7 @@ import {
   unclosedFence,
 } from "./field-checks.js";
 import type { FieldNames } from "./field-checks.js";
+import { mayExist, nameTopic, type Repos } from "./names.js";
 import { DECISIONS_DIR } from "./parse.js";
 import type { Problem } from "./parse.js";
 
@@ -107,26 +108,46 @@ export function decisionsPath(id: string): string {
  * @param text - The content of the file.
  * @param topicIds - The ids of the topics that exist.
  * @param t - The messages of the topics.
+ * @param repos - As in `nameTopic`. The file of a topic of another main repo has its id too,
+ * and names that repo in its frontmatter.
  * @returns What is wrong; nothing if it is fine.
  * @example decisionProblems("connect-mac", text, ids, messages("es").topics)
  */
+// oxlint-disable-next-line eslint/max-params -- what is read, what it may name, the words and from where
 export function decisionProblems(
   id: string,
   text: string,
   topicIds: ReadonlySet<string>,
   t: Messages["topics"],
+  repos: Repos | null = null,
 ): Problem[] {
   const { head, body } = splitFrontmatter(text);
   const content = body.join("\n");
+  const values = frontmatter(text);
+  const topic = decidedTopic(text, repos);
+  const elsewhere = topic.endsWith(`:${id}`) && mayExist(topic, topicIds);
+
+  if (elsewhere || topic === id) values.set("topic", id);
 
   return inFile(id, [
-    ...(topicIds.has(id) ? [] : [t.decisions.noTopic(id)]),
-    ...headProblems(id, frontmatter(text), t),
+    ...(elsewhere || topicIds.has(id) ? [] : [t.decisions.noTopic(id)]),
+    ...headProblems(id, values, t),
     ...frontmatterProblems(head, ["topic", "issue", "prs"], t.parse),
     ...unclosedFence(body, t.parse),
     ...SECTIONS.flatMap((rule) => sectionProblems(content, rule, t)),
     ...outsideProblems(withoutFences(body), t),
   ]);
+}
+
+/**
+ * Tells which topic a decisions file says it is of.
+ * @param text - Its content.
+ * @param repos - As in `nameTopic`.
+ * @returns The name, as `nameTopic` gives it; empty without one.
+ * @example decidedTopic("---\ntopic: list\n---", null) // "list"
+ */
+export function decidedTopic(text: string, repos: Repos | null): string {
+  return nameTopic(frontmatter(text).get("topic") ?? "", repos);
 }
 
 /**

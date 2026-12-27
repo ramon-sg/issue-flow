@@ -215,12 +215,18 @@ issue-flow topics start <id> [--free]         # creates the issue if there is no
 issue-flow topics concessions [--due] [--json] # what was delivered short; with --due, what is time to take up again
 issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<branch>...]
 issue-flow topics setup [--dry-run] [--json]  # leaves the repo ready for topics
+issue-flow topics register [--dry-run] [--json] # notes where the repo is on this computer
 issue-flow pr mark ready|blocked|clear        # the mark of a PR that waits for the person
 ```
 
 - **No file says the state:** it comes from the issues (the `topic` label and a last line ``Tema: `<id>` ``) and the PRs. Topics are read from the base branch of `origin`.
 - **`start`** creates the issue with `claude -p "/topics <id> --create"` in the main checkout and starts it as `issue start` does, with Remote Control: on the phone the session is named after the topic. To create it, it needs `claude-repo-guard` or `--free`. It skips the question only for the issue it has just created; if there already was one, it asks first. It does not start one with `needs-human`.
+- **A topic of another repo** (`Repo: acme/api`) is created and started the same way, from the main repo: `start` finds the copy of that repo in this computer (the one [`topics register`](#where-each-repo-is-topics-register) noted) and works there, with its config, its base branch and its permissions. It writes nothing in the main repo's checkout.
+  - That copy needs `.agents/flow.json`. To create the issue it also needs issue-flow 0.9.0 or later with its `topics` skill, `docs/topics/` in its base branch (`topics setup`), the `topic` label (`issue-flow labels sync`) and `claude-repo-guard` or `--free`; if something is missing, it says what to do.
+  - Claude gets there the text of the topic and of its group, and the topics it waited for, in a private file inside `.git`, which is deleted at the end.
+  - It does not create the issue, and `creatable` says so, if more people see that repo than the main one (public, internal, private) or if it cannot read who sees it: it would publish the text of the topic. Plan it in a group of that repo. An issue that already exists does start.
 - **`check`** checks the shape of the topics and what a topic's branch has to bring: its decisions, its concessions and the stubs connected. Without `--committed` it reads the disk; with it, `HEAD`. Without `--strict`, if it cannot read git or GitHub it warns and goes on. The dependencies it checks are those of `package.json`: for other languages, add their manifest (`**/go.mod`, `**/pyproject.toml`…) to `topics.decisionPaths`, keeping the default paths.
+  - It also fails if the branch changes a topic whose `Repo` fewer people see than this one: the file would publish its name. If it cannot see the other repo it only warns, also with `--strict`.
 - **Autopilot:** the agent works on an issue with the `autopilot` label without asking, and ends with a summary that waits for your "ok". It never merges without it ([guide](skills/start-issue/autopilot.md), in Spanish).
 
 ### Preparing a repo: `topics setup`
@@ -238,6 +244,20 @@ With the runner and version of `.agents/runner.json` (without it, run `apply` fi
 | The repo's `pre-push`          | A line at the end, which checks the current branch with `topics check --committed` | Added only once                                            |
 
 The `pre-push` is the one of `core.hooksPath` if it is inside the repo; if not, `.husky/pre-push` (also with husky 9, which points git at `.husky/_`). It creates no hook: without one, `pr mark ready` and CI remain. A hook that may leave before its end (an `exec` that runs a command, or an `exit` whose status is not a number from 1 to 255), that ends in the middle of a command, that is not for `sh` or that has CRLF line endings is left alone, and it says what to do. It also warns if git is going to ignore the hook because it is not executable. The line starts with `[ $? -eq 0 ] || exit 1;` so that the failure of the last command still stops the push. It overwrites nothing, refuses symbolic links and exits with 1 if it cannot. `--json` gives `{ changes, kept, written }`, in English.
+
+### Where each repo is: `topics register`
+
+```sh
+issue-flow topics register [--dry-run] [--json]
+```
+
+Run it in the checkout of each repo that has topics. It notes the path of the main checkout (even if you run it in a worktree) in `~/.config/agent-kitchen/board.json`, or under `XDG_CONFIG_HOME` if that is an absolute path. The repo comes from its `origin`, not from `-R` nor `GH_REPO`. The file belongs to each computer:
+
+```json
+{ "repos": { "acme/widgets": { "path": "~/Projects/widgets" } } }
+```
+
+It writes only `repos.<owner/name>.path` (with `~/` if it is under your home folder); the rest of the file stays as it was, and if it is a symbolic link its target is written. If the path changed, it replaces it and says which one was there. A file that is not a JSON object is left alone, and it exits with 1. `--dry-run` writes nothing, and in a cloud session neither. `--json` gives `{ repo, path, status, was }`; `status` is `new`, `moved` (with the old path in `was`), `registered` or `cloud`.
 
 ### An example group
 
@@ -300,7 +320,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: oven-sh/setup-bun@v2
-      - run: bunx --bun @ramon-sg/issue-flow@0.8.0 topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
+      - run: bunx --bun @ramon-sg/issue-flow@0.9.0 topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
         env:
           PR_NUMBER: "${{ github.event.pull_request.number }}"
           GH_TOKEN: "${{ github.token }}"
@@ -329,7 +349,7 @@ while read -r local_ref _; do
     HEAD) set -- "$@" "$(git rev-parse --abbrev-ref HEAD)" ;;
   esac
 done
-[ $# -eq 0 ] || bun x --bun @ramon-sg/issue-flow@0.8.0 topics check --committed -- "$@"
+[ $# -eq 0 ] || bun x --bun @ramon-sg/issue-flow@0.9.0 topics check --committed -- "$@"
 ```
 
 The version and the runner are those of `.agents/runner.json`.

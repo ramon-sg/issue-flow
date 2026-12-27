@@ -6,6 +6,7 @@ import { closesIssue, type Pr, prIssues } from "@ramon-sg/github-rest";
 import type { Messages } from "../messages/index.js";
 import { parseConcessions, type Concession } from "./concessions.js";
 import {
+  decidedTopic,
   decisionProblems,
   decisionsPath,
   referenceProblems,
@@ -19,12 +20,15 @@ import {
   type ConcessionMark,
   type Stub,
 } from "./marks.js";
+import type { Repos } from "./names.js";
 import { parseTopics, type Problem, type Topic } from "./parse.js";
 import { shortReferences } from "./status.js";
 
 /** What is in the checkout, and what was there when the branch started. */
 export interface Checkout {
   root: string;
+  /** How its files name topics; without it, only by their id. */
+  repos: Repos | null;
   files: TopicFiles;
   /** The files at the merge base; null if it cannot be read. */
   before: TopicFiles | null;
@@ -50,7 +54,10 @@ export interface Work {
 /** An issue of a topic that the branch works on. */
 export interface Worked {
   issue: number;
+  /** The id of its topic, which names its decisions file. */
   id: string;
+  /** Its topic as `nameTopic` gives it: with its main repo, if it is another one. */
+  name: string;
   /** The PRs that work on it. */
   prs: number[];
   /** Whether one of them closes it: without it there are stages left. */
@@ -81,6 +88,7 @@ function unmarkedPaths(
  * @param changed - The paths the branch changes.
  * @param before - The marks when the branch started.
  * @param t - The messages of the topics.
+ * @param repos - As in `nameTopic`.
  * @returns What the files say and what is wrong.
  * @example formOf(files, changed, before.marks, messages("es").topics).problems
  */
@@ -90,11 +98,12 @@ export function formOf(
   changed: ReadonlySet<string>,
   before: ConcessionMark[],
   t: Messages["topics"],
+  repos: Repos | null = null,
 ): Form {
   const { topics, problems } = parseTopics(files.topics, t);
   const topicIds = new Set(topics.map(({ id }) => id));
-  const concessions = parseConcessions(files.concessions, topicIds, t);
-  const stubs = readStubs(files.stubs, topicIds, t);
+  const concessions = parseConcessions(files.concessions, topicIds, t, repos);
+  const stubs = readStubs(files.stubs, topicIds, t, repos);
   const touched = new Set([
     ...changed,
     ...unmarkedPaths(before, concessions.concessions),
@@ -113,6 +122,7 @@ export function formOf(
           text,
           topicIds,
           t,
+          repos,
         ),
       ),
       ...concessions.problems,
@@ -143,7 +153,7 @@ export function ownProblems(
   if (before === null) return [];
 
   const old = new Set(
-    formOf(before, new Set(), [], t).problems.map(
+    formOf(before, new Set(), [], t, checkout.repos).problems.map(
       ({ place, text }) => `${place}: ${text}`,
     ),
   );
@@ -210,7 +220,7 @@ export function decisionsBrought(
   checkout: Checkout,
   t: Messages["topics"],
 ): Problem[] {
-  return worked.flatMap(({ issue, id, prs }) => {
+  return worked.flatMap(({ issue, id, name, prs }) => {
     const path = decisionsPath(id);
     const text = checkout.files.decisions.get(path);
 
@@ -227,7 +237,13 @@ export function decisionsBrought(
       referenceProblems(id, text, issue, pr, t),
     );
 
-    return [...old, ...wrong];
+    // NOTE: a topic of this repo with the same id has another file, or none.
+    const other =
+      decidedTopic(text, checkout.repos) === name
+        ? []
+        : [{ place: path, text: t.decisions.headTopic(name) }];
+
+    return [...old, ...other, ...wrong];
   });
 }
 
@@ -296,7 +312,12 @@ function owedBefore(
   t: Messages["topics"],
 ): Concession[] {
   const files = checkout.before?.concessions ?? new Map<string, string>();
-  const { concessions } = parseConcessions(files, form.topicIds, t);
+  const { concessions } = parseConcessions(
+    files,
+    form.topicIds,
+    t,
+    checkout.repos,
+  );
 
   return concessionsToPay(concessions, closing);
 }

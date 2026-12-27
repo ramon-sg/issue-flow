@@ -64,6 +64,93 @@ function refs(body, number) {
   ).test(body ?? "");
 }
 
+// The other repos of `world.repos`, by name: { issues, pulls, files, fails, filesFail,
+// issuesPageFails, visibility, noLabel }. `files` holds the text of each file by its path, in
+// the default branch. One with `origin` is a whole world of its own, where work can start:
+// here it only answers its files.
+function other(world, route, params, page) {
+  const match =
+    /^repos\/([^/]+\/[^/]+)(?:\/(issues|pulls|contents|labels)(?:\/(.+))?)?$/.exec(
+      route,
+    );
+  const name = Object.keys(world.repos ?? {}).find(
+    (key) => key.toLowerCase() === match?.[1].toLowerCase(),
+  );
+  if (name === undefined) return false;
+  const [, , kind, rest] = match;
+  const repo = world.repos[name];
+  if (repo.origin !== undefined && kind !== "contents") return false;
+  if (repo.fails) answer(503, { message: "Service Unavailable" });
+  else if (kind === undefined) answer(200, repoOf({ ...repo, repo: name }));
+  else if (kind === "labels") label(repo, rest);
+  else if (kind === "issues") {
+    if (repo.issuesPageFails && page > 1)
+      answer(503, { message: "Service Unavailable" });
+    else {
+      const found = Object.values(repo.issues ?? {})
+        .sort((a, b) => b.number - a.number)
+        .map((issue) => ({ state_reason: null, ...issue }));
+      answer(200, pageOf(found, params, page));
+    }
+  } else if (kind === "pulls") {
+    const listed = (repo.pulls ?? []).map((pull) =>
+      rawPull({ ...world, repo: name }, { state: "open", ...pull }),
+    );
+    answer(200, pageOf(listed, params, page));
+  } else contents(repo, decodeURIComponent(rest));
+  return true;
+}
+
+// What GitHub says of a repo; `visibility: null` leaves it out.
+function repoOf(world) {
+  return {
+    full_name: world.repo,
+    default_branch: world.defaultBranch ?? "main",
+    visibility: world.visibility === undefined ? "private" : world.visibility,
+  };
+}
+
+function label(world, name) {
+  if (world.noLabel) answer(404, { message: "Not Found" });
+  else answer(200, { name, color: "5319E7", description: "" });
+}
+
+// The repo of `world.repos` with `origin` that a route is of, as a world; null if none.
+function wholeOf(world, route) {
+  const name = Object.keys(world.repos ?? {}).find(
+    (key) =>
+      world.repos[key].origin !== undefined &&
+      (route === `repos/${key}` || route.startsWith(`repos/${key}/`)),
+  );
+  return name === undefined
+    ? null
+    : Object.assign(world.repos[name], { repo: name, login: world.login });
+}
+
+function contents(repo, path) {
+  const files = repo.files ?? {};
+  if (repo.filesFail) return answer(503, { message: "Service Unavailable" });
+  if (files[path] !== undefined)
+    return answer(200, {
+      type: "file",
+      path,
+      encoding: "base64",
+      content: Buffer.from(files[path]).toString("base64"),
+    });
+  const inside = Object.keys(files).filter((file) =>
+    file.startsWith(`${path}/`),
+  );
+  if (inside.length === 0) return answer(404, { message: "Not Found" });
+  return answer(
+    200,
+    inside.map((file) => ({
+      type: "file",
+      name: file.slice(path.length + 1),
+      path: file,
+    })),
+  );
+}
+
 // The `state` filter of a list: open by default.
 function inState(state, wanted) {
   return wanted === "all" || state === (wanted ?? "open");
@@ -76,23 +163,24 @@ function pageOf(items, params, page) {
 
 export function handle(method, path, body) {
   const file = process.env.FAKE_GH_WORLD;
-  const world = JSON.parse(readFileSync(file, "utf8"));
-  const save = () => writeFileSync(file, JSON.stringify(world, null, 2));
+  const root = JSON.parse(readFileSync(file, "utf8"));
+  const save = () => writeFileSync(file, JSON.stringify(root, null, 2));
   const page = Number(PAGE_REST.exec(path)?.[1] ?? 1);
-  const base = `repos/${world.repo}`;
   const [route, query = ""] = path.split("?");
+  const world = wholeOf(root, route) ?? root;
+  const base = `repos/${world.repo}`;
   const params = new URLSearchParams(query);
   // `elsewhere` answers routes of other repos, by route.
-  if (world.elsewhere?.[route] !== undefined)
-    return answer(200, world.elsewhere[route]);
+  if (root.elsewhere?.[route] !== undefined)
+    return answer(200, root.elsewhere[route]);
+  if (other(root, route, params, page)) return;
   if (route === "user") return answer(200, { login: world.login });
   if (route === base) {
     if (world.offline) return answer(503, { message: "offline" });
-    return answer(200, {
-      full_name: world.repo,
-      default_branch: world.defaultBranch,
-    });
+    return answer(200, repoOf(world));
   }
+  if (route.startsWith(`${base}/labels/`))
+    return label(world, route.slice(`${base}/labels/`.length));
   if (route === `${base}/branches`) {
     const heads = originHeads(world);
     return answer(

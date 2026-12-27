@@ -103,8 +103,9 @@ Queda fuera sacar a alguien de la lista.
   fuera, dónde mirar.
 - **Dos campos opcionales,** en la misma lista: `Fase` (en un tema suelto o
   de un grupo sin fase) y `Repo`, como `owner/name`, si el tema se trabaja en
-  otro repo. Un tema con otro `Repo` se ve en la lista, pero todavía no se
-  puede crear ni empezar desde aquí.
+  otro repo. `issue-flow topics start` crea su issue y la empieza en la copia
+  de ese repo que haya en este equipo, si ese repo no lo ve más gente que
+  este.
 - **Si depende de algo que no es un tema,** escribe ese tema también: una
   condición que solo está en el texto no frena a nadie.
 
@@ -121,12 +122,15 @@ issues y los PR de GitHub. Los temas se leen de la rama base de `origin`.
 | en curso | Un PR trabaja su issue, o ya se mergeó uno y la issue sigue abierta |
 | hecho | Su issue se cerró como completada |
 | descartado | Su issue se cerró por otro motivo; no libera a los que lo esperan |
+| sin leer | Es de otro repo y ese repo no se pudo leer, o su lista de issues llegó incompleta y la del tema no vino; no libera a los que lo esperan |
 
 Junto al PR puede decir «espera tu ok» o «detenido»: son las marcas de
 `issue-flow pr mark`.
 
 La issue de un tema lleva el label `topic` y termina en una línea con su id,
-como ``Tema: `list-api` ``. Sin las dos cosas, el tema se ve libre.
+como ``Tema: `list-api` ``. Sin las dos cosas, el tema se ve libre. En otro
+repo (`Repo`), la línea nombra también el repo principal:
+``Tema: `acme/shop:list-api` ``.
 
 ## Reglas de sentido común
 
@@ -232,6 +236,23 @@ Ninguno.
 
 Donde el detalle es «El archivo», va entre comillas invertidas; también valen
 un enlace o una issue (`#12`).
+
+## Un tema que se trabaja en otro repo
+
+Las decisiones, las concesiones y los stubs quedan en el repo donde está el
+código. Ahí el tema se nombra con su repo principal, `<owner>/<repo>:<id>`,
+porque su id solo sería el de un tema de ese repo:
+
+| Dónde | Cómo |
+|---|---|
+| La última línea de la issue | ``Tema: `acme/lists:list-invite` `` |
+| `docs/topics/decisions/list-invite.md` | `topic: acme/lists:list-invite` |
+| Una concesión | `topic: acme/lists:list-invite` y `Se retoma: tema acme/lists:list-api` |
+| Un stub | `STUB(acme/lists:list-invite, acme/lists:list-api)` |
+
+El chequeo de ese repo exige lo mismo que en un tema propio, salvo que el tema
+exista: no puede leer el otro repo. Si dos repos principales usan el mismo id
+en un mismo repo, chocan en el archivo de decisiones: cambia uno.
 
 ## Concesiones
 
