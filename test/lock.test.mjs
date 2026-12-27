@@ -8,6 +8,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tryLock } from "../dist/worktree-steps.js";
 
+// NOTE: Bun does not honour `syncBuiltinESMExports`, so there nothing would be replaced
+// and the tests would check nothing.
+const onlyNode = {
+  skip: process.versions.bun ? "Bun keeps the real node:fs" : false,
+};
+
 const lockPath = () =>
   join(fs.mkdtempSync(join(tmpdir(), "issue-flow-lock-")), "lock");
 
@@ -35,43 +41,59 @@ function before(name, first, body) {
 
 const gone = (lock) => () => fs.rmSync(lock, { recursive: true, force: true });
 
-test("a lock that disappears while its pid is read counts as held", () => {
-  const lock = lockPath();
-  fs.mkdirSync(lock);
-  fs.writeFileSync(join(lock, "pid"), "99999999\n");
+test(
+  "a lock that disappears while its pid is read counts as held",
+  onlyNode,
+  () => {
+    const lock = lockPath();
+    fs.mkdirSync(lock);
+    fs.writeFileSync(join(lock, "pid"), "99999999\n");
 
-  const taken = before("readFileSync", gone(lock), () => tryLock(lock));
+    const taken = before("readFileSync", gone(lock), () => tryLock(lock));
 
-  assert.equal(taken, false);
-});
+    assert.equal(taken, false);
+  },
+);
 
-test("a lock without a pid that disappears while its age is read counts as held", () => {
-  const lock = lockPath();
-  fs.mkdirSync(lock);
+test(
+  "a lock without a pid that disappears while its age is read counts as held",
+  onlyNode,
+  () => {
+    const lock = lockPath();
+    fs.mkdirSync(lock);
 
-  const taken = before("statSync", gone(lock), () => tryLock(lock));
+    const taken = before("statSync", gone(lock), () => tryLock(lock));
 
-  assert.equal(taken, false);
-});
+    assert.equal(taken, false);
+  },
+);
 
-test("a fresh lock taken away while its pid is written is tried again", () => {
-  const lock = lockPath();
+test(
+  "a fresh lock taken away while its pid is written is tried again",
+  onlyNode,
+  () => {
+    const lock = lockPath();
 
-  const taken = before("writeFileSync", gone(lock), () => tryLock(lock));
+    const taken = before("writeFileSync", gone(lock), () => tryLock(lock));
 
-  assert.equal(taken, true);
-  assert.equal(pidOf(lock), process.pid);
-});
+    assert.equal(taken, true);
+    assert.equal(pidOf(lock), process.pid);
+  },
+);
 
-test("a fresh lock taken away and given back is still this run's", () => {
-  const lock = lockPath();
-  // The write lands while the folder is aside; it is back right after.
-  const away = () => {
-    throw Object.assign(new Error("away"), { code: "ENOENT" });
-  };
+test(
+  "a fresh lock taken away and given back is still this run's",
+  onlyNode,
+  () => {
+    const lock = lockPath();
+    // The write lands while the folder is aside; it is back right after.
+    const away = () => {
+      throw Object.assign(new Error("away"), { code: "ENOENT" });
+    };
 
-  const taken = before("writeFileSync", away, () => tryLock(lock));
+    const taken = before("writeFileSync", away, () => tryLock(lock));
 
-  assert.equal(taken, true);
-  assert.equal(pidOf(lock), process.pid);
-});
+    assert.equal(taken, true);
+    assert.equal(pidOf(lock), process.pid);
+  },
+);
