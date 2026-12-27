@@ -6,11 +6,6 @@
  */
 import { parseArgs } from "node:util";
 import { COMMAND_FLAGS, type Flags, OPTIONS } from "./cli-flags.js";
-import {
-  GitHubError,
-  InvalidRepoEnvError,
-  resolveRepo,
-} from "@ramon-sg/github-rest";
 import { branchMissing, branchOf } from "./commands/issue-branch.js";
 import { issueStart } from "./commands/issue-start.js";
 import { labelsSync } from "./commands/labels.js";
@@ -24,6 +19,8 @@ import {
   WORKTREE_COMMANDS,
 } from "./cli-worktree.js";
 import { runSetupCommand, SETUP_COMMANDS } from "./cli-setup.js";
+import { runTopics } from "./cli-topics.js";
+import { repoOf } from "./repo-of.js";
 import { prWorktree } from "./commands/pr-worktree.js";
 import { ConfigError } from "./config-base.js";
 import { type FlowConfig, loadConfig, type Namer } from "./config.js";
@@ -42,44 +39,6 @@ const NUMBER = /^\d+$/;
 
 /** A positive whole number. */
 const POSITIVE = /^[1-9]\d*$/;
-
-/** `owner/repo`. */
-const REPO = /^[^/\s]+\/[^/\s]+$/;
-
-/**
- * The repo of the command: `-R`, then the config's `repo`, then `GH_REPO`, then origin.
- * @param flag - The `-R` value.
- * @param config - The config.
- * @param cwd - Where the command runs.
- * @param t - The messages of the terminal.
- * @returns `owner/repo`.
- * @throws UsageError if `-R` or `GH_REPO` is malformed; GitHubError if there is no repo.
- */
-export function repoOf(
-  flag: string | undefined,
-  config: FlowConfig,
-  cwd: string,
-  t: Messages,
-): string {
-  if (flag !== undefined && !REPO.test(flag)) {
-    throw new UsageError(t.cli.repoFlag(flag));
-  }
-
-  let repo: string | null;
-  try {
-    repo = resolveRepo(flag ?? config.repo ?? undefined, cwd);
-  } catch (error) {
-    if (error instanceof InvalidRepoEnvError) {
-      throw new UsageError(error.message);
-    }
-
-    throw error;
-  }
-
-  if (repo === null) throw new GitHubError(t.cantTellRepo, 0);
-
-  return repo;
-}
 
 /**
  * The `--namer` value.
@@ -320,6 +279,12 @@ export async function main(
   const [group, sub, ...rest] = positionals;
   if (group === "pr") return runPr(sub, rest, flags, { out, cwd, command });
   if (group === "labels") return runLabels(sub, rest, flags, { out, cwd });
+  if (group === "topics") {
+    if (sub !== undefined) ownFlags(`topics ${sub}`, flags, t);
+
+    return runTopics(sub, rest, flags, { out, cwd });
+  }
+
   if (group !== undefined && SETUP_COMMANDS.includes(group)) {
     ownFlags(group, flags, t);
 

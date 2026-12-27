@@ -35,6 +35,10 @@ export const es = {
   issue-flow apply [--yes] [--dry-run] [--json] [--recipe <nombre>,...]
   issue-flow doctor [--json]
   issue-flow labels sync [--update] [--dry-run] [--json] [-R owner/repo]
+  issue-flow topics list [<grupo>] [--json] [-R owner/repo]
+  issue-flow topics creatable <id> [-R owner/repo]
+  issue-flow topics concessions [--due] [--json] [-R owner/repo]
+  issue-flow topics check [--strict] [--committed] [--pull-request <n>]
   issue-flow --version [--json]
 
 En cualquier comando: [--lang es|en] elige el idioma de los mensajes (español por defecto;
@@ -77,6 +81,11 @@ devDependencies (quita las antiguas); nunca baja una versión, y rechaza un issu
 nuevo o un rango en package.json. doctor los revisa. agent-kitchen apply ejecuta
 apply en la versión que elige, junto con las skills, agent-cloud-kit y claude-repo-guard.
 init y upgrade todavía ejecutan apply, con una advertencia, hasta la 0.4.0.
+
+topics list muestra los temas de docs/topics/ en la rama base de origin (la trae antes) y en
+qué está cada uno según sus issues y PRs; con un grupo, solo los suyos. creatable dice si se
+puede crear la issue de un tema y, si no, por qué. concessions muestra las concesiones
+abiertas, y con --due las que ya toca retomar. check todavía no está disponible.
 
 labels sync crea en GitHub las etiquetas que el flujo quiere ("labels" en .agents/flow.json:
 los tipos de issue y P1 a P4 por defecto) que le faltan al repo. Los nombres no distinguen
@@ -174,6 +183,10 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         : `adapter ${command} no lleva argumentos.`,
     prExpects: "pr espera worktree.",
     prNeedsNumber: "pr worktree necesita un número de PR.",
+    topicsListArguments: "topics list lleva como mucho un grupo.",
+    topicsNeedsId: "topics creatable necesita el id de un tema.",
+    topicsNotYet: (command: string): string =>
+      `topics ${command} todavía no está disponible.`,
     labelsExpects: "labels espera sync.",
     missingCommand: "falta el comando.",
     unknownCommand: (words: string[]): string =>
@@ -872,6 +885,60 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         "El trabajo empieza desde staging y los PR van allá; main solo recibe los releases.",
     })[name] ?? fallback,
   topics: {
+    list: {
+      state: {
+        free: "libre",
+        blocked: "bloqueado",
+        "with-issue": "con issue",
+        "in-progress": "en curso",
+        done: "hecho",
+        discarded: "descartado",
+      },
+      attention: { ready: "espera tu ok", blocked: "detenido" },
+      empty: (folder: string): string =>
+        `No hay temas en ${folder}/. Planea un grupo con /topics new.`,
+      goal: (value: string): string => `Objetivo: ${value}`,
+      outOfScope: (value: string): string => `Fuera: ${value}`,
+      order: (value: string): string => `Orden: ${value}`,
+      waitsFor: (ids: string): string => `Espera a: ${ids}`,
+      total: (all: number, free: number, done: number): string =>
+        `${all} en total: ${free} libres, ${done} hechos.`,
+      dueTitle: "Concesiones que toca retomar:",
+      stubsTitle: "Stubs por conectar:",
+      origin: (topic: string, issue: number, pr: number): string =>
+        `tema ${topic} · issue #${issue} · PR #${pr}`,
+      due: "toca retomarla",
+      noConcessions: "No hay concesiones abiertas.",
+      noneDue: "Ninguna concesión toca retomar.",
+      noGroup: (id: string): string =>
+        `no hay un grupo «${id}» en la rama base.`,
+      notAGroup: (id: string): string => `«${id}» es un tema, no un grupo.`,
+      truncated:
+        "GitHub devolvió una lista incompleta: algunos estados pueden estar mal.",
+      orphanIssue: (issue: number): string =>
+        `la issue #${issue} lleva el label «topic» y no nombra un tema de la rama base.`,
+      severalIssues: (id: string, issues: string): string =>
+        `el tema «${id}» tiene varias issues abiertas: ${issues}.`,
+      foreign: (ids: string): string =>
+        `estos temas se trabajan en otro repo y desde aquí no se ve su estado: ${ids}.`,
+      fetchFailed: (base: string): string => `no se pudo traer origin/${base}`,
+      gitFailed: (command: string, why: string): string =>
+        `falló «git ${command}»: ${why}`,
+    },
+    creatable: {
+      yes: (id: string): string => `Se puede crear la issue del tema «${id}».`,
+      isGroup: (id: string): string =>
+        `«${id}» es un grupo y no un tema: sus temas salen con «issue-flow topics list ${id}».`,
+      unknown: (id: string): string =>
+        `el tema «${id}» no existe en la rama base: no está en docs/topics/.`,
+      otherRepo: (id: string, repo: string): string =>
+        `el tema «${id}» se trabaja en ${repo}: se podrá con grupos de varios repos.`,
+      waits: (ids: string): string => `espera a: ${ids}.`,
+      hasIssue: (issue: number): string => `ya tiene issue: #${issue}.`,
+      done: (issue: number): string => `ya está hecho en la issue #${issue}.`,
+      discarded: (issue: number): string =>
+        `se descartó en la issue #${issue}; para retomarlo, reabre esa.`,
+    },
     parse: {
       unclosedFence:
         "hay un bloque de código sin cerrar: nada de lo que sigue se lee.",

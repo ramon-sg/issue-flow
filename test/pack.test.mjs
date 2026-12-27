@@ -82,7 +82,7 @@ test("the packed CLI runs init outside this repo, with its own version and recip
   assert.equal(versions.status, 0, versions.stderr);
   assert.deepEqual(JSON.parse(versions.stdout), {
     version: own.version,
-    githubRest: "0.6.0",
+    githubRest: "0.9.0",
     runner: "1.0.1",
   });
   const plain = spawnSync(process.execPath, [cli, "--version"], {

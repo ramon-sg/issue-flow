@@ -25,6 +25,10 @@ export const en: Messages = {
   issue-flow apply [--yes] [--dry-run] [--json] [--recipe <name>,...]
   issue-flow doctor [--json]
   issue-flow labels sync [--update] [--dry-run] [--json] [-R owner/repo]
+  issue-flow topics list [<group>] [--json] [-R owner/repo]
+  issue-flow topics creatable <id> [-R owner/repo]
+  issue-flow topics concessions [--due] [--json] [-R owner/repo]
+  issue-flow topics check [--strict] [--committed] [--pull-request <n>]
   issue-flow --version [--json]
 
 On any command: [--lang es|en] picks the language of the messages (Spanish by default;
@@ -67,6 +71,11 @@ devDependencies (it removes the old ones); it never lowers a version, and refuse
 issue-flow or a range in package.json. doctor checks them. agent-kitchen apply runs apply at the version
 it picks, along with the skills, agent-cloud-kit and claude-repo-guard. init and upgrade still
 run apply, with a warning, until 0.4.0.
+
+topics list shows the topics of docs/topics/ in the base branch of origin (it fetches it
+first) and where each one stands, from its issues and PRs; with a group, only its own.
+creatable says whether the issue of a topic can be created and, if not, why. concessions
+shows the open concessions, and with --due those to take up now. check is not available yet.
 
 labels sync makes in GitHub the labels the flow wants ("labels" in .agents/flow.json: the
 issue types and P1 to P4 by default) that the repo lacks. Names ignore case and are never
@@ -159,6 +168,10 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         : `adapter ${command} takes no arguments.`,
     prExpects: "pr expects worktree.",
     prNeedsNumber: "pr worktree needs one PR number.",
+    topicsListArguments: "topics list takes at most one group.",
+    topicsNeedsId: "topics creatable needs the id of a topic.",
+    topicsNotYet: (command: string): string =>
+      `topics ${command} is not available yet.`,
     labelsExpects: "labels expects sync.",
     missingCommand: "missing the command.",
     unknownCommand: (words) => `unknown command: ${words.join(" ")}`,
@@ -776,6 +789,61 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
   },
   recipeDescription: (_name, fallback) => fallback,
   topics: {
+    list: {
+      state: {
+        free: "free",
+        blocked: "blocked",
+        "with-issue": "with issue",
+        "in-progress": "in progress",
+        done: "done",
+        discarded: "discarded",
+      },
+      attention: { ready: "waits for your ok", blocked: "stopped" },
+      empty: (folder: string): string =>
+        `No topics in ${folder}/. Plan a group with /topics new.`,
+      goal: (value: string): string => `Goal: ${value}`,
+      outOfScope: (value: string): string => `Out of scope: ${value}`,
+      order: (value: string): string => `Order: ${value}`,
+      waitsFor: (ids: string): string => `Waits for: ${ids}`,
+      total: (all: number, free: number, done: number): string =>
+        `${all} in all: ${free} free, ${done} done.`,
+      dueTitle: "Concessions to take up now:",
+      stubsTitle: "Stubs to connect:",
+      origin: (topic: string, issue: number, pr: number): string =>
+        `topic ${topic} · issue #${issue} · PR #${pr}`,
+      due: "due",
+      noConcessions: "No open concessions.",
+      noneDue: "No concession is due.",
+      noGroup: (id: string): string =>
+        `there is no group «${id}» in the base branch.`,
+      notAGroup: (id: string): string => `«${id}» is a topic, not a group.`,
+      truncated:
+        "GitHub returned an incomplete list: some states may be wrong.",
+      orphanIssue: (issue: number): string =>
+        `issue #${issue} has the «topic» label and names no topic of the base branch.`,
+      severalIssues: (id: string, issues: string): string =>
+        `topic «${id}» has several open issues: ${issues}.`,
+      foreign: (ids: string): string =>
+        `these topics are worked in another repo and their state cannot be seen from here: ${ids}.`,
+      fetchFailed: (base: string): string => `could not fetch origin/${base}`,
+      gitFailed: (command: string, why: string): string =>
+        `«git ${command}» failed: ${why}`,
+    },
+    creatable: {
+      yes: (id: string): string => `The issue of topic «${id}» can be created.`,
+      isGroup: (id: string): string =>
+        `«${id}» is a group, not a topic: «issue-flow topics list ${id}» shows its topics.`,
+      unknown: (id: string): string =>
+        `topic «${id}» does not exist in the base branch: it is not in docs/topics/.`,
+      otherRepo: (id: string, repo: string): string =>
+        `topic «${id}» is worked in ${repo}: that comes with groups of several repos.`,
+      waits: (ids: string): string => `it waits for: ${ids}.`,
+      hasIssue: (issue: number): string =>
+        `it already has an issue: #${issue}.`,
+      done: (issue: number): string => `it is already done in issue #${issue}.`,
+      discarded: (issue: number): string =>
+        `it was discarded in issue #${issue}; to take it up again, reopen that one.`,
+    },
     parse: {
       unclosedFence:
         "there is a code block that is never closed: nothing after it is read.",

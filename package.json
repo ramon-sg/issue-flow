@@ -34,7 +34,7 @@
   },
   "devDependencies": {
     "@ramon-sg/eslint-plugin": "0.1.0",
-    "@ramon-sg/github-rest": "0.6.0",
+    "@ramon-sg/github-rest": "0.9.0",
     "@ramon-sg/runner": "1.0.1",
     "@ramon-sg/skills-manager": "1.2.0",
     "@types/node": "^24.0.0",

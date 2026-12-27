@@ -34,6 +34,10 @@ export const OPTIONS = {
   "no-setup": { type: "boolean" },
   recipe: { type: "string" },
   update: { type: "boolean" },
+  due: { type: "boolean" },
+  strict: { type: "boolean" },
+  committed: { type: "boolean" },
+  "pull-request": { type: "string" },
 } as const;
 
 /** The parsed flags. */
@@ -81,4 +85,7 @@ export const COMMAND_FLAGS: Record<string, Array<keyof Flags>> = {
   doctor: ["json"],
   upgrade: ["dry-run"],
   "labels sync": ["update", "dry-run", "json"],
+  "topics list": ["json"],
+  "topics creatable": [],
+  "topics concessions": ["due", "json"],
 };

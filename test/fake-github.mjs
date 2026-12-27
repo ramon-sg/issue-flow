@@ -1,7 +1,7 @@
 // A GitHub with state, for the tests of `issue start`: fake-gh.mjs hands the call here when
 // FAKE_GH_WORLD names a JSON file. It answers the REST calls github-rest makes for one repo,
 // reads the branches from a real bare origin, and saves PRs it creates or edits back to the
-// file. GraphQL always fails, as in Claude's cloud. `pullsFail` makes listing PRs fail and `retitleFails` changing a PR's title.
+// file. GraphQL always fails, as in Claude's cloud. `issuesFail` makes listing issues fail, `pullsFail` makes listing PRs fail and `retitleFails` changing a PR's title.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -64,6 +64,16 @@ function refs(body, number) {
   ).test(body ?? "");
 }
 
+// The `state` filter of a list: open by default.
+function inState(state, wanted) {
+  return wanted === "all" || state === (wanted ?? "open");
+}
+
+function pageOf(items, params, page) {
+  const size = Number(params.get("per_page") ?? 30);
+  return items.slice((page - 1) * size, page * size);
+}
+
 export function handle(method, path, body) {
   const file = process.env.FAKE_GH_WORLD;
   const world = JSON.parse(readFileSync(file, "utf8"));
@@ -86,6 +96,22 @@ export function handle(method, path, body) {
       200,
       page > 1 ? [] : Object.keys(heads).map((name) => ({ name })),
     );
+  }
+  if (route === `${base}/issues` && method === "GET") {
+    // `issuesFail` fails every page; `issuesPageFails` the ones after the first.
+    if (world.issuesFail || (world.issuesPageFails && page > 1))
+      return answer(503, { message: "Service Unavailable" });
+    const wanted = (params.get("labels") ?? "").split(",").filter(Boolean);
+    const found = Object.values(world.issues)
+      .filter((issue) => inState(issue.state, params.get("state")))
+      .filter((issue) =>
+        wanted.every((name) =>
+          issue.labels.some((label) => label.name === name),
+        ),
+      )
+      .sort((a, b) => b.number - a.number)
+      .map((issue) => ({ state_reason: null, ...issue }));
+    return answer(200, pageOf(found, params, page));
   }
   let match = new RegExp(
     `^${base}/issues/(\\d+)(/timeline|/assignees|/parent|/sub_issues)?$`,
@@ -135,6 +161,18 @@ export function handle(method, path, body) {
   }
   if (route === `${base}/pulls` && method === "GET") {
     if (world.pullsFail) return answer(503, { message: "Service Unavailable" });
+    if (!params.has("head")) {
+      const listed = world.pulls
+        .filter((pull) =>
+          inState(
+            pull.state === "open" ? "open" : "closed",
+            params.get("state"),
+          ),
+        )
+        .sort((a, b) => b.number - a.number)
+        .map((pull) => rawPull(world, pull));
+      return answer(200, pageOf(listed, params, page));
+    }
     const head = decodeURIComponent(params.get("head") ?? "")
       .split(":")
       .slice(1)
