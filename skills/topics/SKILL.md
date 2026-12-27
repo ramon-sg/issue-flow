@@ -235,6 +235,8 @@ Con `/topics <owner>/<repo>:<id> --create <archivo>`, el tema vive en
 - Parar y preguntar: si hay que cambiar cómo se inicia sesión
 ```
 
+- **Un tema suelto no tiene grupo:** el archivo trae solo el tema, y la issue no
+  lleva esa sección.
 - **Una fuente del otro repo** no se podrá abrir: copia lo que haga falta de
   ella si está en el archivo; si no, di en la issue que está allá.
 - **La última línea nombra el repo principal,** tal como vino en el pedido:
