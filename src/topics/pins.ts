@@ -6,13 +6,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Runner } from "@ramon-sg/runner";
 import type { Messages } from "../messages/index.js";
-import { PACKAGE, SetupError } from "../setup-files.js";
+import { PACKAGE } from "../setup-files.js";
 import {
-  linkIn,
-  OUR_LINE,
+  isLiteralVersion,
   ourLines,
-  readOptional,
-  topicsPaths,
+  topicsFiles,
   WORKFLOW_PATH,
   workflowText,
 } from "./setup-files.js";
@@ -36,7 +34,15 @@ interface Repinned {
   unpinned: string[];
 }
 
-/** One line of ours in a text. */
+/** What the lines have to run. */
+export interface Target {
+  runner: Runner;
+  version: string;
+  /** Whether the repo ran another runner before. */
+  switched: boolean;
+}
+
+/** One command of ours in a text. */
 type Line = ReturnType<typeof ourLines>[number];
 
 /**
@@ -47,12 +53,13 @@ type Line = ReturnType<typeof ourLines>[number];
  * @param to.runner - The repo's runner.
  * @param to.version - Which issue-flow.
  * @param to.bun - How this file calls Bun.
+ * @param to.switched - Whether the repo ran another runner before.
  * @returns The new content and what to look at.
  */
 function moveLine(
   text: string,
   line: Line,
-  to: { runner: Runner; version: string; bun: string },
+  to: Target & { bun: string },
 ): { text: string; review: Repinned["review"]; switched: boolean } {
   const before = text.slice(0, line.start - PACKAGE.length - 1);
   const lineStart = before.lastIndexOf("\n") + 1;
@@ -62,7 +69,10 @@ function moveLine(
   let command = old;
   let review: Repinned["review"] = null;
 
-  if (old !== "" && (old.startsWith("npx") ? "node" : "bun") !== to.runner) {
+  if (old === "") {
+    // NOTE: a launcher we do not know says nothing about its runner.
+    if (to.switched) review = "command";
+  } else if ((old.startsWith("npx") ? "node" : "bun") !== to.runner) {
     if (PLAIN_COMMAND.test(old)) {
       command = to.runner === "bun" ? to.bun : "npx --yes";
     } else review = "command";
@@ -87,15 +97,11 @@ function moveLine(
  * @param file - What to move.
  * @param file.path - From the root.
  * @param file.text - Its content, read as latin1 so that it is written back as it was.
- * @param runner - The repo's runner.
- * @param version - Which issue-flow the lines must run.
+ * @param target - What the lines have to run.
  * @returns The new content and what to look at.
  */
-function repin(
-  file: { path: string; text: string },
-  runner: Runner,
-  version: string,
-): Repinned {
+function repin(file: { path: string; text: string }, target: Target): Repinned {
+  const { runner, version } = target;
   const { path, text } = file;
   const lines = ourLines(text);
   const workflow = path === WORKFLOW_PATH;
@@ -114,12 +120,12 @@ function repin(
     };
   }
 
-  const to = { runner, version, bun: workflow ? "bunx --bun" : "bun x --bun" };
+  const to = { ...target, bun: workflow ? "bunx --bun" : "bun x --bun" };
   const moved: Repinned = { text, review: null, unpinned: [] };
 
   // NOTE: from the last line to the first, so the positions of the others stay.
   for (const line of [...lines].reverse()) {
-    if (line.version.includes("$")) {
+    if (!isLiteralVersion(line.version)) {
       moved.unpinned.unshift(line.version);
       continue;
     }
@@ -136,19 +142,17 @@ function repin(
 
 /**
  * The files of `topics setup` with their lines at this runner and version; a repo without
- * those lines gets nothing.
+ * those lines gets nothing. A file behind a symbolic link is never written: a note says what
+ * to put in it.
  * @param root - The repo.
- * @param runner - The repo's runner.
- * @param version - This package's version.
+ * @param target - What the lines have to run.
  * @param t - The messages.
- * @returns One write per file.
- * @throws SetupError if a file with a line of ours is behind a symbolic link.
- * @example planTopics(root, "bun", "0.8.0", t).map(({ path }) => path)
+ * @returns One write per file, with no changes for a linked one.
+ * @example planTopics(root, { runner: "bun", version: "0.8.0", switched: false }, t)
  */
 export function planTopics(
   root: string,
-  runner: Runner,
-  version: string,
+  target: Target,
   t: Messages,
 ): Array<{
   path: string;
@@ -156,24 +160,27 @@ export function planTopics(
   kept: string[];
   write: (dir: string) => void;
 }> {
-  return topicsPaths(root).flatMap((path) => {
-    const link = linkIn(root, path);
-    if (!OUR_LINE.test(readOptional(root, path) ?? "")) return [];
-    if (link !== null) throw new SetupError(t.topics.setup.link(link));
-    const text = readFileSync(join(root, path), "latin1");
-    const moved = repin({ path, text }, runner, version);
-    const kept = moved.unpinned.map((found) => t.apply.topicsUnpinned(found));
-    if (moved.review === "setup") kept.push(t.apply.topicsSetupStep(runner));
-    if (moved.review === "command") kept.push(t.apply.topicsCommand(runner));
+  const { runner, version } = target;
 
-    return [
-      {
-        path,
-        changes: moved.text === text ? [] : [t.apply.topicsAt(version, runner)],
-        kept,
-        write: (dir: string) =>
-          writeFileSync(join(dir, path), moved.text, "latin1"),
-      },
-    ];
+  return topicsFiles(root).map(({ path, linked }) => {
+    const text = readFileSync(join(root, path), "latin1");
+    const moved = repin({ path, text }, target);
+    const stale = moved.text !== text;
+    const kept = moved.unpinned.map((found) => t.apply.topicsUnpinned(found));
+    if (linked) {
+      if (stale) kept.push(t.apply.topicsLinked(version, runner));
+    } else if (moved.review === "setup") {
+      kept.push(t.apply.topicsSetupStep(runner));
+    } else if (moved.review === "command") {
+      kept.push(t.apply.topicsCommand(runner));
+    }
+
+    return {
+      path,
+      changes: stale && !linked ? [t.apply.topicsAt(version, runner)] : [],
+      kept,
+      write: (dir: string) =>
+        writeFileSync(join(dir, path), moved.text, "latin1"),
+    };
   });
 }

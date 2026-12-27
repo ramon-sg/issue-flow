@@ -326,13 +326,28 @@ export function readOptional(root: string, path: string): string | null {
   return existsSync(file) ? readFileSync(file, "utf8") : null;
 }
 
+/** A file of the repo with a line of ours. */
+export interface TopicsFile {
+  path: string;
+  text: string;
+  /** Whether it is reached through a symbolic link, and so is never written. */
+  linked: boolean;
+}
+
 /**
- * The files of the repo where `topics setup` puts something.
+ * The files of the repo that have a line of ours, linked ones too.
  * @param root - The checkout.
- * @returns Their paths from the root.
+ * @returns Each one with its content.
+ * @example topicsFiles("/repo").filter((file) => file.linked)
  */
-export function topicsPaths(root: string): string[] {
-  return [README_PATH, WORKFLOW_PATH, repoHook(root).path];
+export function topicsFiles(root: string): TopicsFile[] {
+  return [README_PATH, WORKFLOW_PATH, repoHook(root).path].flatMap((path) => {
+    const text = readOptional(root, path);
+
+    return text !== null && OUR_LINE.test(text)
+      ? [{ path, text, linked: linkIn(root, path) !== null }]
+      : [];
+  });
 }
 
 /**
@@ -344,15 +359,19 @@ export function topicsPaths(root: string): string[] {
 export function topicsPinned(
   root: string,
 ): Array<{ path: string; text: string }> {
-  return topicsPaths(root).flatMap((path) => {
-    const text = linkIn(root, path) === null ? readOptional(root, path) : null;
-
-    return text !== null && OUR_LINE.test(text) ? [{ path, text }] : [];
-  });
+  return topicsFiles(root)
+    .filter((file) => !file.linked)
+    .map(({ path, text }) => ({ path, text }));
 }
 
+/** Each of our commands on a line: the package and, before the next command, `topics check`. */
+const OUR_COMMAND = new RegExp(
+  String.raw`${PACKAGE}@([^\s"']+)(?=[^\n\r;&|]*\btopics check\b)`,
+  "dgu",
+);
+
 /**
- * The version of each line of ours and where it is.
+ * The version of each command of ours, on the lines of ours, and where it is.
  * @param text - The content of a file.
  * @returns The versions, in order.
  * @example ourLines("bun x @ramon-sg/issue-flow@0.7.0 topics check")[0].version // "0.7.0"
@@ -360,11 +379,28 @@ export function topicsPinned(
 export function ourLines(
   text: string,
 ): Array<{ version: string; start: number; end: number }> {
-  const all = new RegExp(OUR_LINE, "dgmu");
+  const lines = new RegExp(OUR_LINE, "gmu");
 
-  return [...text.matchAll(all)].map((match) => {
-    const [start = 0, end = 0] = match.indices?.[1] ?? [];
+  return [...text.matchAll(lines)].flatMap((line) =>
+    [...line[0].matchAll(OUR_COMMAND)].map((match) => {
+      const [start = 0, end = 0] = match.indices?.[1] ?? [];
 
-    return { version: match[1] ?? "", start, end };
-  });
+      return {
+        version: match[1] ?? "",
+        start: line.index + start,
+        end: line.index + end,
+      };
+    }),
+  );
+}
+
+/**
+ * Tells whether a line names a version, which `apply` can move, and not something such as a
+ * shell variable or a GitHub expression.
+ * @param version - What the line has after the package's `@`.
+ * @returns True if it is a version, a range or a tag.
+ * @example isLiteralVersion("$VERSION") // false
+ */
+export function isLiteralVersion(version: string): boolean {
+  return /^[\w.+~^=*-]+$/u.test(version);
 }

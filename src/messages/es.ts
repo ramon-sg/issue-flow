@@ -771,6 +771,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       `cambiaste este workflow: revisa su paso de instalación, nuestra línea ahora corre con ${runner}`,
     topicsCommand: (runner: string): string =>
       `la línea de topics check no es el comando de ${runner}, el ejecutor de .agents/runner.json: solo cambia su versión, revisa el comando`,
+    topicsLinked: (version: string, runner: string): string =>
+      `se llega por un enlace simbólico y no se escribe: pon a mano issue-flow ${version} con ${runner} en su línea de topics check`,
     topicsUnpinned: (found: string): string =>
       `la línea de topics check corre issue-flow ${found}, que no es una versión: se deja`,
     schemaAt: (version: string): string => `$schema en v${version}`,
@@ -829,6 +831,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       `la versión coincide, pero el atajo "${name}" no está escrito para ${runner}, el ejecutor de runner.json: ${hint}`,
     hookRunner: (runner: string, hint: string): string =>
       `la versión coincide, pero el hook no está escrito para ${runner}, el ejecutor de runner.json: ${hint}`,
+    topicsUnpinned: (path: string, found: string): string =>
+      `${path}: su línea de topics check corre issue-flow ${found}, que no es una versión: no se revisa`,
     noLegacy: "sin issue-flow ni github-rest",
     legacyLeft: (names: string, hint: string): string =>
       `${names} siguen en package.json; ahora van en .agents/runner.json: quítalas con apply (${hint})`,

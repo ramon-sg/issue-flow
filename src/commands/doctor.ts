@@ -45,7 +45,11 @@ import {
   SETTINGS_FILE,
   SetupError,
 } from "../setup-files.js";
-import { ourLines, topicsPinned } from "../topics/setup-files.js";
+import {
+  isLiteralVersion,
+  ourLines,
+  topicsFiles,
+} from "../topics/setup-files.js";
 
 /** One check: whether it passed, and what it found or what fixes it. */
 interface Check {
@@ -215,18 +219,31 @@ function pinChecks(
         )
       : [];
 
-  return fromLibrary(
-    checkToolPins(root, PACKAGE, [
-      ...ourHookCommands(settings),
-      ...ours,
-      ...adapterCommands(root),
-      // NOTE: only our command of each line: the rest of the file is the repo's.
-      ...topicsPinned(root).flatMap(({ path, text }) =>
-        ourLines(text).map(({ version }) => `${path}: ${PACKAGE}@${version}`),
-      ),
-    ]),
-    t.doctor.pinsName,
+  // NOTE: only our commands of each line: the rest of the file is the repo's. Linked files
+  // count too: `apply` does not write them, but what they run is what the repo runs.
+  const topics = topicsFiles(root).flatMap(({ path, text }) =>
+    ourLines(text).map(({ version }) => ({ path, version })),
   );
+
+  const pins = checkToolPins(root, PACKAGE, [
+    ...ourHookCommands(settings),
+    ...ours,
+    ...adapterCommands(root),
+    ...topics
+      .filter(({ version }) => isLiteralVersion(version))
+      .map(({ path, version }) => `${path}: ${PACKAGE}@${version}`),
+  ]);
+
+  return [
+    ...fromLibrary(pins, t.doctor.pinsName),
+    ...topics
+      .filter(({ version }) => !isLiteralVersion(version))
+      .map(({ path, version }) => ({
+        name: t.doctor.pinsName,
+        ok: true,
+        detail: t.doctor.topicsUnpinned(path, version),
+      })),
+  ];
 }
 
 /**

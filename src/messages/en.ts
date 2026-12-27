@@ -707,6 +707,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       `you changed this workflow: review its setup step, our line now runs with ${runner}`,
     topicsCommand: (runner) =>
       `the line of topics check is not the command of ${runner}, the runner of .agents/runner.json: only its version moves, review the command`,
+    topicsLinked: (version, runner) =>
+      `reached through a symbolic link, so not written: put issue-flow ${version} with ${runner} in its topics check line by hand`,
     topicsUnpinned: (found) =>
       `the line of topics check runs issue-flow ${found}, not a version: left as is`,
     freshNew: "new",
@@ -758,6 +760,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       `the version matches, but the "${name}" shortcut is not written for ${runner}, the runner in runner.json: ${hint}`,
     hookRunner: (runner, hint) =>
       `the version matches, but the hook is not written for ${runner}, the runner in runner.json: ${hint}`,
+    topicsUnpinned: (path, found) =>
+      `${path}: its topics check line runs issue-flow ${found}, not a version: not checked`,
     noLegacy: "no issue-flow or github-rest",
     legacyLeft: (names, hint) =>
       `${names} still in package.json; they live in .agents/runner.json now: remove them with apply (${hint})`,

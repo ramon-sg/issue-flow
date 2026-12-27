@@ -788,24 +788,94 @@ test("apply refuses to lower the version of a topics line", () => {
   assert.match(r.err, /pre-push has issue-flow 99\.0\.0, newer/);
 });
 
-test("apply refuses a linked hook with our line and writes nothing", () => {
-  const s = applied();
-  useRunner(s, "node");
-  const runner = text(s, ".agents/runner.json");
-  const line = `${topicsLine("bun x --bun", OLD)}\n`;
-  put(s, "shared/pre-push", line);
+// A hook of ours reached through a link, as `.husky/pre-push` -> `shared/pre-push`.
+function linkedHook(s, content) {
+  put(s, "shared/pre-push", content);
   mkdirSync(join(s.main, ".husky"), { recursive: true });
   symlinkSync("../shared/pre-push", join(s.main, HOOK));
+}
 
-  for (const flags of [["--yes"], ["--dry-run"]]) {
-    const r = s.cli(["apply", ...flags], { env: npxEnv(s) });
+const doctor = (s) => s.cli(["doctor"], { env: npxEnv(s) });
 
-    assert.equal(r.status, 1);
-    assert.match(r.err, /\.husky\/pre-push is a symbolic link/);
+test("apply says nothing about a linked hook that is current, and doctor passes", () => {
+  const s = applied();
+  linkedHook(s, `${topicsLine("bun x --bun", VERSION)}\n`);
+
+  const done = applyJson(s);
+
+  assert.deepEqual([done.changes, done.kept], [[], []]);
+  assert.equal(doctor(s).status, 0, doctor(s).out);
+});
+
+test("apply does the rest and notes a stale linked hook, which doctor fails", () => {
+  const s = applied();
+  useRunner(s, "node");
+  const line = `${topicsLine("bun x --bun", OLD)}\n`;
+  linkedHook(s, line);
+  put(s, WORKFLOW, workflowText("bun", OLD));
+
+  for (const flags of [["--dry-run"], []]) {
+    const done = applyJson(s, ...flags);
+
+    assert.equal(done.kept.length, 1);
+    assert.match(done.kept[0], /^\.husky\/pre-push: .*symbolic link/);
+    assert.ok(done.kept[0].includes(`issue-flow ${VERSION} with node`));
   }
   assert.equal(text(s, "shared/pre-push"), line);
-  assert.equal(text(s, ".agents/runner.json"), runner);
+  assert.equal(text(s, WORKFLOW), workflowText("node", VERSION));
 
-  put(s, "shared/pre-push", "npm test\n");
-  assert.equal(s.cli(["apply", "--yes"], { env: npxEnv(s) }).status, 0);
+  const r = doctor(s);
+
+  assert.equal(r.status, 1);
+  assert.match(r.out, /✗ tool pins: .*\.husky\/pre-push: .*@0\.0\.9/);
+});
+
+test("doctor reports a version that is a variable without failing, as apply leaves it", () => {
+  const s = applied();
+  const hook = `${topicsLine("bun x --bun", "$FLOW")}\n`;
+  put(s, HOOK, hook);
+
+  assert.match(applyJson(s).kept[0], /\$FLOW/);
+
+  const r = doctor(s);
+
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /✓ tool pins: \.husky\/pre-push: .*\$FLOW/);
+});
+
+test("apply moves both commands of ours on one line, and doctor passes", () => {
+  const s = applied();
+  useRunner(s, "node");
+  const both = (command, version) =>
+    `${command} @ramon-sg/issue-flow@${version} topics check && ${command} @ramon-sg/issue-flow@${version} topics check --committed\n`;
+  put(s, HOOK, both("bun x --bun", OLD));
+
+  assert.deepEqual(applyJson(s).kept, []);
+  assert.equal(text(s, HOOK), both("npx --yes", VERSION));
+  assert.equal(doctor(s).status, 0, doctor(s).out);
+});
+
+test("apply leaves the version of another command of ours on the line", () => {
+  const s = applied();
+  const other = `bun x @ramon-sg/issue-flow@${OLD} doctor; `;
+  put(s, HOOK, `${other}${topicsLine("bun x --bun", OLD)}\n`);
+
+  applyJson(s);
+
+  assert.equal(
+    text(s, HOOK),
+    `${other}${topicsLine("bun x --bun", VERSION)}\n`,
+  );
+});
+
+test("apply asks to review a launcher it does not know when the runner changes", () => {
+  const s = applied();
+  put(s, HOOK, `${topicsLine("pnpm dlx", OLD)}\n`);
+
+  assert.deepEqual(applyJson(s).kept, []);
+  useRunner(s, "node");
+  const done = applyJson(s);
+
+  assert.match(done.kept[0], /pre-push: .*not the command of node/);
+  assert.equal(text(s, HOOK), `${topicsLine("pnpm dlx", VERSION)}\n`);
 });

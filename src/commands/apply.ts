@@ -43,7 +43,11 @@ import {
   withFlowTools,
   withoutLegacy,
 } from "../runner-file.js";
-import { hookVersions, registerHooks } from "../settings-hooks.js";
+import {
+  hookVersions,
+  ourHookCommands,
+  registerHooks,
+} from "../settings-hooks.js";
 import {
   isStaleSchema,
   type OwnVersions,
@@ -332,8 +336,7 @@ function planPackage(
  * @param t - The messages.
  * @returns The files and whether to run an install; null if it had to ask and could not, or
  * the answer was no.
- * @throws ConfigError if the resulting config is invalid; SetupError if a file is broken or
- * one with a line of `topics check` is a link.
+ * @throws ConfigError if the resulting config is invalid; SetupError if a file is broken.
  */
 async function plan(
   root: string,
@@ -395,6 +398,11 @@ async function plan(
   );
 
   const runner = effectiveRunner(pinned.config);
+  // NOTE: the hooks still run what the repo ran before this apply.
+  const switched = ourHookCommands(readJson(root, SETTINGS_FILE, t)).some(
+    (command) => command.startsWith("npx") !== (runner === "node"),
+  );
+
   const hooks = registerHooks(
     readJson(root, SETTINGS_FILE, t),
     runner,
@@ -428,7 +436,7 @@ async function plan(
       writeJson(dir, CONFIG_PATH, raw),
     ),
     ...packaged.files,
-    ...planTopics(root, runner, versions.issueFlow, t),
+    ...planTopics(root, { runner, version: versions.issueFlow, switched }, t),
   ];
 
   return {
