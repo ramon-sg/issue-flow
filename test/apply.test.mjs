@@ -3,10 +3,19 @@
 // fake-npx.mjs logs any call, so the tests can tell apply runs no other tool: agent-kitchen does.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { workflowText } from "../dist/topics/setup-files.js";
 import { startSandbox } from "./start-helpers.mjs";
 import {
   npxCalls,
@@ -623,4 +632,180 @@ test("reaches: whether a github-rest of the repo reaches the one the flow needs"
       expected,
       `${current} for ${tested}`,
     );
+});
+
+// The files `topics setup` leaves, at version 0.0.9, in a repo that `apply` already set up.
+const WORKFLOW = ".github/workflows/topics.yml";
+const HOOK = ".husky/pre-push";
+const OLD = "0.0.9";
+const topicsLine = (command, version, flags = "") =>
+  `[ $? -eq 0 ] || exit 1; ${command} @ramon-sg/issue-flow@${version} topics check --committed${flags}`;
+
+function put(s, path, content) {
+  mkdirSync(dirname(join(s.main, path)), { recursive: true });
+  writeFileSync(join(s.main, path), content);
+}
+const bytes = (s, path) => readFileSync(join(s.main, path));
+const text = (s, path) => readFileSync(join(s.main, path), "utf8");
+
+function applied() {
+  const s = sandbox();
+  assert.equal(s.cli(["apply", "--yes"], { env: npxEnv(s) }).status, 0);
+  return s;
+}
+
+function useRunner(s, runner) {
+  put(
+    s,
+    ".agents/runner.json",
+    JSON.stringify({ ...readRepoJson(s, ".agents/runner.json"), runner }),
+  );
+}
+
+const applyJson = (s, ...flags) => {
+  const r = s.cli(["apply", "--yes", "--json", ...flags], { env: npxEnv(s) });
+  assert.equal(r.status, 0, r.err);
+  return JSON.parse(r.out);
+};
+
+test("apply moves only the version of the topics lines, keeping every other byte", () => {
+  const s = applied();
+  // A person's hook: a byte that is not UTF-8, CRLF, a commented line, extra flags, our line
+  // in another place and no newline at the end.
+  const hook = (version) =>
+    Buffer.concat([
+      Buffer.from("#!/bin/sh\r\n# "),
+      Buffer.from([0xff, 0xa0]),
+      Buffer.from(
+        `\r\n# ${topicsLine("bun x --bun", "0.0.1")}\r\n${topicsLine("bun x --bun", version, " --strict")}\r\necho done`,
+      ),
+    ]);
+  const workflow = (version) =>
+    `# ours\n${workflowText("bun", version).replace("bunx --bun", "bunx")}`;
+  put(s, HOOK, hook(OLD));
+  chmodSync(join(s.main, HOOK), 0o700);
+  put(s, WORKFLOW, workflow(OLD));
+
+  const dry = applyJson(s, "--dry-run");
+
+  assert.equal(dry.written, false);
+  assert.deepEqual(dry.changes, [
+    `${WORKFLOW}: topics check at v${VERSION} with bun`,
+    `${HOOK}: topics check at v${VERSION} with bun`,
+  ]);
+  assert.deepEqual(bytes(s, HOOK), hook(OLD));
+
+  const done = applyJson(s);
+
+  assert.deepEqual(done.kept, []);
+  assert.deepEqual(bytes(s, HOOK), hook(VERSION));
+  assert.equal(statSync(join(s.main, HOOK)).mode & 0o777, 0o700);
+  assert.equal(text(s, WORKFLOW), workflow(VERSION));
+  assert.deepEqual(applyJson(s).changes, []);
+});
+
+test("apply gives a repo without topics lines no new file and leaves its hook alone", () => {
+  const s = applied();
+  put(s, HOOK, "npm test\n");
+
+  assert.deepEqual(applyJson(s).changes, []);
+  assert.equal(text(s, HOOK), "npm test\n");
+  assert.equal(existsSync(join(s.main, WORKFLOW)), false);
+  assert.equal(existsSync(join(s.main, "docs", "topics")), false);
+});
+
+for (const [from, to, before, after] of [
+  ["bun", "node", "bun x --bun", "npx --yes"],
+  ["node", "bun", "npx --yes", "bun x --bun"],
+]) {
+  test(`apply moving from ${from} to ${to} rewrites an untouched workflow and the hook's command`, () => {
+    const s = applied();
+    useRunner(s, to);
+    put(s, WORKFLOW, workflowText(from, OLD));
+    put(s, HOOK, `${topicsLine(before, OLD)}\n`);
+
+    const done = applyJson(s);
+
+    assert.deepEqual(done.kept, []);
+    assert.equal(text(s, WORKFLOW), workflowText(to, VERSION));
+    assert.equal(text(s, HOOK), `${topicsLine(after, VERSION)}\n`);
+  });
+}
+
+test("apply changing the runner of an edited workflow changes our line and asks to review its setup", () => {
+  const s = applied();
+  useRunner(s, "node");
+  const edited = `${workflowText("bun", OLD)}# mine\n`;
+  put(s, WORKFLOW, edited);
+
+  const done = applyJson(s);
+
+  assert.equal(
+    text(s, WORKFLOW),
+    edited.replace(
+      `bunx --bun @ramon-sg/issue-flow@${OLD}`,
+      `npx --yes @ramon-sg/issue-flow@${VERSION}`,
+    ),
+  );
+  assert.equal(done.kept.length, 1);
+  assert.match(done.kept[0], /topics\.yml: .*review its setup step.*node/);
+});
+
+test("apply moves the version of a command it does not know and says to check the runner", () => {
+  const s = applied();
+  useRunner(s, "node");
+  put(s, HOOK, `${topicsLine("bun x --bun --silent", OLD)}\n`);
+
+  const done = applyJson(s);
+
+  assert.equal(
+    text(s, HOOK),
+    `${topicsLine("bun x --bun --silent", VERSION)}\n`,
+  );
+  assert.equal(done.kept.length, 1);
+  assert.match(done.kept[0], /pre-push: .*not the command of node/);
+});
+
+test("apply leaves a version that is a variable and says so", () => {
+  const s = applied();
+  const hook = `${topicsLine("bun x --bun", "$FLOW")}\n`;
+  put(s, HOOK, hook);
+
+  const done = applyJson(s);
+
+  assert.equal(text(s, HOOK), hook);
+  assert.deepEqual(done.changes, []);
+  assert.match(done.kept[0], /pre-push: .*\$FLOW/);
+});
+
+test("apply refuses to lower the version of a topics line", () => {
+  const s = applied();
+  put(s, HOOK, `${topicsLine("bun x --bun", "99.0.0")}\n`);
+
+  const r = s.cli(["apply", "--yes"], { env: npxEnv(s) });
+
+  assert.equal(r.status, 1);
+  assert.match(r.err, /pre-push has issue-flow 99\.0\.0, newer/);
+});
+
+test("apply refuses a linked hook with our line and writes nothing", () => {
+  const s = applied();
+  useRunner(s, "node");
+  const runner = text(s, ".agents/runner.json");
+  const line = `${topicsLine("bun x --bun", OLD)}\n`;
+  put(s, "shared/pre-push", line);
+  mkdirSync(join(s.main, ".husky"), { recursive: true });
+  symlinkSync("../shared/pre-push", join(s.main, HOOK));
+
+  for (const flags of [["--yes"], ["--dry-run"]]) {
+    const r = s.cli(["apply", ...flags], { env: npxEnv(s) });
+
+    assert.equal(r.status, 1);
+    assert.match(r.err, /\.husky\/pre-push is a symbolic link/);
+  }
+  assert.equal(text(s, "shared/pre-push"), line);
+  assert.equal(text(s, ".agents/runner.json"), runner);
+
+  put(s, "shared/pre-push", "npm test\n");
+  assert.equal(s.cli(["apply", "--yes"], { env: npxEnv(s) }).status, 0);
 });

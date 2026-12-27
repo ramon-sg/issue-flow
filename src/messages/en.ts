@@ -702,6 +702,13 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
     newer: (where, found, ours, command) =>
       `${where} has issue-flow ${found}, newer than this ${ours}; run '${command}', or install first if package.json was bumped by hand.`,
     schemaAt: (version) => `$schema at v${version}`,
+    topicsAt: (version, runner) => `topics check at v${version} with ${runner}`,
+    topicsSetupStep: (runner) =>
+      `you changed this workflow: review its setup step, our line now runs with ${runner}`,
+    topicsCommand: (runner) =>
+      `the line of topics check is not the command of ${runner}, the runner of .agents/runner.json: only its version moves, review the command`,
+    topicsUnpinned: (found) =>
+      `the line of topics check runs issue-flow ${found}, not a version: left as is`,
     freshNew: "new",
     freshPaseo: "new, with the branch rules of paseo.json",
     keptKey: (key, now, says) => `kept ${key} ${now} (the recipe says ${says})`,

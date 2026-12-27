@@ -327,6 +327,15 @@ export function readOptional(root: string, path: string): string | null {
 }
 
 /**
+ * The files of the repo where `topics setup` puts something.
+ * @param root - The checkout.
+ * @returns Their paths from the root.
+ */
+export function topicsPaths(root: string): string[] {
+  return [README_PATH, WORKFLOW_PATH, repoHook(root).path];
+}
+
+/**
  * The files of the repo that have a line of ours; links are left out.
  * @param root - The checkout.
  * @returns The path from the root and the content of each.
@@ -335,9 +344,27 @@ export function readOptional(root: string, path: string): string | null {
 export function topicsPinned(
   root: string,
 ): Array<{ path: string; text: string }> {
-  return [README_PATH, WORKFLOW_PATH, repoHook(root).path].flatMap((path) => {
+  return topicsPaths(root).flatMap((path) => {
     const text = linkIn(root, path) === null ? readOptional(root, path) : null;
 
     return text !== null && OUR_LINE.test(text) ? [{ path, text }] : [];
+  });
+}
+
+/**
+ * The version of each line of ours and where it is.
+ * @param text - The content of a file.
+ * @returns The versions, in order.
+ * @example ourLines("bun x @ramon-sg/issue-flow@0.7.0 topics check")[0].version // "0.7.0"
+ */
+export function ourLines(
+  text: string,
+): Array<{ version: string; start: number; end: number }> {
+  const all = new RegExp(OUR_LINE, "dgmu");
+
+  return [...text.matchAll(all)].map((match) => {
+    const [start = 0, end = 0] = match.indices?.[1] ?? [];
+
+    return { version: match[1] ?? "", start, end };
   });
 }

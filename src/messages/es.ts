@@ -765,6 +765,14 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       command: string,
     ): string =>
       `${where} tiene issue-flow ${found}, más reciente que este ${ours}; ejecuta '${command}', o instala primero si se subió package.json a mano.`,
+    topicsAt: (version: string, runner: string): string =>
+      `topics check en v${version} con ${runner}`,
+    topicsSetupStep: (runner: string): string =>
+      `cambiaste este workflow: revisa su paso de instalación, nuestra línea ahora corre con ${runner}`,
+    topicsCommand: (runner: string): string =>
+      `la línea de topics check no es el comando de ${runner}, el ejecutor de .agents/runner.json: solo cambia su versión, revisa el comando`,
+    topicsUnpinned: (found: string): string =>
+      `la línea de topics check corre issue-flow ${found}, que no es una versión: se deja`,
     schemaAt: (version: string): string => `$schema en v${version}`,
     freshNew: "nuevo",
     freshPaseo: "nuevo, con las reglas de rama de paseo.json",

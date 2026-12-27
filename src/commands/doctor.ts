@@ -2,7 +2,8 @@
  * @file `issue-flow doctor [--json]`: whether the repo's flow files are as `apply` leaves
  * them, at this version: the config and its `$schema`, `.agents/runner.json` (valid, its
  * runner installed, `issue-flow` and `github-rest` pinned in it), that the hooks and the
- * `package.json` shortcuts run the pinned version with the repo's runner, and that the old
+ * `package.json` shortcuts run the pinned version with the repo's runner, that the lines of
+ * `topics check` name that version, and that the old
  * devDependencies are gone. It changes nothing; each problem says what fixes it:
  * `agent-kitchen apply` when the repo pins another issue-flow (it also moves the skills),
  * and `issue-flow apply` (with the runner of runner.json) when the version is this one but its files fell behind. `--json`
@@ -44,6 +45,7 @@ import {
   SETTINGS_FILE,
   SetupError,
 } from "../setup-files.js";
+import { ourLines, topicsPinned } from "../topics/setup-files.js";
 
 /** One check: whether it passed, and what it found or what fixes it. */
 interface Check {
@@ -192,7 +194,8 @@ function toolChecks(
 }
 
 /**
- * Checks that the hooks and the shortcuts name the version `runner.json` pins.
+ * Checks that the hooks, the shortcuts, the adapter commands and the lines of
+ * `topics check` name the version `runner.json` pins.
  * @param root - The repo.
  * @param settings - The repo's Claude Code settings, or null.
  * @param t - The messages.
@@ -217,6 +220,10 @@ function pinChecks(
       ...ourHookCommands(settings),
       ...ours,
       ...adapterCommands(root),
+      // NOTE: only our command of each line: the rest of the file is the repo's.
+      ...topicsPinned(root).flatMap(({ path, text }) =>
+        ourLines(text).map(({ version }) => `${path}: ${PACKAGE}@${version}`),
+      ),
     ]),
     t.doctor.pinsName,
   );
