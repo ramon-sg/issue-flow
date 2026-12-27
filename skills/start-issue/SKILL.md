@@ -61,9 +61,11 @@ por confirmado y se salta el `--dry-run`.
 
 **Con el label `autopilot`:** que la persona haya empezado la issue ya es el
 OK de este paso. No esperes otro: sigue [`autopilot.md`](autopilot.md) desde
-aquí hasta el final; si el PR ya tiene trabajo, desde «Al retomar». Lo único
-que se pregunta es qué rama retomar, si hay varias. Si la issue lleva
-`needs-human`, no la empieces: la trabaja una persona, y se dice.
+aquí hasta el final. Lo único que se pregunta es qué rama retomar, si hay
+varias. Si el PR ya tiene trabajo, pasa por su «Al retomar» antes del Paso 5:
+si la marca del PR dice que espera a la persona, muéstrale lo que espera y no
+sigas hasta que responda. Si la issue lleva `needs-human`, no la empieces: la
+trabaja una persona, y se dice.
 
 **Sin usuario** (un turno sin supervisión): solo si `project.md` dice qué
 label es el OK y la issue lo tiene. Sin eso, se detiene y lo dice.
@@ -171,11 +173,12 @@ Siguiente: <el primer paso del flujo del Paso 5>
 
 Si se asignó la issue, dilo también.
 
-**Con el label `autopilot` o `topic`, el trabajo se hace solo en una sesión
-abierta en el worktree de la rama, o en la de la nube.** Desde el checkout
-principal termina aquí (y no uses `--branch` con ellas): no sigas con el
-Paso 5 ni escribas archivos, tampoco el de decisiones. Da el comando para la
-terminal, completo, con el ejecutor y la versión:
+**Con el label `autopilot` o `topic`, el trabajo se hace solo si la carpeta de
+esta sesión quedó en la rama de la issue** (`git rev-parse --abbrev-ref HEAD`
+es la de `Rama:`). Vale también el checkout principal, si la persona eligió
+`--branch`. Si no quedó ahí, termina aquí: no sigas con el Paso 5 ni escribas
+archivos, tampoco el de decisiones. Da el comando para la terminal, completo,
+con el ejecutor y la versión:
 
 ```bash
 issue-flow issue start <n>
@@ -247,7 +250,8 @@ con `issue-flow issue start`, lo ofrece al salir de Claude. Ninguno de los
 dos lo borra mientras la issue madre tenga otras sub-issues abiertas: la
 siguiente empieza en él.
 
-Con `autopilot`, ese primer paso se hace sin esperar, y el cierre es el
+Con `autopilot`, ese primer paso se hace sin esperar (salvo lo que diga «Al
+retomar»), y el cierre es el
 resumen de [`autopilot.md`](autopilot.md).
 
 ## Notas

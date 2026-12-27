@@ -38,10 +38,12 @@ Que la persona empiece una issue con `autopilot` autoriza esto:
 La empieza en una terminal, con `issue-flow issue start <n>` o
 `issue-flow topics start <id>`, o en una sesión, al escribir
 `/start-issue <n>` o `/topics <id> --start`. Que el agente lea el número en
-otra parte no cuenta. Se trabaja solo en el worktree de la rama o en la nube:
-desde el checkout principal, `start-issue` deja todo listo y para (su
-Paso 4). Al empezar solo se pregunta qué rama retomar, si la issue ya tiene
-varias.
+otra parte no cuenta. Se trabaja en una sesión cuya carpeta está en la rama de
+la issue; si no lo está, `start-issue` deja todo listo y para (su Paso 4). Al
+empezar solo se pregunta qué rama retomar, si la issue ya tiene varias.
+
+Empezar otra vez una issue que espera a la persona no la responde: ver
+[Al retomar](#al-retomar).
 
 Esta guía no cambia los permisos de Claude Code: si el modo auto o el sandbox
 rechazan un paso, no lo rodees (ver [Qué te detiene](#qué-te-detiene)).
@@ -123,11 +125,29 @@ Un «ok» a ese resumen te deja seguir, no mergear.
 
 ### Al retomar
 
-Si el PR ya tiene trabajo, porque te detuviste o porque la sesión es otra:
+Si el PR ya tiene trabajo, porque te detuviste o porque la sesión es otra,
+lee primero la marca, antes de escribir nada:
 
-1. Lee el resumen en el cuerpo del PR y, en un tema, su archivo de decisiones.
-2. Corre `issue-flow pr mark clear`: ya no espera a la persona.
-3. Sigue con esta guía desde donde quedó.
+```bash
+pr=$(github-rest pr view <pr>)
+printf '%s' "$pr" | jq -r .body | head -1
+printf '%s' "$pr" | jq -r .headRefOid
+```
+
+La marca vale si es esa primera línea y su `sha` es el `headRefOid`.
+
+| Marca | Qué haces |
+|---|---|
+| `ready` vigente | Muestra el resumen del cuerpo del PR y espera el «ok». No la quites. Con la respuesta, [Después del resumen](#después-del-resumen) |
+| `blocked` vigente | Muestra qué se necesitaba de la persona y espera. Cuando responda, corre `issue-flow pr mark clear` y sigue el trabajo |
+| Ninguna, o de otro commit | Sigue el trabajo |
+
+**La respuesta la da la persona en esta sesión.** El pedido con que se abrió
+(`/start-issue <n>`, "retoma el trabajo") no es una respuesta. Si su propio
+mensaje ya trae el «ok» o lo que faltaba, vale.
+
+Para seguir el trabajo, lee el resumen en el cuerpo del PR y, en un tema, su
+archivo de decisiones, y sigue esta guía desde donde quedó.
 
 ## Antes del resumen
 

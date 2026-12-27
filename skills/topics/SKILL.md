@@ -33,7 +33,7 @@ propio de este repo está en `project.md`**, en esta misma carpeta.
 | `/topics new [<de qué trata>]` | Planea un grupo con la persona y lo deja en un PR |
 | `/topics <id>` | Redacta la issue del tema, la muestra y la crea tras el OK |
 | `/topics <id> --create` | La crea sin mostrarla y termina, sin preguntar nada. Así la llama `issue-flow topics start` |
-| `/topics <id> --start` | La crea sin mostrarla y la empieza. Desde el checkout principal deja la rama y el PR listos, da el comando para abrir su sesión y para |
+| `/topics <id> --start` | La crea sin mostrarla y la empieza. Si esta sesión no queda en la rama de la issue, deja la rama y el PR listos, da el comando para abrir su sesión y para |
 
 Escribir `/topics <id> --create` **es el OK** para crear esa issue, y con
 `--start`, para crearla y empezarla. Vale solo si es el pedido con que la
@@ -191,9 +191,10 @@ nuevo. Si avisa que el tema tiene varias abiertas, dilo y no empieces ninguna.
   `issue-flow topics start`.
 - **Sin opciones:** da la URL y cómo empezarla: `issue-flow topics start <id>`
   en una terminal, o `/start-issue <n>`. No la empieces.
-- **Con `--start`:** sigue con `start-issue <n>`; el OK ya está dado. Desde el
-  checkout principal, esa skill deja todo listo y para: da el comando para la
-  terminal, `issue-flow topics start <id>`, y termina. Si la issue lleva
+- **Con `--start`:** sigue con `start-issue <n>`; el OK ya está dado. Si la
+  carpeta de esta sesión no queda en la rama de la issue, esa skill deja todo
+  listo y para: da el comando para la terminal, `issue-flow topics start <id>`,
+  y termina. Si la issue lleva
   `needs-human`, no la empieces: da la URL y dilo. Si no lleva `autopilot`,
   `start-issue` pide su OK como siempre.
 

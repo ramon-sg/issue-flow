@@ -87,8 +87,12 @@ del chequeo.
 
 ```bash
 gh pr merge <n> --merge --match-head-commit <headRefOid>
-git push origin --delete <rama>
+[ "$(github-rest pr view <n> | jq -r .state)" = MERGED ] && git push origin --delete <rama>
 ```
+
+La rama se borra solo con el PR ya mergeado: borrarla antes lo cierra sin
+mergear. `gh` puede salir bien y dejarlo en cola: si `state` no es `MERGED`, no
+borres nada, ni en local, y dilo en el reporte.
 
 Después, la rama local y el worktree se limpian como dice "Cómo limpiar
 después de mergear" en el Paso 8 de `finish-pr` (checkout principal o
@@ -106,7 +110,7 @@ gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=merge -f sha=
 ```
 
 Mergeó solo si la respuesta trae `"merged": true`; su `sha` es el commit
-del merge.
+del merge. Sin eso, no sigas con la limpieza.
 
 **La rama en origin no se puede borrar desde la nube.** El proxy responde
 403 a `DELETE repos/<owner>/<repo>/git/refs/heads/<rama>` y a

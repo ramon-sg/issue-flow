@@ -37,8 +37,8 @@ Con `--` funciona en los cuatro, así que ante la duda se puede poner.
 **Desde un tema.** Si el repo planea en `docs/topics/`,
 `issue-flow topics start <id>` crea la issue del tema si falta y sigue como el
 flujo 1, siempre en un worktree. Solo pregunta si la issue ya existía. Dentro
-de Claude es `/topics <id> --start`, que sigue como el flujo 2 y, desde el
-checkout principal, termina dando ese comando. Ver
+de Claude es `/topics <id> --start`, que sigue como el flujo 2 y, si la sesión
+no queda en la rama de la issue, termina dando ese comando. Ver
 [Temas](../README.md#temas-issue-flow-topics).
 
 ## Resumen de cada flujo

@@ -87,11 +87,13 @@ git status --porcelain
 ```
 
 - **El `headRefOid` no es tu `HEAD`:** mira primero qué falta de cada lado, con
-  `git fetch origin <rama>` y `git log --oneline HEAD...<headRefOid>`. Si solo
-  te faltan commits a ti, tráelos con `git merge --ff-only <headRefOid>`; si
-  solo te falta el push, sigue: lo hace el Paso 4; si hay de los dos lados,
-  detente y dilo. Con `autopilot` y el «ok» ya dado, un commit de GitHub que no
-  es tuyo lo deja sin efecto: para y muestra el resumen otra vez.
+  `git fetch origin <rama>` y
+  `git log --left-right --oneline HEAD...<headRefOid>`. `<` es un commit que
+  solo tienes tú; `>`, uno que solo está en GitHub. Solo `>`: tráelos con
+  `git merge --ff-only <headRefOid>`. Solo `<`: falta el push, y lo hace el
+  Paso 4. De los dos: detente y dilo. Con `autopilot` y el «ok» ya dado, un
+  commit de GitHub que no es tuyo lo deja sin efecto: para y muestra el resumen
+  otra vez.
 - **La marca es el `HEAD` local, es el `headRefOid` del PR y no hay cambios
   sin commitear:** la auditoría y los documentos ya están hechos para este
   código. Salta los Pasos 2 y 3, y sigue en el Paso 4 solo para revisar
@@ -297,7 +299,7 @@ En ese último caso, `Pendiente:` dice `sacar de draft en GitHub: <url>
 (<razón corta>)` y `Quién:` eres tú. Correr la skill de nuevo sigue desde donde quedó.
 
 **Cómo limpiar después de mergear** (va en `Después:`; `close-pr` también
-lo usa tras su merge):
+lo usa tras su merge). Todo esto va solo con el PR ya mergeado:
 
 - **Rama en origin:** la borra GitHub si el repo tiene "Automatically
   delete head branches" (Settings → General). Si no, el botón "Delete
