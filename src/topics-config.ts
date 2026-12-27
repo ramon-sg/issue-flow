@@ -23,15 +23,13 @@ export const DEFAULT_TOPICS: TopicsConfig = {
  * Writes a pattern as git matches it: `./` at the start is dropped, and a last `/` asks
  * for all that the folder holds. As written, both would match nothing without a word.
  * @param pattern - As written.
- * @returns It; null for what is no text, is empty, has spaces around it or backslashes,
- * or goes out of the repo.
+ * @returns It; null for what is no text, is empty or goes out of the repo.
  */
 function normalized(pattern: unknown): string | null {
-  if (typeof pattern !== "string" || pattern !== pattern.trim()) return null;
+  if (typeof pattern !== "string") return null;
   const written = pattern.replace(/^(?:\.\/)+/u, "").replace(/\/$/u, "/**");
 
   return written === "" ||
-    written.includes("\\") ||
     written.startsWith("/") ||
     written.split("/").includes("..")
     ? null
@@ -51,6 +49,16 @@ export function topicsSection(value: unknown, t: Messages): TopicsConfig {
   if (!isObject(value)) throw configError(t.config.mustBeObject("topics"));
   onlyKeys(value, ["decisionPaths"], "topics", t);
   const paths = value.decisionPaths ?? DEFAULT_TOPICS.decisionPaths;
+
+  const misspelled =
+    Array.isArray(paths) &&
+    paths.some(
+      (path) =>
+        typeof path === "string" &&
+        (path !== path.trim() || path.includes("\\")),
+    );
+
+  if (misspelled) throw configError(t.config.decisionPathsSpelling);
 
   const written = Array.isArray(paths) ? paths.map(normalized) : [null];
   const valid = written.filter((path) => path !== null);

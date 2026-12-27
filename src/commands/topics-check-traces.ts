@@ -13,9 +13,9 @@ import {
 import type { Checkout, Worked } from "../topics/check-rules.js";
 import { decisionsPath } from "../topics/decisions.js";
 import {
-  addedLines,
   changedFiles,
   contentOf,
+  diffLines,
   filesOf,
   pathsOf,
   type Range,
@@ -90,24 +90,34 @@ function knownPackages(range: Range, t: Messages): Set<string> {
 }
 
 /**
- * The `package.json` the branch started with. A broken one counts as empty, so that it
- * does not stop who fixes it.
+ * Tells whether a `package.json` cannot be read.
  * @param content - As it was, or null if it was not there.
- * @returns It, or null if it cannot be read.
+ * @returns True if it was there and is not JSON.
  * @throws What is not a JSON error.
  */
-function readable(content: string | null): string | null {
-  if (content === null) return null;
-
+function isBroken(content: string | null): boolean {
   try {
-    newDependencies(null, content);
+    if (content !== null) newDependencies(null, content);
 
-    return content;
+    return false;
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
 
-    return null;
+    return true;
   }
+}
+
+/**
+ * What a `package.json` the branch adds or changes gains. Of one that was broken nothing
+ * is new, not to stop who repairs it.
+ * @param before - As it was, or null if it was not there.
+ * @param now - As it is.
+ * @returns The names.
+ * @throws SyntaxError if it is not JSON now.
+ */
+function gained(before: string | null, now: string): string[] {
+  // NOTE: compared with itself, it is read even so: broken still, it is said.
+  return newDependencies(isBroken(before) ? now : before, now);
 }
 
 /**
@@ -134,7 +144,7 @@ function addedDependencies(
     if (now === null) continue;
 
     try {
-      for (const name of newDependencies(readable(old), now)) added.add(name);
+      for (const name of gained(old, now)) added.add(name);
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
       unread.push(t.topics.diff.badPackageJson(path, error.message));
@@ -186,7 +196,14 @@ function watchedPaths(range: Range, run: TopicsRun): string[] {
 
   if (patterns.size === 0) return [];
 
-  const specs = [...patterns].map((pattern) => `:(top,glob)${pattern}`);
+  // NOTE: a pattern of folders, such as `**/migrations`, means what they hold.
+  const specs = [...patterns]
+    .flatMap((pattern) =>
+      /[*?[]/u.test(pattern) && !pattern.endsWith("**")
+        ? [pattern, `${pattern}/**`]
+        : [pattern],
+    )
+    .map((pattern) => `:(top,glob)${pattern}`);
 
   return changedFiles(range, specs, t).map(({ path }) => path);
 }
@@ -246,8 +263,10 @@ function addedProblems(
     ...watchedPaths(range, run),
   ];
 
+  const { added, removed } = diffLines(root, base, range.committed, t);
+
   return [
-    ...shortcutProblems(addedLines(root, base, range.committed, t), t.topics),
+    ...shortcutProblems(added, t.topics, removed),
     ...unnamedByAll(ids, files.decisions, changes, t.topics),
   ];
 }

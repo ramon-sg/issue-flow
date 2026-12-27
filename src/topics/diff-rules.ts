@@ -7,6 +7,7 @@ import { type Shortcut, shortcutOf } from "@ramon-sg/eslint-plugin/shortcuts";
 import type { Messages } from "../messages/index.js";
 import { decisionsPath } from "./decisions.js";
 import type { AddedLine } from "./diff.js";
+import { callAt, explainedBelow, opensSkip } from "./skip-call.js";
 import { splitFrontmatter, withoutFences } from "./fields.js";
 import { DECISIONS_DIR, type Problem } from "./parse.js";
 
@@ -18,20 +19,8 @@ const DEPENDENCY_SECTIONS = [
   "optionalDependencies",
 ];
 
-/** A bound for a split skip that never closes. */
-const MAX_JOINED = 400;
-
-/** `shortcutOf` does not read a longer line. */
-const MAX_LINE = 10_000;
-
 /** A version that brings another package under the name it is given. */
 const ALIASED = /^npm:(@?[^@]+)/u;
-
-/** A string of one line. */
-const QUOTED = /(["'`])(?:\\.|(?!\1)[^\\])*\1/gu;
-
-/** Where a comment of JavaScript starts. */
-const COMMENT = /\/\/|\/\*/u;
 
 /** What the `Fuente` of a decision may start with to cite a file. */
 const CITING = /^(?:decidido|plan|diseño|código)\s+—/u;
@@ -42,8 +31,17 @@ const CONTINUATION = /^\s+\S/u;
 
 const BACKTICKED = /`([^`]+)`/gu;
 
-/** What a citation adds to a path: a commit, some lines or a heading. */
-const ANCHOR = /(?::\d+(?:[-:,]\d+)*|@[0-9a-f]{6,40}|#[^/]*)+$/u;
+/**
+ * What a citation adds to a path: a commit, some lines or a heading. No piece of it can
+ * be read in two ways, which would take forever on a long one.
+ */
+const ANCHOR = /(?:(?::\d+(?:[-,]\d+)*|@[0-9a-f]{6,40})+(?:#[^/]*)?|#[^/]*)$/u;
+
+/** A longer citation is no path, and is not looked into. */
+const MAX_CITATION = 1024;
+
+/** A call or an index, as code writes them: `arr[0].py`. */
+const CODE_BRACKET = /[\w)\]][([]/u;
 
 /** What is no path of this repo: a pattern, a package, a URL, a command. */
 const NOT_PATH = /[\s*?{}<>|$:…=,"']|^[@~/-]/u;
@@ -67,95 +65,37 @@ const KNOWN_NAME =
   /^(?:(?:package|package-lock|composer|deno|biome|turbo|vercel)\.json|(?:ts|js)config(?:\.[\w-]+)?\.json|\.[\w-]+rc\.(?:json|js|cjs))$/u;
 
 /**
- * Splits a line of JavaScript into its code and its comment.
- * @param line - One line of JavaScript or TypeScript.
- * @returns Both; strings are kept in the code.
+ * What tells a line from another, to know whether the diff only moved it. A split skip is
+ * its whole call, so an explained one that goes does not pay for one without a reason.
+ * @param lines - The lines of the diff.
+ * @param index - The line.
+ * @returns Its file and its text, without indentation.
  */
-function split(line: string): { code: string; comment: string } {
-  const masked = line.replaceAll(QUOTED, (text) => "_".repeat(text.length));
-  const start = COMMENT.exec(masked)?.index ?? line.length;
+function moveKey(lines: AddedLine[], index: number): string {
+  const { path, text } = lines[index] ?? { path: "", text: "" };
+  const said = opensSkip(text)
+    ? callAt(lines, index)
+        .lines.map((line) => line.text)
+        .join("\n")
+    : text.trim();
 
-  return { code: line.slice(0, start), comment: line.slice(start) };
-}
-
-/**
- * Counts how many parentheses a piece of code leaves open.
- * @param code - Without comments.
- * @returns Those opened minus those closed.
- */
-function unclosed(code: string): number {
-  const bare = code.replaceAll(QUOTED, "");
-
-  return bare.split("(").length - bare.split(")").length;
-}
-
-/**
- * The added lines that follow one without a gap, until its parentheses close.
- * @param lines - All the added lines.
- * @param start - The first one.
- * @returns Each split into code and comment, and whether they closed.
- */
-function call(
-  lines: AddedLine[],
-  start: number,
-): { parts: Array<ReturnType<typeof split>>; closed: boolean } {
-  const parts: Array<ReturnType<typeof split>> = [];
-  const { path, line } = lines[start] ?? { path: "", line: 0 };
-  let depth = 0;
-
-  for (const [offset, next] of lines
-    .slice(start, start + MAX_JOINED)
-    .entries()) {
-    if (next.path !== path || next.line !== line + offset) break;
-    const part = split(next.text);
-
-    parts.push(part);
-    depth += unclosed(part.code);
-    if (depth <= 0) return { parts, closed: true };
-  }
-
-  return { parts, closed: false };
-}
-
-/**
- * Tells whether a skip split over several lines says why: the whole call is a skip on a
- * condition with its reason, or one of its lines names an issue or a concession.
- * @param lines - All the added lines.
- * @param start - The one that opens the skip.
- * @returns True if it is no unexplained skip.
- */
-function explainedBelow(lines: AddedLine[], start: number): boolean {
-  const opening = split(lines[start]?.text ?? "").code.trimEnd();
-
-  if (!opening.endsWith(".skip(")) return false;
-
-  const { parts, closed } = call(lines, start);
-  const code = parts.map((part) => part.code.trim()).join(" ");
-
-  if (closed && code.length < MAX_LINE && shortcutOf(code) === null) {
-    return true;
-  }
-
-  // NOTE: each line goes back as a string of the skip, so what it names still counts.
-  return parts.some((part) => {
-    const said = `${part.code} ${part.comment}`.replaceAll(/["\\]/gu, "");
-    const asked = `${opening} "${said.slice(0, MAX_LINE - opening.length - ".. ".length)}"`;
-
-    return shortcutOf(asked) !== "skipped-test";
-  });
+  return `${path}\0${said}`;
 }
 
 /**
  * Rules 8 and 9: a TODO-like mark without its issue, a rule turned off and a test
- * skipped without saying why.
+ * skipped without saying why. A line the same file loses was only moved or reindented,
+ * and each removed one pays for one added.
  * @param lines - What the branch adds.
  * @param t - The messages of the topics.
+ * @param removed - What it takes out, with the numbers it had.
  * @returns One problem per line, with its file and number.
  * @example shortcutProblems([{ path: "a.py", line: 1, text: "x  # noqa" }], t)
  */
 export function shortcutProblems(
   lines: AddedLine[],
   t: Messages["topics"],
+  removed: AddedLine[] = [],
 ): Problem[] {
   const says: Record<Shortcut, string> = {
     todo: t.diff.todo,
@@ -163,13 +103,34 @@ export function shortcutProblems(
     "skipped-test": t.diff.skippedTest,
   };
 
-  return lines.flatMap((added, index) => {
-    const found = added.old ? null : shortcutOf(added.text);
+  const gone = new Map<string, number>();
 
-    return found === null ||
+  for (const index of removed.keys()) {
+    const key = moveKey(removed, index);
+
+    gone.set(key, (gone.get(key) ?? 0) + 1);
+  }
+
+  return lines.flatMap((added, index) => {
+    const found = shortcutOf(added.text);
+
+    if (
+      found === null ||
       (found === "skipped-test" && explainedBelow(lines, index))
-      ? []
-      : [{ place: `${added.path}:${added.line}`, text: says[found] }];
+    ) {
+      return [];
+    }
+
+    const key = moveKey(lines, index);
+    const left = gone.get(key) ?? 0;
+
+    if (left > 0) {
+      gone.set(key, left - 1);
+
+      return [];
+    }
+
+    return [{ place: `${added.path}:${added.line}`, text: says[found] }];
   });
 }
 
@@ -269,6 +230,25 @@ function folders(change: string): string[] {
 }
 
 /**
+ * Takes the HTML comments out of a text, in one pass however many are left open.
+ * @param text - What a person wrote.
+ * @returns It without them.
+ */
+function withoutComments(text: string): string {
+  let kept = "";
+  let from = 0;
+
+  for (;;) {
+    const start = text.indexOf("<!--", from);
+    const end = start === -1 ? -1 : text.indexOf("-->", start + "<!--".length);
+
+    if (end === -1) return kept + text.slice(from);
+    kept += text.slice(from, start);
+    from = end + "-->".length;
+  }
+}
+
+/**
  * Rule 10: what the decisions file must name and does not.
  * @param id - The id of the topic whose file it is.
  * @param decisions - The content of the file, or of those of every topic worked on.
@@ -285,9 +265,9 @@ export function unnamedChanges(
   t: Messages["topics"],
 ): Problem[] {
   // NOTE: code and comments say nothing to who reads, and the head is not the decisions.
-  const text = withoutFences(splitFrontmatter(decisions).body)
-    .join("\n")
-    .replaceAll(/<!--[\s\S]*?-->/gu, "");
+  const text = withoutComments(
+    withoutFences(splitFrontmatter(decisions).body).join("\n"),
+  );
 
   return changes
     .filter(
@@ -337,6 +317,8 @@ function citedPath(
   cited: string,
   exists: (path: string) => boolean,
 ): string | null {
+  if (cited.length > MAX_CITATION) return null;
+
   const bare = cited.trim().replace(ANCHOR, "");
   const path = posix
     .normalize(bare.startsWith("../") ? `${DECISIONS_DIR}/${bare}` : bare)
@@ -347,7 +329,12 @@ function citedPath(
   }
 
   if (!bare.includes("/")) {
-    return FILE_NAME.test(path) || KNOWN_NAME.test(path) ? path : null;
+    // NOTE: a repo with no file of the kind is not being quoted one: `db.sql`.
+    const kind = `*${path.slice(path.lastIndexOf("."))}`;
+    const file =
+      FILE_NAME.test(path) && !CODE_BRACKET.test(path) && exists(kind);
+
+    return KNOWN_NAME.test(path) || file ? path : null;
   }
 
   // NOTE: `origin/main` and `text/html` are no files: a folder of theirs would be there.
@@ -361,7 +348,8 @@ function citedPath(
  * and reads as a file is looked up.
  * @param id - The id of the topic.
  * @param decisions - The content of its decisions file.
- * @param exists - Answers for a path of the checked ref.
+ * @param exists - Answers for a path of the checked ref; `*.ext`, whether it has files
+ * of that extension.
  * @param t - The messages of the topics.
  * @returns One problem per missing file.
  * @example missingSources("server", text, (path) => path === "src/a.ts", messages("es").topics)

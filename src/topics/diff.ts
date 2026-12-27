@@ -13,8 +13,13 @@ export interface AddedLine {
   path: string;
   line: number;
   text: string;
-  /** Whether the same file loses this line: moved or reindented, it is nothing new. */
-  old?: boolean;
+}
+
+/** What the branch adds and takes out, line by line. */
+export interface DiffLines {
+  added: AddedLine[];
+  /** With the numbers they had when the branch started. */
+  removed: AddedLine[];
 }
 
 /** A file the branch adds or changes. */
@@ -68,11 +73,14 @@ const ATTR_FIELDS = 3;
 /** An escaped byte: three octal digits. */
 const OCTAL_LENGTH = 3;
 
+/** The exit code of a git that gives up. */
+const CANNOT_TELL = 128;
+
 /** How much of a file git looks at to call it binary. */
 const BINARY_PROBE = 8000;
 
 /** A hunk header: how many lines it takes out, where and how many it puts in. */
-const HUNK = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;
 
 /** An escape of a path git writes between quotes. */
 const ESCAPE = /\\([0-7]{3}|.)/gu;
@@ -147,6 +155,8 @@ function headerPath(written: string): string | null {
 interface Hunk {
   /** The number of the next line of the new file. */
   line: number;
+  /** The number of the next line of the old one. */
+  oldLine: number;
   removals: number;
   additions: number;
 }
@@ -163,7 +173,10 @@ function consume(hunk: Hunk, text: string): boolean {
   // NOTE: `GIT_DIFF_OPTS` asks for context even with `-U0`.
   const kept = hunk.additions > 0 && text.startsWith(" ");
 
-  if (taken || kept) hunk.removals -= 1;
+  if (taken || kept) {
+    hunk.removals -= 1;
+    hunk.oldLine += 1;
+  }
 
   if (put || kept) {
     hunk.additions -= 1;
@@ -174,32 +187,13 @@ function consume(hunk: Hunk, text: string): boolean {
 }
 
 /**
- * Marks the added lines that the same file loses: each removed one pays for one.
- * @param added - All the added lines.
- * @param removed - How many times each file loses a line, by path and trimmed text.
- * @returns The lines, the moved ones marked as old.
- */
-function paid(added: AddedLine[], removed: Map<string, number>): AddedLine[] {
-  return added.map((line) => {
-    const key = `${line.path}\0${line.text.trim()}`;
-    const left = removed.get(key) ?? 0;
-
-    if (left === 0) return line;
-    removed.set(key, left - 1);
-
-    return { ...line, old: true };
-  });
-}
-
-/**
- * Takes the added lines out of a patch.
+ * Takes the added and removed lines out of a patch.
  * @param patch - As `git diff -U0` writes it.
- * @returns Each one with its file and number.
+ * @returns Each one with its file, the new name of a moved one, and its number.
  */
-function patchLines(patch: string): AddedLine[] {
-  const added: AddedLine[] = [];
-  const removed = new Map<string, number>();
-  const hunk: Hunk = { line: 0, removals: 0, additions: 0 };
+function patchLines(patch: string): DiffLines {
+  const lines: DiffLines = { added: [], removed: [] };
+  const hunk: Hunk = { line: 0, oldLine: 0, removals: 0, additions: 0 };
   let path: string | null = null;
 
   for (const text of patch.split("\n")) {
@@ -208,11 +202,9 @@ function patchLines(patch: string): AddedLine[] {
       const written = text.slice(1).replace(/\r$/u, "");
 
       if (text.startsWith("+")) {
-        added.push({ path, line: hunk.line - 1, text: written });
+        lines.added.push({ path, line: hunk.line - 1, text: written });
       } else if (text.startsWith("-")) {
-        const key = `${path}\0${written.trim()}`;
-
-        removed.set(key, (removed.get(key) ?? 0) + 1);
+        lines.removed.push({ path, line: hunk.oldLine - 1, text: written });
       }
     } else if (text.startsWith("+++ ")) {
       path = headerPath(text.slice("+++ ".length));
@@ -220,14 +212,15 @@ function patchLines(patch: string): AddedLine[] {
       const head = HUNK.exec(text);
 
       if (head !== null) {
-        hunk.removals = Number(head[1] ?? 1);
-        hunk.line = Number(head[2]);
-        hunk.additions = Number(head[3] ?? 1);
+        hunk.oldLine = Number(head[1]);
+        hunk.removals = Number(head[2] ?? 1);
+        hunk.line = Number(head[3]);
+        hunk.additions = Number(head[4] ?? 1);
       }
     }
   }
 
-  return paid(added, removed);
+  return lines;
 }
 
 /**
@@ -285,27 +278,28 @@ function generated(root: string, paths: string[], t: Messages): Set<string> {
 /**
  * The lines the branch of the checkout adds since it started: not those of a moved file,
  * of a binary one, of Markdown nor of what is generated (lock files, snapshots, minified
- * files and what `.gitattributes` marks `linguist-generated`).
+ * files and what `.gitattributes` marks `linguist-generated`); and those it takes out.
  * @param root - The checkout.
  * @param base - The base branch.
  * @param committed - Whether to look only at HEAD, without what is on the disk.
  * @param t - The messages.
  * @returns The lines, in order within each file.
  * @throws GitReadError if git fails or there is no merge base.
- * @example addedLines("/repo", "main", true, messages("es"))[0]?.path
+ * @example diffLines("/repo", "main", true, messages("es")).added[0]?.path
  */
 // oxlint-disable-next-line eslint/max-params -- as changedPaths, with the messages last as everywhere here
-export function addedLines(
+export function diffLines(
   root: string,
   base: string,
   committed: boolean,
   t: Messages,
-): AddedLine[] {
+): DiffLines {
   const range = { root, committed, from: mergeBase(root, base, t) };
   const patch = read(root, diffArgs(range, ["-U0"]), t).toString();
   const loose = committed ? [] : untracked(root, t);
+  const changed = patchLines(patch);
   const lines = [
-    ...patchLines(patch),
+    ...changed.added,
     ...loose
       .filter((path) => !NOT_CODE.test(path))
       .flatMap((path) => fileLines(root, path, t)),
@@ -317,7 +311,10 @@ export function addedLines(
     t,
   );
 
-  return lines.filter(({ path }) => !skipped.has(path));
+  return {
+    added: lines.filter(({ path }) => !skipped.has(path)),
+    removed: changed.removed,
+  };
 }
 
 /**
@@ -473,7 +470,7 @@ export function pathsOf(
    * Tells whether git ignores a path, there or not.
    * @param path - From the root.
    * @returns True if the ignore files of the repo match it.
-   * @throws What is not a git error.
+   * @throws GitReadError if git fails in another way.
    */
   const ignored = (path: string): boolean => {
     const own = [...GLOBAL, "-c", "core.excludesFile=/dev/null"];
@@ -484,7 +481,9 @@ export function pathsOf(
       return read(root, query, t, { fine: [0, 1] }).length > 0;
     } catch (error) {
       // NOTE: it cannot tell, as of what is past a link: that is not reported.
-      if (!(error instanceof GitReadError)) throw error;
+      if (!(error instanceof GitReadError) || error.status !== CANNOT_TELL) {
+        throw error;
+      }
 
       return true;
     }
@@ -492,6 +491,9 @@ export function pathsOf(
 
   // NOTE: a file is often cited from the folder of its package, or by its name alone.
   return (path) =>
+    // NOTE: `*.ext` asks whether there are files of that extension.
+    (path.startsWith("*.") &&
+      files.some((file) => file.endsWith(path.slice(1)))) ||
     names.has(path) ||
     files.some((file) => file.endsWith(`/${path}`)) ||
     (!path.includes("/") && files.some((file) => basename(file) === path)) ||

@@ -2,7 +2,14 @@
 // adds, and the files its decisions cite. Literal shortcuts are built in parts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  chmodSync,
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import {
   missingSources,
@@ -130,6 +137,8 @@ test("rule 10: the decisions name what changes", () => {
 test("rule 11: a file cited as source exists", () => {
   const files = new Set(["src/cart.ts", "packages/a/src/x.ts", "docs/plan.md"]);
   const exists = (path) =>
+    path === "*.md" ||
+    path === "*.ts" ||
     [...files].some(
       (file) =>
         file === path ||
@@ -462,10 +471,10 @@ test("decisionPaths: ./ and a last / are normalised, spaces and backslashes are 
 
 test("rule 11: words of code in backticks are not files", () => {
   const repo = new Set(["src", "src/cart.ts", "app", "docs"]);
+  const extensions = new Set(["*.ts", "*.md", "*.tsx"]);
+  const exists = (path) => repo.has(path) || extensions.has(path);
   const missing = (source) =>
-    missingSources("x", sourced(source), (path) => repo.has(path), t).map(
-      ({ text }) => text,
-    );
+    missingSources("x", sourced(source), exists, t).map(({ text }) => text);
 
   for (const source of [
     "`process.env` y `res.json`, con `Node.js`",
@@ -539,13 +548,15 @@ test("rule 10: a path led by / or ./ names it, a dependency is not led by /", ()
   assert.ok(!named("GET /zod", "zod"));
 });
 
-test("rule 10: a package.json broken in main counts as empty, a deleted one is skipped", () => {
+test("rule 10: a package.json broken in main asks nothing, a deleted one is skipped", () => {
   const broken = "fixtures/broken/package.json";
   const s = sandbox({ [broken]: "{ nope" });
   commit(s, { [broken]: '{"name":"f"}' });
   fine(check(s));
   commit(s, { [broken]: '{"name":"f","dependencies":{"zod":"1"}}' });
-  fails(check(s), /zod/);
+  const r = check(s);
+  fine(r);
+  assert.equal(r.err, "");
   commit(s, { [broken]: null });
   fine(check(s));
 });
@@ -589,18 +600,23 @@ test("rule 8: an old shortcut only reindented is not new", () => {
   assert.equal(r.err.trim().split("\n").length, 3, r.err);
 });
 
-test("a line that only moved is not reported, and still closes a split skip", () => {
-  const moved = (line) => ({ ...line, old: true });
-  assert.deepEqual(shortcutProblems([moved(at(`// ${TODO}: old`))], t), []);
+test("a line that only moved is not reported, a split skip only if the whole call did", () => {
+  const old = `// ${TODO}: old`;
+  assert.deepEqual(shortcutProblems([at(old, 5)], t, [at(`  ${old}`, 1)]), []);
+  // Each removed line pays once, and only in its file.
+  assert.equal(shortcutProblems(block(old, old), t, [at(old)]).length, 1);
+  assert.equal(shortcutProblems([at(old)], t, [at(old, 1, "b.ts")]).length, 1);
 
-  const [open, condition, reason, close] = block(
-    `${SKIP}(`,
-    "  !x,",
-    '  "needs x",',
-    ");",
+  const call = (title) => [`${SKIP}(`, `  "${title}",`, "  () => {},", ");"];
+  const moved = call("a").map((line) => `  ${line}`);
+  assert.deepEqual(
+    shortcutProblems(block(...moved), t, block(...call("a"))),
+    [],
   );
-  const lines = [open, condition, moved(reason), moved(close)];
-  assert.deepEqual(shortcutProblems(lines, t), []);
+  assert.equal(
+    shortcutProblems(block(...call("b")), t, block(...call("a"))).length,
+    1,
+  );
 });
 
 test("the pathspec settings of the environment change nothing", () => {
@@ -616,4 +632,132 @@ test("the pathspec settings of the environment change nothing", () => {
     const r = s.cli(["topics", "check", "--committed", "--strict"], { env });
     assert.equal(r.err, plain.err, name);
   }
+});
+
+// Fix round 2.
+
+const skips = (lines, removed) =>
+  shortcutProblems(block(...lines), t, removed).length;
+
+test("a broken manifest in main asks nothing of who repairs it, the others are asked", () => {
+  const s = sandbox({ "package.json": "{\n<<<<<<< HEAD\n" });
+  commit(s, { "package.json": '{"dependencies":{"react":"1","zod":"1"}}' });
+  const r = check(s);
+  fine(r);
+  assert.equal(r.err, "");
+
+  commit(s, { "b/package.json": '{"dependencies":{"vite":"1"}}' });
+  fails(check(s), /vite/);
+});
+
+test("an explained skip that goes does not pay for a new one without a reason", () => {
+  const skip = (title, extra) =>
+    `${SKIP}(\n  "${title}",${extra}\n  () => {\n    a();\n  },\n);\n`;
+  const live = (title) =>
+    `test(\n  "${title}",\n  () => {\n    b();\n  },\n);\n`;
+  const s = sandbox({ "t/a.test.js": skip("old", " // #42") + live("other") });
+  commit(s, { "t/a.test.js": live("old") + skip("other", "") });
+  fails(check(s), /^t\/a\.test\.js:7: /m);
+});
+
+test("only a comment, or what is before the body, excuses a split skip", () => {
+  const call = (...body) => [
+    `${SKIP}(`,
+    '  "t",',
+    "  () => {",
+    ...body,
+    "  },",
+    ");",
+  ];
+  for (const body of [
+    '    css("#333333");',
+    '    await page.goto("/orders#1");',
+    '    expect(x).toBe("order #12");',
+    "    const a = `#42`;",
+    '    /* a */ css("#333333");',
+  ])
+    assert.equal(skips(call(body)), 1, body);
+  assert.equal(
+    skips([`${SKIP}(`, '  "t",', '  async () => page.goto("/a#1"),', ");"]),
+    1,
+  );
+  for (const body of ["    // #42", "    a(); /* see #42 */"])
+    assert.equal(skips(call(body)), 0, body);
+  assert.equal(skips([`${SKIP}(`, '  "t #42",', "  () => {},", ");"]), 0);
+
+  // A call that does not close takes nothing of what comes after it.
+  for (const after of ["// no", "other();"])
+    assert.equal(
+      skips([`  ${SKIP}(`, '    "t",', "  next(); // #42", `  ${after}`]),
+      1,
+    );
+});
+
+test("a watched folder written as a pattern watches what it holds", () => {
+  const s = sandbox({ ".agents/flow.json": flow(["**/migrations"]) });
+  commit(s, { "db/migrations/1.sql": "x\n" });
+  fails(check(s), /db\/migrations\/1\.sql/);
+});
+
+test("no text of a pull request makes the reading slow", () => {
+  const start = Date.now();
+  for (const cited of [`a.ts${":1".repeat(5000)}x`, `${"#".repeat(5000)}/`])
+    assert.deepEqual(
+      missingSources("x", sourced(`\`${cited}\``), () => false, t),
+      [],
+    );
+  unnamedChanges("x", "<!--".repeat(50_000), ["zod"], t);
+  assert.ok(Date.now() - start < 1000, `${Date.now() - start} ms`);
+});
+
+test("a bare name is a file only if the repo has files of its kind", () => {
+  const exists = (path) => path === "*.ts";
+  const missing = (file) =>
+    missingSources("x", sourced(`\`${file}\``), exists, t).length;
+  for (const word of ["db.sql", "user.md", "this.scss", "arr[0].ts", "f(a).ts"])
+    assert.equal(missing(word), 0, word);
+  assert.equal(missing("nope.ts"), 1);
+  assert.equal(missing("[id].ts"), 1);
+  assert.equal(missing("package.json"), 1);
+
+  const s = sandbox({ "src/a.ts": "1\n" });
+  const entry = decisions().replace(
+    "Ninguna.",
+    "### 1. A\n\n- Fuente: código — `db.sql`, `gone.ts`\n- Decidió: ana",
+  );
+  s.git(s.main, "rm", "-q", "src/a.ts");
+  commit(s, { [DECISIONS]: entry });
+  const r = check(s);
+  fails(r, /gone\.ts/);
+  assert.equal(r.err.trim().split("\n").length, 1, r.err);
+});
+
+test("decisionPaths says that spaces or backslashes are the problem", () => {
+  for (const bad of [" db/**", "db\\**"])
+    assert.throws(
+      () => parseConfig({ topics: { decisionPaths: [bad] } }),
+      /spaces.*\\/,
+      bad,
+    );
+});
+
+test("a check-ignore that fails is an error of git, not a file that is there", () => {
+  const s = sandbox();
+  commit(s, {
+    [DECISIONS]: decisions().replace(
+      "Ninguna.",
+      "### 1. A\n\n- Fuente: código — `src/nope.ts`\n- Decidió: ana",
+    ),
+  });
+  const bin = join(s.tmp, "broken-git");
+  const real = execFileSync("sh", ["-c", "command -v git"]).toString().trim();
+  write(
+    bin,
+    "git",
+    `#!/bin/sh\ncase " $* " in *" check-ignore "*) echo boom >&2; exit 3;; esac\nexec "${real}" "$@"\n`,
+  );
+  chmodSync(join(bin, "git"), 0o755);
+  const env = { PATH: `${bin}:${join(s.tmp, "bin")}` };
+  const r = s.cli(["topics", "check", "--committed", "--strict"], { env });
+  fails(r, /check-ignore/, /boom/);
 });

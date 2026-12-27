@@ -827,6 +827,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
   goingOn: (message: string): string =>
     `${message}; se sigue con los valores por defecto.`,
   config: {
+    decisionPathsSpelling:
+      '"topics.decisionPaths": un patrón no lleva espacios alrededor ni «\\», que no calzan con nada: quítalos y separa las carpetas con «/».',
     decisionPaths:
       '"topics.decisionPaths" debe ser una lista de patrones de rutas del repo, sin «/» al principio ni «..».',
     notJson: (path: string, detail: string): string =>

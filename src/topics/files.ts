@@ -20,7 +20,20 @@ export interface TopicFiles {
 }
 
 /** Git could not read what was asked. */
-export class GitReadError extends Error {}
+export class GitReadError extends Error {
+  /** The exit code of git, if it ran to its end. */
+  readonly status: number | null;
+
+  /**
+   * Keeps what git said and how it ended.
+   * @param message - What to say.
+   * @param status - Its exit code, if any.
+   */
+  constructor(message: string, status: number | null = null) {
+    super(message);
+    this.status = status;
+  }
+}
 
 /** A file to read; `id` is its blob in a ref, or its path on disk. */
 interface Entry {
@@ -84,7 +97,9 @@ export function read(
   if (run.status === null || !fine.includes(run.status)) {
     const why = run.error?.message ?? run.stderr.toString().trim();
 
-    throw new GitReadError(t.topics.list.gitFailed(args.join(" "), why));
+    const message = t.topics.list.gitFailed(args.join(" "), why);
+
+    throw new GitReadError(message, run.status);
   }
 
   return run.stdout;

@@ -754,6 +754,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
     `${command} is now apply: run 'issue-flow apply'. ${command} goes away in 0.4.0.`,
   goingOn: (message) => `${message}; going on with the defaults.`,
   config: {
+    decisionPathsSpelling:
+      '"topics.decisionPaths": a pattern takes no spaces around it nor "\\", which match nothing: drop them and part folders with "/".',
     decisionPaths:
       '"topics.decisionPaths" must be a list of path patterns of the repo, without a leading "/" or "..".',
     notJson: (path, detail) => `${path} is not valid JSON: ${detail}`,
