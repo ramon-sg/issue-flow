@@ -436,6 +436,27 @@ function stateObstacle(status: TopicStatus, t: Messages["topics"]): string[] {
 }
 
 /**
+ * Why a topic cannot be worked from this repo.
+ * @param id - The id of the topic.
+ * @param topics - Those of the base branch.
+ * @param repo - The main one, as `owner/repo`.
+ * @param t - What to say it with.
+ * @returns The reason, or nothing if it is of this repo or there is no such topic.
+ * @example foreignObstacles("connect-mac", topics, "acme/widgets", messages("es").topics)
+ */
+// oxlint-disable-next-line eslint/max-params -- the same four as `obstacles`
+export function foreignObstacles(
+  id: string,
+  topics: Topic[],
+  repo: string,
+  t: Messages["topics"],
+): string[] {
+  return topics
+    .filter((topic) => topic.id === id && isForeign(topic, repo))
+    .map((topic) => t.creatable.otherRepo(id, topic.repo ?? ""));
+}
+
+/**
  * Finds why the issue of a topic cannot be created: the guard against creating it twice,
  * too early or in the wrong repo.
  * @param id - The id of the topic.
@@ -468,9 +489,7 @@ export function obstacles(
   );
 
   return [
-    ...named
-      .filter((topic) => isForeign(topic, repo))
-      .map((topic) => t.creatable.otherRepo(id, topic.repo ?? "")),
+    ...foreignObstacles(id, named, repo, t),
     ...stateObstacle(status, t),
     ...(state.issuesCut ? [t.creatable.issuesCut] : []),
     ...state.parsed.problems

@@ -546,14 +546,15 @@ function langFlagOf(argv: string[]): string | undefined {
 }
 
 /**
- * Whether the words name a command whose failures go out as a block: `issue start` and
- * `pr worktree`.
+ * Whether the words name a command whose failures go out as a block: `issue start`,
+ * `topics start` and `pr worktree`.
  * @param words - The command's words.
- * @returns True for those two.
+ * @returns True for those three.
  */
 function isStartCommand(words: string[]): boolean {
   return (
     (words[0] === "issue" && words[1] === "start") ||
+    (words[0] === "topics" && words[1] === "start") ||
     (words[0] === "pr" && words[1] === "worktree")
   );
 }

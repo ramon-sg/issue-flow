@@ -80,6 +80,8 @@ import {
   type StartState,
 } from "../start-state.js";
 import { describeBranch, stepPlaceOf, summary } from "../start-summary.js";
+import { SLUG } from "../topics/parse.js";
+import { hasTopicLabel, ownTopicLine, topicOfIssue } from "../topics/status.js";
 import { runSetup } from "../worktree-steps.js";
 import { branchPr, type WorkState, workState } from "../work-state.js";
 
@@ -575,6 +577,21 @@ function liftForSession(state: StartState, lock: Lock): Lifted | null {
 }
 
 /**
+ * The name of the session on the phone: the id of the topic, only for an issue with the
+ * label of the topics that names one of this repo. The body is anyone's text and the name
+ * is an argument of a process, so nothing but a slug passes.
+ * @param state - The start.
+ * @returns The id, or null.
+ */
+function remoteControlOf(state: StartState): string | null {
+  if (!hasTopicLabel(state.labels)) return null;
+  const body = ownTopicLine(state.issue.body, state.options.repo);
+  const id = topicOfIssue(body);
+
+  return id !== null && SLUG.test(id) ? id : null;
+}
+
+/**
  * Opens Claude in the place, locking a worktree meanwhile, and then offers the cleanup.
  * Without `claude` or with `--no-launch`, says how to open it.
  * @param state - The start.
@@ -646,6 +663,7 @@ async function openSession(state: StartState): Promise<number> {
         prompt: promptFor(state, state.plan, false),
         color: issueColor(state.labels, options.config.colors)?.color ?? null,
         permissions,
+        remoteControl: remoteControlOf(state),
       },
       (text) => warn(out, text),
       out.t,

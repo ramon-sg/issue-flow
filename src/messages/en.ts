@@ -27,6 +27,7 @@ export const en: Messages = {
   issue-flow labels sync [--update] [--dry-run] [--json] [-R owner/repo]
   issue-flow topics list [<group>] [--json] [-R owner/repo]
   issue-flow topics creatable <id> [-R owner/repo]
+  issue-flow topics start <id> [--free] [-R owner/repo]
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
   issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<branch>...]
   issue-flow --version [--json]
@@ -74,7 +75,10 @@ run apply, with a warning, until 0.4.0.
 
 topics list shows the topics of docs/topics/ in the base branch of origin (it fetches it
 first) and where each one stands, from its issues and PRs; with a group, only its own.
-creatable says whether the issue of a topic can be created and, if not, why. concessions
+creatable says whether the issue of a topic can be created and, if not, why. start creates
+it if there is none (with /topics in the main checkout; it needs claude-repo-guard or --free)
+and starts it as issue start does, with Remote Control: on the phone the session is named
+after the topic. concessions
 shows the open concessions, and with --due those to take up now. check looks in this checkout
 at the shape of topics, decisions, concessions and stubs, and that the branch of a topic
 brings its decisions and pays what its PR closes; with --committed it reads HEAD and not the
@@ -173,11 +177,11 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
     prExpects: "pr expects worktree.",
     prNeedsNumber: "pr worktree needs one PR number.",
     topicsListArguments: "topics list takes at most one group.",
-    topicsNeedsId: "topics creatable needs the id of a topic.",
+    topicsNeedsId: (command) => `topics ${command} needs the id of a topic.`,
+    topicsBadId: (id) =>
+      `"${id}" is not the id of a topic: lowercase without accents, digits and hyphens.`,
     pullRequestNumber: (value) =>
       `--pull-request expects the number of a PR: ${value}`,
-    topicsNotYet: (command: string): string =>
-      `topics ${command} is not available yet.`,
     labelsExpects: "labels expects sync.",
     missingCommand: "missing the command.",
     unknownCommand: (words) => `unknown command: ${words.join(" ")}`,
@@ -890,6 +894,24 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       badPackageJson: (path: string, why: string): string =>
         `${path} is not valid JSON and its dependencies were not checked: ${why}`,
       tooLarge: (path: string): string => `${path} is too large to read.`,
+    },
+    start: {
+      several: (issues: string): string =>
+        `${issues}: close the extra ones and try again.`,
+      cutWithIssue: (issue: number): string =>
+        `GitHub did not give every issue and, besides #${issue}, the topic may have another open one: try again, or start it with "issue-flow issue start ${issue}".`,
+      needsHuman: (issue: number): string =>
+        `issue #${issue} has "needs-human": a person works on it and no agent starts it.`,
+      noGuard: (id: string): string =>
+        `to create the issue, Claude runs with nobody to answer its permission prompts, and this repo has no claude-repo-guard. Install it, or write "/topics ${id}" in a Claude session. If you accept that it runs without asking anything, use --free.`,
+      noClaude: (id: string): string =>
+        `claude is not in the PATH: install it, or create the issue with "/topics ${id}" from a session.`,
+      creating: (id: string): string =>
+        `Topic "${id}" has no issue: Claude creates it.`,
+      nothingCreated: (id: string, ended: string | null): string =>
+        `${ended === null ? "claude finished" : `claude failed (${ended})`} and there is no issue open for topic "${id}" (label "topic" and line "Tema:"). Before trying again, check on GitHub that none was left half made; if there is none, write "/topics ${id}" in a Claude session to see what holds it.`,
+      createdButFailed: (issue: number, ended: string, id: string): string =>
+        `claude created issue #${issue} and then failed (${ended}). Do not create another: check it and start it with "issue-flow topics start ${id}".`,
     },
     creatable: {
       issuesCut:

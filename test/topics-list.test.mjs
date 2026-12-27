@@ -494,9 +494,33 @@ test("bad usage exits 2", () => {
     ["concessions", "a"],
     ["list", "--due"],
     ["creatable", "list", "--json"],
-    ["start", "list"],
+    ["start"],
+    ["start", "a", "b"],
   ]) {
     assert.equal(topics(s, args).status, 2, args.join(" "));
   }
   assert.match(topics(s, ["nope", "--json"]).err, /topics expects/);
+});
+
+test("a topic line that names this repo, in any case, is a topic of this repo", () => {
+  const s = sandbox();
+  topicIssue(s, 12, "Acme/Widgets:list");
+
+  const r = topics(s, ["list"]);
+  const can = topics(s, ["creatable", "list"]);
+  const list = data(s).topics.find(({ id }) => id === "list");
+
+  assert.equal(r.status, 0, r.all);
+  assert.match(block(r.out, "list"), /with issue[\s\S]*Issue #12/);
+  assert.doesNotMatch(r.err, /#12/);
+  assert.equal(list.issue.number, 12);
+  assert.equal(can.status, 1, can.all);
+  assert.match(can.err, /#12/);
+});
+
+test("a topic line of this repo with an unknown id is warned as orphan", () => {
+  const s = sandbox();
+  topicIssue(s, 14, "acme/widgets:ghost");
+
+  assert.match(topics(s, ["list"]).err, /#14/);
 });

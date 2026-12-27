@@ -4,7 +4,8 @@
 // CLAUDE_CONFIG_DIR. FAKE_CLAUDE_MERGE=<n> marks that PR merged in FAKE_GH_WORLD, as if it
 // was merged during the session. It also logs the folder's .claude/settings.json and git
 // status; FAKE_CLAUDE_SETTINGS=<text> writes that file, as a session that edits it, and
-// FAKE_CLAUDE_WRITE=<path> with FAKE_CLAUDE_TEXT=<text> writes any file.
+// FAKE_CLAUDE_WRITE=<path> with FAKE_CLAUDE_TEXT=<text> writes any file. With
+// FAKE_CLAUDE_CREATE_ISSUE=<json>, a `-p "/topics …"` call adds that issue to FAKE_GH_WORLD.
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -64,6 +65,16 @@ if (session !== -1 && process.env.CLAUDE_CONFIG_DIR) {
     ),
     "",
   );
+}
+if (
+  process.env.FAKE_CLAUDE_CREATE_ISSUE &&
+  args[args.indexOf("-p") + 1]?.startsWith("/topics") &&
+  args.includes("-p")
+) {
+  const world = JSON.parse(readFileSync(process.env.FAKE_GH_WORLD, "utf8"));
+  const issue = JSON.parse(process.env.FAKE_CLAUDE_CREATE_ISSUE);
+  world.issues[issue.number] = issue;
+  writeFileSync(process.env.FAKE_GH_WORLD, JSON.stringify(world, null, 2));
 }
 if (process.env.FAKE_CLAUDE_MERGE && !args.includes("-p")) {
   const world = JSON.parse(readFileSync(process.env.FAKE_GH_WORLD, "utf8"));

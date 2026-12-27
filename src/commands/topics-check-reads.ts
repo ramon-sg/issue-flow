@@ -385,12 +385,7 @@ export async function doneTopics(
 
   if (read?.truncated) unread.push(t.check.issuesCut);
 
-  const issues = (read?.issues ?? []).map((issue) => ({
-    ...issue,
-    body: ownTopicLine(issue.body, repo),
-  }));
-
-  const statuses = topicStatuses(form.topics, issues, [], repo);
+  const statuses = topicStatuses(form.topics, read?.issues ?? [], [], repo);
 
   return new Set(
     [...statuses].filter(([, { state }]) => state === "done").map(([id]) => id),

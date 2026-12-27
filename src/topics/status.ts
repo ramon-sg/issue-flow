@@ -75,6 +75,16 @@ export function hasTopicLabel(names: string[]): boolean {
 }
 
 /**
+ * Whether the labels of an issue include the one no agent takes, in any case.
+ * @param names - The names of its labels.
+ * @returns True if only a person works on it.
+ * @example hasHumanLabel(["Needs-Human"]) // true
+ */
+export function hasHumanLabel(names: string[]): boolean {
+  return names.some((name) => name.toLowerCase() === HUMAN_LABEL);
+}
+
+/**
  * Shortens the topic line that names this repo too: it is a topic of this repo.
  * @param body - The body of an issue.
  * @param repo - This repo, as `owner/repo`.

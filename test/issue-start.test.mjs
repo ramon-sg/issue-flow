@@ -1458,3 +1458,62 @@ test("with start.prLanguage and runner.json, the title request runs pr edit with
     /`bun x --bun @ramon-sg\/github-rest@0\.6\.0 pr edit <pr> --title "…"`/,
   );
 });
+
+const TOPIC_BODY =
+  "Text.\n\n**Slug de rama**\n`odoo-refund-notice`\n\nTema: `connect-mac`";
+
+test("an issue of a topic opens with Remote Control, new and resumed, not in the -p call", () => {
+  const s = startSandbox();
+  s.issue(214, {
+    body: TOPIC_BODY,
+    labels: [{ name: "Topic" }, { name: "P1: urgent" }],
+  });
+
+  const first = s.run(["214", "--yes"]);
+  const [opened] = sessions(s);
+  const color = s.claudeCalls().find((call) => call.args.includes("-p"));
+  const second = s.run(["214", "--yes"]);
+  const [resumed] = sessions(s);
+
+  assert.equal(first.status, 0, first.all);
+  assert.deepEqual(opened.args.slice(0, 2), [
+    "--remote-control",
+    "connect-mac",
+  ]);
+  assert.ok(!color.args.includes("--remote-control"), color.args.join(" "));
+  assert.equal(second.status, 0, second.all);
+  assert.ok(resumed.args.includes("--resume"));
+  assert.deepEqual(resumed.args.slice(0, 2), [
+    "--remote-control",
+    "connect-mac",
+  ]);
+});
+
+for (const [why, extra] of [
+  ["without the topic label", { body: TOPIC_BODY }],
+  ["without a topic line", { labels: [{ name: "topic" }] }],
+  [
+    "with an id that is not a slug",
+    {
+      labels: [{ name: "topic" }],
+      body: TOPIC_BODY.replace("`connect-mac`", "`--dangerously`"),
+    },
+  ],
+  [
+    "with a topic of another repo",
+    {
+      labels: [{ name: "topic" }],
+      body: TOPIC_BODY.replace("`connect-mac`", "`acme/server:connect-mac`"),
+    },
+  ],
+]) {
+  test(`${why} there is no Remote Control`, () => {
+    const s = startSandbox();
+    s.issue(214, extra);
+
+    const r = s.run(["214", "--yes"]);
+
+    assert.equal(r.status, 0, r.all);
+    assert.ok(!sessions(s)[0].args.includes("--remote-control"));
+  });
+}

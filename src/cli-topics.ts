@@ -6,10 +6,12 @@ import {
   topicsCreatable,
   topicsList,
 } from "./commands/topics.js";
+import { topicsStart } from "./commands/topics-start.js";
 import { topicsCheck } from "./commands/topics-check.js";
 import { loadConfig } from "./config.js";
 import { type Output, UsageError } from "./output.js";
 import { repoOf } from "./repo-of.js";
+import { SLUG } from "./topics/parse.js";
 
 /** The commands of `topics`. */
 export const TOPICS_COMMANDS = [
@@ -52,6 +54,26 @@ function checkCommand(branches: string[], flags: Flags, out: Output): Command {
 }
 
 /**
+ * Reads what `topics start` was asked. The id ends as an argument of `claude`.
+ * @param rest - The positionals.
+ * @param flags - As parsed.
+ * @param out - Where to write.
+ * @returns The start to run.
+ * @throws UsageError without exactly one id, or if it is not a slug.
+ */
+function startCommand(rest: string[], flags: Flags, out: Output): Command {
+  const [id, ...extra] = rest;
+
+  if (id === undefined || extra.length > 0) {
+    throw new UsageError(out.t.cli.topicsNeedsId("start"));
+  }
+
+  if (!SLUG.test(id)) throw new UsageError(out.t.cli.topicsBadId(id));
+
+  return (run) => topicsStart(id, { free: flags.free ?? false }, run);
+}
+
+/**
  * Checks the arguments of a command.
  * @param sub - The word after `topics`.
  * @param rest - The positionals after it.
@@ -77,7 +99,7 @@ function commandOf(
       return (run) => topicsList(first ?? null, json, run);
     case "creatable":
       if (first === undefined || extra.length > 0) {
-        throw new UsageError(cli.topicsNeedsId);
+        throw new UsageError(cli.topicsNeedsId("creatable"));
       }
 
       return (run) => topicsCreatable(first, run);
@@ -90,7 +112,7 @@ function commandOf(
     case "check":
       return checkCommand(rest, flags, out);
     case "start":
-      throw new UsageError(cli.topicsNotYet(sub));
+      return startCommand(rest, flags, out);
     default:
       throw new UsageError(cli.groupExpects("topics", TOPICS_COMMANDS));
   }

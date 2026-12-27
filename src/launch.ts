@@ -178,6 +178,8 @@ export interface LaunchPlan {
   prompt: string;
   color: string | null;
   permissions: string[];
+  /** The name Remote Control gives the session on the phone, or null to leave it off. */
+  remoteControl: string | null;
 }
 
 /**
@@ -192,7 +194,8 @@ function runClaude(cwd: string, args: string[]): void {
 /**
  * Opens Claude: resumes the branch's saved session or creates one with its name, its color
  * and the prompt. The color is set first with a `claude -p "/color …"` on the new session,
- * because a session only takes it from a command.
+ * because a session only takes it from a command. Remote Control goes to the session the
+ * person sees, new or resumed, never to that `-p` call.
  * @param plan - Where, which branch and with what.
  * @param warn - Where a warning goes.
  * @param t - The messages, for the warning.
@@ -203,14 +206,16 @@ export function launchSession(
   warn: (text: string) => void,
   t: Messages,
 ): void {
+  const interactive = [
+    ...(plan.remoteControl === null
+      ? []
+      : ["--remote-control", plan.remoteControl]),
+    ...plan.permissions,
+  ];
+
   const saved = savedSession(plan.commonDir, plan.branch);
   if (saved !== null) {
-    runClaude(plan.workDir, [
-      ...plan.permissions,
-      "--resume",
-      saved,
-      plan.prompt,
-    ]);
+    runClaude(plan.workDir, [...interactive, "--resume", saved, plan.prompt]);
 
     return;
   }
@@ -234,10 +239,10 @@ export function launchSession(
   }
 
   if (sessionExists(id)) {
-    runClaude(plan.workDir, [...plan.permissions, "--resume", id, plan.prompt]);
+    runClaude(plan.workDir, [...interactive, "--resume", id, plan.prompt]);
   } else {
     runClaude(plan.workDir, [
-      ...plan.permissions,
+      ...interactive,
       "--session-id",
       id,
       "-n",
