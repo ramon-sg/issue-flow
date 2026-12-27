@@ -215,6 +215,7 @@ issue-flow topics start <id> [--free]         # crea la issue si falta y la empi
 issue-flow topics concessions [--due] [--json] # lo entregado a medias; con --due, lo que ya toca retomar
 issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<rama>...]
 issue-flow topics setup [--dry-run] [--json]  # deja el repo listo para los temas
+issue-flow topics register [--dry-run]        # anota dónde está el repo en este equipo
 issue-flow pr mark ready|blocked|clear        # la marca del PR que espera a la persona
 ```
 
@@ -238,6 +239,20 @@ Con el ejecutor y la versión de `.agents/runner.json` (sin él, corre antes `ap
 | El `pre-push` del repo         | Una línea al final, que revisa la rama actual con `topics check --committed`         | Se agrega una sola vez                    |
 
 El `pre-push` es el de `core.hooksPath` si está dentro del repo; si no, `.husky/pre-push` (también con husky 9, que apunta git a `.husky/_`). No crea ningún hook: sin él quedan `pr mark ready` y la CI. Un hook que puede salir antes de su final (un `exec` que corre un comando, o un `exit` cuyo estado no es un número de 1 a 255), que termina a la mitad de un comando, que no es de `sh` o que tiene finales de línea CRLF no se toca, y se dice qué hacer. También avisa si git va a ignorar el hook porque no es ejecutable. La línea empieza con `[ $? -eq 0 ] || exit 1;` para que el fallo del último comando siga frenando el push. No sobrescribe nada, rechaza enlaces simbólicos y sale con 1 si no puede. `--json` da `{ changes, kept, written }`, en inglés.
+
+### Dónde está cada repo: `topics register`
+
+```sh
+issue-flow topics register [--dry-run]
+```
+
+Córrelo en el checkout de cada repo que tenga temas. Anota la ruta del checkout principal (aunque lo corras en un worktree) en `~/.config/agent-kitchen/board.json`, o bajo `XDG_CONFIG_HOME` si es una ruta absoluta. El repo sale de su `origin`, no de `-R` ni de `GH_REPO`. El archivo es de cada equipo:
+
+```json
+{ "repos": { "acme/widgets": { "path": "~/Projects/widgets" } } }
+```
+
+Solo escribe `repos.<dueño/nombre>.path` (con `~/` si está bajo tu carpeta personal); el resto del archivo queda igual, y si es un enlace simbólico se escribe en su destino. Si la ruta cambió, la reemplaza y dice cuál había. Un archivo que no es un objeto JSON no se toca, y sale con 1. `--dry-run` no escribe, y en una sesión en la nube tampoco.
 
 ### Un grupo de ejemplo
 

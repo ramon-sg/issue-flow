@@ -32,6 +32,7 @@ export const en: Messages = {
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
   issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<branch>...]
   issue-flow topics setup [--dry-run] [--json]
+  issue-flow topics register [--dry-run]
   issue-flow --version [--json]
 
 On any command: [--lang es|en] picks the language of the messages (Spanish by default;
@@ -84,6 +85,10 @@ topics setup leaves a checkout ready for topics with the runner and version of
 .agents/runner.json: docs/topics/README.md, .github/workflows/topics.yml and a line at the end
 of the repo's pre-push (the one of core.hooksPath if it is inside, or .husky/pre-push; it
 creates no hook). It overwrites nothing and says what it leaves; --dry-run writes nothing.
+
+topics register notes where the main checkout of this repo is in this computer, in
+~/.config/agent-kitchen/board.json (or under XDG_CONFIG_HOME), taking the repo from its origin.
+It changes nothing else of the file; --dry-run writes nothing, and in the cloud neither.
 
 topics list shows the topics of docs/topics/ in the base branch of origin (it fetches it
 first) and where each one stands, from its issues and PRs; with a group, only its own.
@@ -879,6 +884,58 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       noCheckout: "run topics setup inside a checkout of the repo.",
       link: (path: string): string =>
         `${path} is a symbolic link: nothing is written through it.`,
+    },
+    register: {
+      cloud:
+        "this is a cloud session: there is no computer to note a checkout in, nothing written.",
+      registered: (repo: string, path: string, was: string | null): string =>
+        `${repo}: registered at ${path}${was === null ? "" : ` (it was at ${was})`}.`,
+      would: (
+        repo: string,
+        path: string,
+        was: string | null,
+        file: string,
+      ): string =>
+        `${repo}: would be registered at ${path} in ${file}${was === null ? "" : ` (now at ${was})`}.`,
+      already: (repo: string, path: string): string =>
+        `${repo}: already registered at ${path}.`,
+      noCheckout: "run topics register inside a checkout of the repo.",
+      noOrigin: (root: string): string =>
+        `${root} has no GitHub origin: there is no repo to register.`,
+      busy: (lock: string): string =>
+        `another topics register holds the lock, nothing written. If none is running, delete the folder ${lock} and try again.`,
+    },
+    board: {
+      unreadable: (file: string, reason: string): string =>
+        `${file} cannot be read: ${reason}`,
+      unwritable: (file: string, reason: string): string =>
+        `${file} cannot be written: ${reason}`,
+      notJson: (file: string): string =>
+        `${file} is not valid JSON, left as it is: fix it.`,
+      notObject: (file: string): string =>
+        `${file} is not a JSON object, left as it is: fix it.`,
+      reposNotObject: (file: string): string =>
+        `"repos" of ${file} is not an object, left as it is: fix it.`,
+      entryNotObject: (file: string, repo: string): string =>
+        `"repos"."${repo}" of ${file} is not an object, left as it is: fix it.`,
+      missing: {
+        broken: (repo: string, why: string): string =>
+          `the checkout of ${repo} is unknown: ${why} Then run "issue-flow topics register" in that checkout.`,
+        notRegistered: (repo: string, file: string): string =>
+          `${repo} is not registered in ${file}: run "issue-flow topics register" in its checkout.`,
+        relative: (repo: string, path: string): string =>
+          `the path of ${repo} is relative (${path}): run "issue-flow topics register" in its checkout.`,
+        gone: (repo: string, path: string): string =>
+          `the checkout of ${repo} is not there (${path}): run "issue-flow topics register" in it, wherever it is now.`,
+        notCheckout: (repo: string, path: string): string =>
+          `${path} is not the main checkout of ${repo}: run "issue-flow topics register" in that checkout.`,
+        otherOrigin: (
+          repo: string,
+          path: string,
+          origin: string | null,
+        ): string =>
+          `the origin of ${path} is ${origin ?? "not on GitHub"}, not ${repo}: run "issue-flow topics register" in the checkout of ${repo}.`,
+      },
     },
     list: {
       state: {
