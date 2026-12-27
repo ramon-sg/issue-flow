@@ -28,7 +28,7 @@ export const en: Messages = {
   issue-flow topics list [<group>] [--json] [-R owner/repo]
   issue-flow topics creatable <id> [-R owner/repo]
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
-  issue-flow topics check [--strict] [--committed] [--pull-request <n>]
+  issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<branch>...]
   issue-flow --version [--json]
 
 On any command: [--lang es|en] picks the language of the messages (Spanish by default;
@@ -75,7 +75,11 @@ run apply, with a warning, until 0.4.0.
 topics list shows the topics of docs/topics/ in the base branch of origin (it fetches it
 first) and where each one stands, from its issues and PRs; with a group, only its own.
 creatable says whether the issue of a topic can be created and, if not, why. concessions
-shows the open concessions, and with --due those to take up now. check is not available yet.
+shows the open concessions, and with --due those to take up now. check looks in this checkout
+at the shape of topics, decisions, concessions and stubs, and that the branch of a topic
+brings its decisions and pays what its PR closes; with --committed it reads HEAD and not the
+disk, and with --strict (CI) it fails if it cannot read git or GitHub. Without a branch it
+takes the current one.
 
 labels sync makes in GitHub the labels the flow wants ("labels" in .agents/flow.json: the
 issue types and P1 to P4 by default) that the repo lacks. Names ignore case and are never
@@ -170,6 +174,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
     prNeedsNumber: "pr worktree needs one PR number.",
     topicsListArguments: "topics list takes at most one group.",
     topicsNeedsId: "topics creatable needs the id of a topic.",
+    pullRequestNumber: (value) =>
+      `--pull-request expects the number of a PR: ${value}`,
     topicsNotYet: (command: string): string =>
       `topics ${command} is not available yet.`,
     labelsExpects: "labels expects sync.",
@@ -829,6 +835,34 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       fetchFailed: (base: string): string => `could not fetch origin/${base}`,
       gitFailed: (command: string, why: string): string =>
         `«git ${command}» failed: ${why}`,
+    },
+    check: {
+      shallow: (base) =>
+        `the clone is shallow and does not have where the branch starts from origin/${base}: in actions/checkout use "fetch-depth: 0" (or run "git fetch --unshallow").`,
+      noMergeBase: (base, why) =>
+        `there is no commit in common with origin/${base}. ${why}`,
+      gitUnread: (why) => `could not check against the base branch: ${why}`,
+      githubUnread: (why) =>
+        `GitHub did not answer and what depends on it was not checked: ${why}`,
+      issuesCut:
+        "GitHub returned an incomplete list of issues: a stub to connect may be missed.",
+      noBranch:
+        "HEAD is not on a branch: pass it as an argument (topics check <branch>).",
+      noPr: (pr) => `PR #${pr} does not exist.`,
+      noTopicLine: (label) =>
+        `has the label "${label}" and does not say its topic: add the line "Tema: \`<id>\`" at the end.`,
+      foreignTopic: (issue, topic) =>
+        `issue #${issue} is of the topic ${topic}, of another main repo: its decisions are not checked yet.`,
+      noDecisions: (issue, id) =>
+        `missing: issue #${issue} is the topic "${id}", and every topic leaves its decisions even if it took none ("Ninguna.").`,
+      oldDecisions: (issue) =>
+        `the branch does not change it: update it with what issue #${issue} and the PR did.`,
+      connectStub: (consumer, provider) =>
+        `"${consumer}" and "${provider}" are both done with this PR: connect them and delete this stub.`,
+      payConcession: (topic) =>
+        `it waited for the topic "${topic}", which this PR closes: pay it ("status: paid") or give "Se retoma" another condition, with its reason.`,
+      removedConcession: (topic) =>
+        `it was deleted and waited for the topic "${topic}", which this PR closes: restore it and mark it "status: paid", or give it another condition.`,
     },
     creatable: {
       issuesCut:

@@ -6,6 +6,7 @@ import {
   topicsCreatable,
   topicsList,
 } from "./commands/topics.js";
+import { topicsCheck } from "./commands/topics-check.js";
 import { loadConfig } from "./config.js";
 import { type Output, UsageError } from "./output.js";
 import { repoOf } from "./repo-of.js";
@@ -19,8 +20,36 @@ export const TOPICS_COMMANDS = [
   "start",
 ];
 
+/** The number of a PR. */
+const POSITIVE = /^[1-9]\d*$/u;
+
 /** What a command does with its arguments once they fit. */
 type Command = (run: TopicsRun) => Promise<number>;
+
+/**
+ * Reads what `topics check` was asked.
+ * @param branches - The positionals.
+ * @param flags - As parsed.
+ * @param out - Where to write.
+ * @returns The check to run.
+ * @throws UsageError if `--pull-request` is not a number.
+ */
+function checkCommand(branches: string[], flags: Flags, out: Output): Command {
+  const number = flags["pull-request"];
+
+  if (number !== undefined && !POSITIVE.test(number)) {
+    throw new UsageError(out.t.cli.pullRequestNumber(number));
+  }
+
+  const options = {
+    committed: flags.committed ?? false,
+    strict: flags.strict ?? false,
+    pullRequest: number === undefined ? null : Number(number),
+    branches,
+  };
+
+  return (run) => topicsCheck(options, run);
+}
 
 /**
  * Checks the arguments of a command.
@@ -59,6 +88,7 @@ function commandOf(
 
       return (run) => topicsConcessions({ due: flags.due ?? false, json }, run);
     case "check":
+      return checkCommand(rest, flags, out);
     case "start":
       throw new UsageError(cli.topicsNotYet(sub));
     default:

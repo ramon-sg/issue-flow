@@ -494,7 +494,6 @@ test("bad usage exits 2", () => {
     ["concessions", "a"],
     ["list", "--due"],
     ["creatable", "list", "--json"],
-    ["check"],
     ["start", "list"],
   ]) {
     assert.equal(topics(s, args).status, 2, args.join(" "));

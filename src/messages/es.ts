@@ -38,7 +38,7 @@ export const es = {
   issue-flow topics list [<grupo>] [--json] [-R owner/repo]
   issue-flow topics creatable <id> [-R owner/repo]
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
-  issue-flow topics check [--strict] [--committed] [--pull-request <n>]
+  issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<rama>...]
   issue-flow --version [--json]
 
 En cualquier comando: [--lang es|en] elige el idioma de los mensajes (español por defecto;
@@ -85,7 +85,10 @@ init y upgrade todavía ejecutan apply, con una advertencia, hasta la 0.4.0.
 topics list muestra los temas de docs/topics/ en la rama base de origin (la trae antes) y en
 qué está cada uno según sus issues y PRs; con un grupo, solo los suyos. creatable dice si se
 puede crear la issue de un tema y, si no, por qué. concessions muestra las concesiones
-abiertas, y con --due las que ya toca retomar. check todavía no está disponible.
+abiertas, y con --due las que ya toca retomar. check revisa en este checkout la forma de temas,
+decisiones, concesiones y stubs, y que la rama de un tema traiga sus decisiones y pague lo
+que su PR cierra; con --committed lee HEAD y no el disco, y con --strict (la CI) falla si no
+puede leer git o GitHub. Sin rama usa la actual.
 
 labels sync crea en GitHub las etiquetas que el flujo quiere ("labels" en .agents/flow.json:
 los tipos de issue y P1 a P4 por defecto) que le faltan al repo. Los nombres no distinguen
@@ -185,6 +188,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
     prNeedsNumber: "pr worktree necesita un número de PR.",
     topicsListArguments: "topics list lleva como mucho un grupo.",
     topicsNeedsId: "topics creatable necesita el id de un tema.",
+    pullRequestNumber: (value: string): string =>
+      `--pull-request espera el número de un PR: ${value}`,
     topicsNotYet: (command: string): string =>
       `topics ${command} todavía no está disponible.`,
     labelsExpects: "labels espera sync.",
@@ -925,6 +930,35 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       fetchFailed: (base: string): string => `no se pudo traer origin/${base}`,
       gitFailed: (command: string, why: string): string =>
         `falló «git ${command}»: ${why}`,
+    },
+    check: {
+      shallow: (base: string): string =>
+        `el clon es superficial y no tiene de dónde sale la rama respecto de origin/${base}: en actions/checkout usa «fetch-depth: 0» (o corre «git fetch --unshallow»).`,
+      noMergeBase: (base: string, why: string): string =>
+        `no hay un commit común con origin/${base}. ${why}`,
+      gitUnread: (why: string): string =>
+        `no se pudo revisar contra la rama base: ${why}`,
+      githubUnread: (why: string): string =>
+        `GitHub no respondió y no se revisó lo que depende de él: ${why}`,
+      issuesCut:
+        "GitHub devolvió una lista incompleta de issues: un stub por conectar podría no verse.",
+      noBranch:
+        "HEAD no está en una rama: pásala como argumento (topics check <rama>).",
+      noPr: (pr: number): string => `el PR #${pr} no existe.`,
+      noTopicLine: (label: string): string =>
+        `lleva el label «${label}» y no dice su tema: súmale al final la línea «Tema: \`<id>\`».`,
+      foreignTopic: (issue: number, topic: string): string =>
+        `la issue #${issue} es del tema ${topic}, de otro repo principal: sus decisiones no se revisan todavía.`,
+      noDecisions: (issue: number, id: string): string =>
+        `falta: la issue #${issue} es el tema «${id}», y todo tema deja sus decisiones aunque no haya tomado ninguna («Ninguna.»).`,
+      oldDecisions: (issue: number): string =>
+        `la rama no lo cambia: actualízalo con lo de la issue #${issue} y el PR.`,
+      connectStub: (consumer: string, provider: string): string =>
+        `«${consumer}» y «${provider}» quedan hechos con este PR: conéctalos y borra este stub.`,
+      payConcession: (topic: string): string =>
+        `esperaba el tema «${topic}», que este PR cierra: págala («status: paid») o ponle otra condición en «Se retoma», con su motivo.`,
+      removedConcession: (topic: string): string =>
+        `se borró y esperaba el tema «${topic}», que este PR cierra: restáurala y márcala «status: paid», o ponle otra condición.`,
     },
     creatable: {
       issuesCut:

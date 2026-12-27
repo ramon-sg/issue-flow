@@ -207,6 +207,70 @@ function readMarks(
 }
 
 /**
+ * Finds where the branch of the checkout started: its merge base with the base branch of
+ * origin.
+ * @param root - The checkout.
+ * @param base - The base branch.
+ * @param t - The messages.
+ * @returns The commit.
+ * @throws GitReadError without one; in a shallow clone it says how to get the history.
+ * @example mergeBase("/repo", "main", messages("es"))
+ */
+export function mergeBase(root: string, base: string, t: Messages): string {
+  try {
+    const args = ["merge-base", `refs/remotes/origin/${base}`, "HEAD"];
+
+    return read(root, args, t).toString().trim();
+  } catch (error) {
+    const args = ["rev-parse", "--is-shallow-repository"];
+
+    if (!(error instanceof GitReadError)) throw error;
+
+    const shallow = read(root, args, t).toString().trim() === "true";
+    const { check } = t.topics;
+
+    // NOTE: with no common commit, `merge-base` fails without saying why.
+    throw new GitReadError(
+      shallow ? check.shallow(base) : check.noMergeBase(base, error.message),
+    );
+  }
+}
+
+/**
+ * Lists what the branch of the checkout adds, changes or deletes since it started. A
+ * rename counts as both paths.
+ * @param root - The checkout.
+ * @param base - The base branch.
+ * @param committed - Whether to look only at HEAD, without what is on the disk.
+ * @param t - The messages.
+ * @returns The paths from the root.
+ * @throws GitReadError if git fails or there is no merge base.
+ * @example changedPaths("/repo", "main", true, messages("es")).has("src/api.ts")
+ */
+// oxlint-disable-next-line eslint/max-params -- the signature the check calls, with the messages last as everywhere here
+export function changedPaths(
+  root: string,
+  base: string,
+  committed: boolean,
+  t: Messages,
+): Set<string> {
+  const from = mergeBase(root, base, t);
+  const diff = ["diff", "-z", "--name-only", "--no-renames", from];
+  const runs = committed
+    ? [[...diff, "HEAD", "--"]]
+    : [
+        [...diff, "--"],
+        ["ls-files", "-z", "--others", "--exclude-standard"],
+      ];
+
+  return new Set(
+    runs
+      .flatMap((args) => read(root, args, t).toString().split("\0"))
+      .filter((path) => path !== ""),
+  );
+}
+
+/**
  * Reads everything the topics need.
  * @param root - The repo's root.
  * @param ref - The ref to read, or null to read the disk.
