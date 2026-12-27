@@ -299,6 +299,10 @@ test("schema.json has the same keys and defaults as the code", async () => {
     DEFAULT_CONFIG.plans.dirs,
   );
   assert.deepEqual(props.colors.default, DEFAULT_CONFIG.colors);
+  assert.deepEqual(
+    props.topics.properties.decisionPaths.default,
+    DEFAULT_CONFIG.topics.decisionPaths,
+  );
   assert.deepEqual(props.colors.additionalProperties.enum, SESSION_COLORS);
   assert.deepEqual(props.labels.default, DEFAULT_CONFIG.labels);
 });
@@ -323,4 +327,23 @@ test("start.prTitle and start.prLanguage: off by default, any non-empty text whe
     () => parseConfig({ start: { prTitel: "x" } }),
     /start\.prTitel/,
   );
+});
+
+test("topics.decisionPaths: migrations and CI workflows by default, a list of relative patterns", () => {
+  assert.deepEqual(DEFAULT_CONFIG.topics.decisionPaths, [
+    "**/migrations/**",
+    ".github/workflows/**",
+  ]);
+  assert.deepEqual(parseConfig({ topics: {} }).topics, DEFAULT_CONFIG.topics);
+  assert.deepEqual(
+    parseConfig({ topics: { decisionPaths: [] } }).topics.decisionPaths,
+    [],
+  );
+  for (const decisionPaths of ["a", [1], [""], ["/a"], ["../a"]])
+    assert.throws(
+      () => parseConfig({ topics: { decisionPaths } }),
+      /topics\.decisionPaths/,
+    );
+  assert.throws(() => parseConfig({ topics: { paths: [] } }), /topics\.paths/);
+  assert.throws(() => parseConfig({ topics: [] }), /topics/);
 });

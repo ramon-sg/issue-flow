@@ -749,6 +749,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
     `${command} is now apply: run 'issue-flow apply'. ${command} goes away in 0.4.0.`,
   goingOn: (message) => `${message}; going on with the defaults.`,
   config: {
+    decisionPaths:
+      '"topics.decisionPaths" must be a list of path patterns of the repo, without a leading "/" or "..".',
     notJson: (path, detail) => `${path} is not valid JSON: ${detail}`,
     notJsonObject: (path) => `${path} must be a JSON object.`,
     unknownKey: (key, known) => `unknown key "${key}". Known: ${known}.`,
@@ -875,6 +877,19 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `it waited for the topic "${topic}", which this PR closes: pay it ("status: paid") or give "Se retoma" another condition, with its reason.`,
       removedConcession: (topic) =>
         `it was deleted and waited for the topic "${topic}", which this PR closes: restore it and mark it "status: paid", or give it another condition. If you renamed it, keep the old name or mark it paid.`,
+    },
+    diff: {
+      todo: 'leaves a task without its issue: write it beside it, as "(#12)", or its concession.',
+      disabledRule: 'turns a rule off without saying why: add " -- <reason>".',
+      skippedTest:
+        "skips a test without saying why: add its issue or its concession.",
+      unnamed: (name: string): string =>
+        `does not name "${name}", which the branch adds or changes: write it in backticks (a path also counts by its folder, ending in "/").`,
+      missingSource: (path: string): string =>
+        `a decision cites "${path}" as its source and there is no such file: fix the path.`,
+      badPackageJson: (path: string, why: string): string =>
+        `${path} is not valid JSON and its dependencies were not checked: ${why}`,
+      tooLarge: (path: string): string => `${path} is too large to read.`,
     },
     creatable: {
       issuesCut:

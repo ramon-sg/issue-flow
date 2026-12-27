@@ -330,6 +330,23 @@
       "description": "Whether the final messages draw Kuro, the mascot, beside the text. Set to false for plain text.",
       "type": "boolean",
       "default": true
+    },
+    "topics": {
+      "description": "How `issue-flow topics check` checks the topics.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "decisionPaths": {
+          "description": "Glob patterns of the paths whose changes in the branch of a topic its decisions file has to name. An empty list turns this off. Read from the checkout being checked (HEAD with --committed), not from the main checkout.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/]"
+          },
+          "default": ["**/migrations/**", ".github/workflows/**"]
+        }
+      }
     }
   },
   "$defs": {

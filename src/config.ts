@@ -15,6 +15,11 @@ import {
   text,
 } from "./config-base.js";
 import { type Messages, messages } from "./messages/index.js";
+import {
+  DEFAULT_TOPICS,
+  type TopicsConfig,
+  topicsSection,
+} from "./topics-config.js";
 import { type WorktreesConfig, worktreesSection } from "./worktree-config.js";
 
 /** Who proposes a branch name when the issue has none: Claude, or the title's slug. */
@@ -61,6 +66,7 @@ export interface FlowConfig {
   labels: Record<string, LabelSpec>;
   /** Whether the final messages draw Kuro beside the text. */
   art: boolean;
+  topics: TopicsConfig;
 }
 
 /** The defaults, the same rules older repos already follow. */
@@ -139,6 +145,7 @@ export const DEFAULT_CONFIG: FlowConfig = {
     "P4: low": { color: "BFDADC", description: "Nice-to-have" },
   },
   art: true,
+  topics: DEFAULT_TOPICS,
 };
 
 /** The colors a Claude session takes with `/color`. */
@@ -428,6 +435,7 @@ export function parseConfig(
       "colors",
       "labels",
       "art",
+      "topics",
     ],
     "",
     t,
@@ -445,6 +453,7 @@ export function parseConfig(
     colors: colorsSection(raw.colors, t),
     labels: labelsSection(raw.labels, t),
     art: artSection(raw.art, t),
+    topics: topicsSection(raw.topics, t),
   };
 }
 

@@ -37,6 +37,7 @@ import {
   workedTopics,
   worksOf,
 } from "./topics-check-reads.js";
+import { traceProblems } from "./topics-check-traces.js";
 import { today, type TopicsRun } from "./topics.js";
 import { baseBranch } from "./worktree.js";
 
@@ -165,6 +166,10 @@ async function branchProblems(
     ...decisionsBrought(worked, checkout, t),
     ...stubsLeft(form.stubs, closing, done, t),
     ...concessionsOwed(closed, form, checkout, t),
+    ...traceProblems(worked, checkout, run, {
+      committed: options.committed,
+      unread,
+    }),
   ];
 }
 

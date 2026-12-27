@@ -339,6 +339,7 @@ Todo es opcional; sin el archivo valen los valores por defecto. Una clave descon
 | `art`                                            | `true`                                                                  | `false` apaga a Kuro en los mensajes finales. Solo sale en una terminal; `NO_COLOR` apaga el color                                                                                                                                   |
 | `colors`                                         | `critical-path` y `P1:` rojo, `P2:` naranjo, `P3:` amarillo, `P4:` cian | Color de la sesión por prefijo de label; gana el primero que calce                                                                                                                                                                   |
 | `labels`                                         | Los 8 de abajo                                                          | Labels que crea `labels sync`; lo del repo se suma al default (ver abajo)                                                                                                                                                            |
+| `topics.decisionPaths`                           | `**/migrations/**`, `.github/workflows/**`                              | Rutas que, si la rama de un tema las cambia, su archivo de decisiones tiene que nombrar (`topics check`). `[]` lo apaga. A diferencia del resto, se lee del checkout que se revisa (con `--committed`, de `HEAD`)                    |
 
 ## Labels: `issue-flow labels sync`
 

@@ -29,7 +29,7 @@ interface Entry {
 }
 
 /** The largest output of git that is taken: a whole tree, or every topic file. */
-const MAX_OUTPUT = 268_435_456;
+export const MAX_OUTPUT = 268_435_456;
 
 /** A file that stands for something another topic will deliver. */
 const STUB_FILE = /\.stub\.[^./]+$/u;
@@ -57,7 +57,7 @@ const GREP_MATCH = /^([^\0]*)\0(\d+)\0(.*)$/u;
  * @returns Its standard output.
  * @throws GitReadError if git fails.
  */
-function read(
+export function read(
   root: string,
   args: string[],
   t: Messages,

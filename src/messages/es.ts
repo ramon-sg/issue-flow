@@ -822,6 +822,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
   goingOn: (message: string): string =>
     `${message}; se sigue con los valores por defecto.`,
   config: {
+    decisionPaths:
+      '"topics.decisionPaths" debe ser una lista de patrones de rutas del repo, sin «/» al principio ni «..».',
     notJson: (path: string, detail: string): string =>
       `${path} no es un JSON válido: ${detail}`,
     notJsonObject: (path: string): string => `${path} debe ser un objeto JSON.`,
@@ -971,6 +973,20 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `esperaba el tema «${topic}», que este PR cierra: págala («status: paid») o ponle otra condición en «Se retoma», con su motivo.`,
       removedConcession: (topic: string): string =>
         `se borró y esperaba el tema «${topic}», que este PR cierra: restáurala y márcala «status: paid», o ponle otra condición. Si le cambiaste el nombre, conserva el anterior o márcala pagada.`,
+    },
+    diff: {
+      todo: "deja un pendiente sin su issue: escríbela al lado, como «(#12)», o su concesión.",
+      disabledRule: "apaga una regla sin decir por qué: agrega « -- <motivo>».",
+      skippedTest:
+        "salta un test sin decir por qué: agrega su issue o su concesión.",
+      unnamed: (name: string): string =>
+        `no nombra «${name}», que la rama suma o cambia: escríbelo entre comillas invertidas (una ruta también vale por su carpeta, terminada en «/»).`,
+      missingSource: (path: string): string =>
+        `una decisión cita «${path}» como fuente y ese archivo no existe: corrige la ruta.`,
+      badPackageJson: (path: string, why: string): string =>
+        `${path} no es JSON válido y no se revisaron sus dependencias: ${why}`,
+      tooLarge: (path: string): string =>
+        `${path} es demasiado grande para leerlo.`,
     },
     creatable: {
       issuesCut:
