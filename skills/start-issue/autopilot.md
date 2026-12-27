@@ -134,13 +134,15 @@ printf '%s' "$pr" | jq -r .body | head -1
 printf '%s' "$pr" | jq -r .headRefOid
 ```
 
-La marca vale si es esa primera línea y su `sha` es el `headRefOid`.
+La marca es esa primera línea. `ready` vale solo si su `sha` es el
+`headRefOid`; `blocked`, con cualquier commit: un push de otro no responde tu
+pregunta.
 
 | Marca | Qué haces |
 |---|---|
 | `ready` vigente | Muestra el resumen del cuerpo del PR y espera el «ok». No la quites. Con la respuesta, [Después del resumen](#después-del-resumen) |
-| `blocked` vigente | Muestra qué se necesitaba de la persona y espera. Cuando responda, corre `issue-flow pr mark clear` y sigue el trabajo |
-| Ninguna, o de otro commit | Sigue el trabajo |
+| `blocked`, de cualquier commit | Muestra qué se necesitaba de la persona y espera. Cuando responda, corre `issue-flow pr mark clear` y sigue el trabajo |
+| Ninguna, o `ready` de otro commit | Sigue el trabajo |
 
 **La respuesta la da la persona en esta sesión.** El pedido con que se abrió
 (`/start-issue <n>`, "retoma el trabajo") no es una respuesta. Si su propio
