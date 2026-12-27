@@ -306,7 +306,7 @@ describe("the READMEs", () => {
       assert.match(text, /fetch-depth: 0/);
       assert.match(
         text,
-        /topics check --committed --strict --pull-request "\$PR_NUMBER"$/m,
+        /topics check --committed --strict --pull-request "\$PR_NUMBER" -R "\$GITHUB_REPOSITORY"$/m,
       );
     }
   });

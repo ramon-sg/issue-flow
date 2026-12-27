@@ -106,7 +106,9 @@ ${ownText("skills/topics/rules.md")}`;
 }
 
 /**
- * The workflow that checks the topics of a PR, as in this package's README.
+ * The workflow that checks the topics of a PR, as in this package's README. It names the
+ * repo, as the `repo` of the branch's config would win over origin, and it also runs on
+ * `edited`, which is how a change of base arrives.
  * @param runner - The repo's runner.
  * @param version - The version to run.
  * @returns The YAML.
@@ -123,7 +125,9 @@ export function workflowText(runner: Runner, version: string): string {
       ? `bunx --bun ${PACKAGE}@${version}`
       : `npx --yes ${PACKAGE}@${version}`;
 
-  return `on: pull_request
+  return `on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
 permissions: { contents: read, issues: read, pull-requests: read }
 jobs:
   topics:
@@ -132,7 +136,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
 ${setup}
-      - run: ${run} topics check --committed --strict --pull-request "$PR_NUMBER"
+      - run: ${run} topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
         env:
           PR_NUMBER: "\${{ github.event.pull_request.number }}"
           GH_TOKEN: "\${{ github.token }}"

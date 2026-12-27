@@ -946,7 +946,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `it waited for the topic "${topic}", which this PR closes, and its new condition is already met: pay it or give it one still to come.`,
       prsCut:
         "GitHub returned an incomplete list of PRs: the one of the branch may be missed.",
-      noPr: (pr) => `PR #${pr} does not exist.`,
+      noPr: (pr) =>
+        `PR #${pr} does not exist, or the token has no access to the repo.`,
       baseUnread: (base) =>
         `without the base of the PR, this is compared with origin/${base}, the configured one.`,
       noTopicLine: (label) =>

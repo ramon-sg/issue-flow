@@ -289,7 +289,9 @@ While the API is not there, it uses made-up data in a `*.stub.*` file.
 ### In CI
 
 ```yaml
-on: pull_request
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
 permissions: { contents: read, issues: read, pull-requests: read }
 jobs:
   topics:
@@ -298,7 +300,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: oven-sh/setup-bun@v2
-      - run: bunx --bun @ramon-sg/issue-flow@0.7.0 topics check --committed --strict --pull-request "$PR_NUMBER"
+      - run: bunx --bun @ramon-sg/issue-flow@0.7.0 topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
         env:
           PR_NUMBER: "${{ github.event.pull_request.number }}"
           GH_TOKEN: "${{ github.token }}"
@@ -306,10 +308,12 @@ jobs:
 
 - **`fetch-depth: 0`** is needed to compare with the base branch.
 - **Use `pull_request`, never `pull_request_target`:** the latter would give a PR from a fork a token with rights on the repo, while the check reads its files.
+- **`-R "$GITHUB_REPOSITORY"`** fixes the repo: without it, the `repo` of the branch's `.agents/flow.json` wins over origin and the PR would be read from another.
+- **`types` with `edited`:** changing the PR's base runs the check again; without it, the green of the earlier base would stay.
 - **With `--pull-request`, the base is the PR's** and not the branch's `baseBranch`; if the PR cannot be read, `--strict` fails.
 - **The PR goes in `--pull-request`, without the branch:** with it, PRs from forks and runs superseded by another push would fail.
 - To make it block the merge, mark it as a required check on GitHub.
-- Editing the PR's body or the issue's labels does not run it again: run it again by hand, or with the next commit.
+- Editing the PR's title, body or base runs it again. The issue's labels do not: run it again by hand, or with the next commit.
 
 ### Before each push
 

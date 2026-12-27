@@ -172,13 +172,25 @@ describe("what it writes", () => {
   test("the workflow of the README, with Bun", (context) => {
     const s = sandbox(context);
     s.run();
-    const example = /```yaml\n(on: pull_request\n[\s\S]*?)```/.exec(
+    const example = /```yaml\n(on:\n[\s\S]*?)```/.exec(
       read(ROOT, "README.md"),
     )[1];
 
     assert.equal(
       read(s.repo, WORKFLOW),
       example.replace(/issue-flow@[\d.]+/, `issue-flow@${VERSION}`),
+    );
+  });
+
+  test("with Bun, the workflow names this repo and runs on an edit", (context) => {
+    const s = sandbox(context);
+    s.run();
+    const workflow = read(s.repo, WORKFLOW);
+
+    assert.match(workflow, /run: bunx --bun .*-R "\$GITHUB_REPOSITORY"$/m);
+    assert.match(
+      workflow,
+      /^ {4}types: \[opened, synchronize, reopened, edited\]$/m,
     );
   });
 
@@ -191,6 +203,11 @@ describe("what it writes", () => {
     assert.match(workflow, /uses: actions\/setup-node@v4/);
     assert.match(workflow, /run: npx --yes @ramon-sg\/issue-flow@0\.7\.0 /);
     assert.doesNotMatch(workflow, /setup-bun|bunx/);
+    assert.match(workflow, /"\$PR_NUMBER" -R "\$GITHUB_REPOSITORY"$/m);
+    assert.match(
+      workflow,
+      /^ {4}types: \[opened, synchronize, reopened, edited\]$/m,
+    );
     assert.equal(
       read(s.repo, HUSKY),
       `${HOOK}[ $? -eq 0 ] || exit 1; ${NPX}\n`,

@@ -732,6 +732,32 @@ for (const [from, to, before, after] of [
   });
 }
 
+// The workflow `topics setup` wrote before it named the repo and ran on an edit.
+const earlierWorkflow = (version) => `on: pull_request
+permissions: { contents: read, issues: read, pull-requests: read }
+jobs:
+  topics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@v2
+      - run: bunx --bun @ramon-sg/issue-flow@${version} topics check --committed --strict --pull-request "$PR_NUMBER"
+        env:
+          PR_NUMBER: "\${{ github.event.pull_request.number }}"
+          GH_TOKEN: "\${{ github.token }}"
+`;
+
+test("apply takes an earlier workflow as edited and moves only its version", () => {
+  const s = applied();
+  put(s, WORKFLOW, earlierWorkflow(OLD));
+
+  const done = applyJson(s);
+
+  assert.deepEqual(done.kept, []);
+  assert.equal(text(s, WORKFLOW), earlierWorkflow(VERSION));
+});
+
 test("apply changing the runner of an edited workflow changes our line and asks to review its setup", () => {
   const s = applied();
   useRunner(s, "node");

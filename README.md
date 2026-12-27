@@ -289,7 +289,9 @@ Mientras la API no está, usa datos inventados en un archivo `*.stub.*`.
 ### En la CI
 
 ```yaml
-on: pull_request
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
 permissions: { contents: read, issues: read, pull-requests: read }
 jobs:
   topics:
@@ -298,7 +300,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: oven-sh/setup-bun@v2
-      - run: bunx --bun @ramon-sg/issue-flow@0.7.0 topics check --committed --strict --pull-request "$PR_NUMBER"
+      - run: bunx --bun @ramon-sg/issue-flow@0.7.0 topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
         env:
           PR_NUMBER: "${{ github.event.pull_request.number }}"
           GH_TOKEN: "${{ github.token }}"
@@ -306,10 +308,12 @@ jobs:
 
 - **`fetch-depth: 0`** hace falta para comparar con la rama base.
 - **Usa `pull_request`, nunca `pull_request_target`:** este daría a un PR de un fork un token con permisos sobre el repo, mientras el chequeo lee sus archivos.
+- **`-R "$GITHUB_REPOSITORY"`** fija el repo: sin él, el `repo` del `.agents/flow.json` de la rama gana sobre origin y el PR se leería de otro.
+- **`types` con `edited`:** cambiar la base del PR vuelve a correr el chequeo; sin él quedaría el verde de la base anterior.
 - **Con `--pull-request`, la base es la del PR** y no el `baseBranch` de la rama; si el PR no se puede leer, `--strict` falla.
 - **El PR se pasa con `--pull-request`, sin la rama:** con ella fallarían los PR de forks y las corridas que otro push dejó atrás.
 - Para que frene el merge, márcalo como check requerido en GitHub.
-- Editar el cuerpo del PR o los labels de la issue no lo corre de nuevo: vuelve a correrlo a mano, o con el commit siguiente.
+- Editar el título, el cuerpo o la base del PR lo corre de nuevo. Los labels de la issue no: vuelve a correrlo a mano, o con el commit siguiente.
 
 ### Antes de cada push
 

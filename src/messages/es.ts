@@ -1043,7 +1043,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `esperaba el tema «${topic}», que este PR cierra, y su nueva condición ya se cumplió: págala o ponle una que falte por cumplirse.`,
       prsCut:
         "GitHub devolvió una lista incompleta de PR: el de la rama podría no verse.",
-      noPr: (pr: number): string => `el PR #${pr} no existe.`,
+      noPr: (pr: number): string =>
+        `el PR #${pr} no existe, o el token no tiene acceso al repo.`,
       baseUnread: (base: string): string =>
         `sin la base del PR se compara con origin/${base}, la configurada.`,
       noTopicLine: (label: string): string =>

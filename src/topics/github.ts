@@ -108,6 +108,44 @@ interface RawPr {
 }
 
 /**
+ * The error of the read of a PR.
+ * @param number - As in its URL.
+ * @param why - What happened.
+ * @returns It.
+ */
+const unreadPr = (number: number, why: string): GitHubError =>
+  new GitHubError(`could not read PR #${number}: ${why}`, 0);
+
+/**
+ * Asks GitHub for a PR as REST gives it.
+ * @param repo - `owner/repo`.
+ * @param number - As in its URL.
+ * @returns The answer, empty if it was `null`; null if there is no such PR.
+ * @throws GitHubError if GitHub fails or `gh` is not there.
+ */
+async function askPull(repo: string, number: number): Promise<RawPr | null> {
+  const path = `repos/${repo}/pulls/${number}`;
+
+  try {
+    const { stdout } = await run("gh", ["api", "--method", "GET", path]);
+
+    return (JSON.parse(stdout) as RawPr | null) ?? {};
+  } catch (error) {
+    const { stderr, message, code } = error as Error & {
+      stderr?: string;
+      code?: unknown;
+    };
+
+    // NOTE: the words of github-rest, which the other calls to GitHub say.
+    if (code === "ENOENT") throw unreadPr(number, "gh not found in PATH");
+    const why = (stderr?.trim() || message).split("\n")[0] ?? "";
+
+    if (why.includes("HTTP 404")) return null;
+    throw unreadPr(number, why);
+  }
+}
+
+/**
  * Reads one PR with its base branch, which `getPr` of github-rest does not give.
  * @param repo - `owner/repo`.
  * @param number - As in its URL.
@@ -119,33 +157,12 @@ export async function readPr(
   repo: string,
   number: number,
 ): Promise<(CheckedPr & { base: string }) | null> {
-  const path = `repos/${repo}/pulls/${number}`;
+  const raw = await askPull(repo, number);
 
-  /**
-   * The error of this read.
-   * @param why - What happened.
-   * @returns It.
-   */
-  const unread = (why: string): GitHubError =>
-    new GitHubError(`could not read PR #${number}: ${why}`, 0);
-
-  let raw: RawPr;
-
-  try {
-    const { stdout } = await run("gh", ["api", "--method", "GET", path]);
-
-    raw = JSON.parse(stdout) as RawPr;
-  } catch (error) {
-    const { stderr, message } = error as Error & { stderr?: string };
-    const why = (stderr?.trim() || message).split("\n")[0] ?? "";
-
-    if (why.includes("HTTP 404")) return null;
-    throw unread(why);
-  }
-
+  if (raw === null) return null;
   const base = raw.base?.ref ?? "";
 
-  if (base === "") throw unread("no base branch");
+  if (base === "") throw unreadPr(number, "no base branch");
 
   return {
     number,
