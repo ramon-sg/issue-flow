@@ -553,3 +553,41 @@ test("a numbered item with another known name is prose", () => {
     [],
   );
 });
+
+const LINKS = [
+  "- [guía](https://example.com/x)",
+  "- https://example.com",
+  "- See https://example.com/x",
+];
+
+for (const link of LINKS) {
+  test(`"${link}" after the fields of a topic is part of its description`, () => {
+    const { topics, problems } = group({ [MAC]: withFields(link) });
+
+    assert.deepEqual(problems, []);
+    assert.ok(topics[0].description.startsWith(link), topics[0].description);
+  });
+
+  test(`"${link}" after the fields of a group is text`, () => {
+    const readme = GROUP.replace("el servidor", `el servidor\n${link}`);
+
+    assert.deepEqual(parse({ [README]: readme, [MAC]: TOPIC }).problems, []);
+  });
+}
+
+test("a list item with a name and a colon after the fields is an unknown field", () => {
+  only(
+    group({ [MAC]: withFields("- Primero: copiar") }).problems,
+    MAC,
+    "«Primero»",
+  );
+});
+
+test("a field without a space after its colon is still read", () => {
+  const text = withFields("- Repo:acme/x").replace("simple: ", "simple:");
+  const { topics, problems } = group({ [MAC]: text });
+
+  assert.deepEqual(problems, []);
+  assert.equal(topics[0].repo, "acme/x");
+  assert.equal(topics[0].summary, "sigue conectado al reiniciar");
+});

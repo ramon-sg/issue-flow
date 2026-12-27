@@ -191,8 +191,8 @@ function parseConcession(
       path,
       title,
       topic: values.get("topic") ?? "",
-      issue: Number(values.get("issue") ?? 0),
-      pr: Number(values.get("pr") ?? 0),
+      issue: readNumber(values.get("issue")),
+      pr: readNumber(values.get("pr")),
       status: values.get("status") === "paid" ? "paid" : "open",
       code: values.get("code") !== "none",
       today: fields.get(FIELDS.today) ?? "",
@@ -202,6 +202,15 @@ function parseConcession(
     },
     problems: problems.map((problem) => ({ place: path, text: problem })),
   };
+}
+
+/**
+ * Reads the number of an issue or of a PR.
+ * @param value - What the frontmatter says.
+ * @returns The number; 0 if it is missing or is no number.
+ */
+function readNumber(value = ""): number {
+  return NUMBER.test(value) ? Number(value) : 0;
 }
 
 /**

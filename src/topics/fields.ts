@@ -4,8 +4,11 @@
  * accepted everywhere.
  */
 
-/** A field of a list: `- Fuera: the cloud`. */
-const FIELD = /^- ([^:]+):\s*(.*)$/u;
+/**
+ * A field of a list: `- Fuera: the cloud`. A list item with a link or with the colon of a
+ * URL is text.
+ */
+const FIELD = /^- ([^:[]+):(?!\/\/)\s*(.*)$/u;
 
 /** An indented line: it goes on with the value of the field above. */
 const CONTINUATION = /^\s+\S/u;

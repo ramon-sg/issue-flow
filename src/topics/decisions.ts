@@ -78,8 +78,11 @@ const CITATION = /`[^`]+`|\]\([^)]+\)|#\d+|§/u;
 const SOURCE = /^(\S+)(?:\s+—\s+(\S.*))?$/u;
 const ENTRY_HEADING = /^### (\d+)\. \S/u;
 
-/** A line meant to head an entry, well written or not. */
-const HEADING_LIKE = /^\s*(?:###(?!#)|#{2,6}\s*\d+[.)])/u;
+/** A line that heads an entry, well written or not; indented further it is code. */
+const ENTRY_LIKE = /^ {0,3}###(?!#)/u;
+
+/** A numbered heading of another level: an entry gone wrong if none is open. */
+const WRONG_LEVEL = /^ {0,3}#{2,}\s*\d+[.)]/u;
 
 const NO_ENTRIES = /^Ningun[ao]\.$/u;
 const NUMBER = /^\d+$/u;
@@ -205,8 +208,12 @@ function sectionProblems(
   ).length;
 
   const visible = withoutFences(lines);
+  const first = visible.findIndex(
+    (line) => ENTRY_LIKE.test(line) || WRONG_LEVEL.test(line),
+  );
+
   const headings = visible.flatMap((line, index) =>
-    HEADING_LIKE.test(line) ? [index] : [],
+    index === first || ENTRY_LIKE.test(line) ? [index] : [],
   );
 
   const empty =
@@ -292,8 +299,7 @@ function sourceProblems(value: string, t: Messages["topics"]): string[] {
 }
 
 /**
- * Finds the entries and fields written outside the two sections, where nothing reads
- * them.
+ * Finds the fields written outside the two sections, where nothing reads them.
  * @param lines - The file without its frontmatter nor code blocks.
  * @param t - The messages.
  * @returns One problem per line.
@@ -308,10 +314,5 @@ function outsideProblems(lines: string[], t: Messages["topics"]): string[] {
     return !inside;
   });
 
-  return [
-    ...outside
-      .filter((line) => HEADING_LIKE.test(line))
-      .map((line) => t.decisions.entryOutside(line.trim())),
-    ...strayFields(outside, t.decisions, NAMES),
-  ];
+  return strayFields(outside, t.decisions, NAMES);
 }

@@ -92,7 +92,7 @@ for (const [from, to, problem] of [
   ["issue: 12", "issue: 12\nissue: 12", "«issue» está dos veces"],
   ["issue: 12", "issue: 12\nissues: 13", "«issues»"],
   ["issue: 12", "issue: 12\n  owner: ana", "owner: ana"],
-  ["en una hoja", "en una hoja\n\n## Notas\n\n### 2. Otra", "fuera de"],
+  ["### 1. La clave", "#### 1. La clave", "empieza con"],
   ["- Decidió: agente", "", "falta «Decidió»"],
   ["- Pidió: la persona", "", "falta «Pidió»"],
   [`- Fuente: ${SOURCE}`, "", "falta «Fuente»"],
@@ -169,6 +169,46 @@ test("decisions: the file names the issue and the PR", () => {
   assert.ok(problems[0].text.includes("«issue: 120»"));
   assert.ok(problems[1].text.includes("#21"));
 });
+
+const LINKS =
+  "- [guía](https://example.com/x)\n- https://example.com\n- See https://example.com/x";
+
+test("decisions: a list of links after the fields of an entry is text", () => {
+  const text = change(
+    FULL,
+    "- Riesgo: secretos",
+    `- Riesgo: secretos\n${LINKS}`,
+  );
+
+  assert.deepEqual(check(text), []);
+});
+
+for (const [name, from, to] of [
+  [
+    "a numbered #### heading inside an entry",
+    "- Riesgo: secretos",
+    "- Riesgo: secretos\n\n#### 2. Paso",
+  ],
+  [
+    "a heading in code indented by four spaces",
+    "- Riesgo: secretos",
+    "- Riesgo: secretos\n\nAsí:\n\n    ### 9. ejemplo",
+  ],
+  [
+    "a ### heading in an extra section",
+    "en una hoja",
+    "en una hoja\n\n## Notas\n\n### 2. Otra\n\n### Enlaces",
+  ],
+  [
+    "a ### heading in the intro",
+    "## Decisiones",
+    "### Contexto\n\n## Decisiones",
+  ],
+]) {
+  test(`decisions: ${name} is content`, () => {
+    assert.deepEqual(check(change(FULL, from, to)), []);
+  });
+}
 
 const CONCESSION = `---
 topic: connect-mac
@@ -290,6 +330,22 @@ test("concessions: prose with a colon is fine", () => {
   const text = `${CONCESSION}\nOjo: el llavero pide permiso.\nHoy: nadie más lo usa.\n`;
 
   assert.deepEqual(read(text).problems, []);
+});
+
+test("concessions: a list of links after the fields is text", () => {
+  const text = change(CONCESSION, REVISIT, `${REVISIT}\n${LINKS}`);
+
+  assert.deepEqual(read(text).problems, []);
+});
+
+test("concessions: an issue or a PR that is no number is read as 0", () => {
+  const { concessions, problems } = read(
+    change(CONCESSION, "issue: 100\npr: 101", "issue: #100\npr: many"),
+  );
+
+  assert.equal(concessions[0].issue, 0);
+  assert.equal(concessions[0].pr, 0);
+  assert.equal(problems.length, 2, JSON.stringify(problems));
 });
 
 test("concessions: a badly written one is still listed, and never due", () => {

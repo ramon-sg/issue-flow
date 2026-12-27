@@ -938,8 +938,6 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `«${title}» no tiene entradas: si no hubo, escribe solo «Ninguna.» o «Ninguno.».`,
       badHeading: (line: string): string =>
         `cada entrada empieza con «### <número>. <qué>», no con «${line}».`,
-      entryOutside: (line: string): string =>
-        `«${line}» está fuera de «## Decisiones» y «## Cambios»: muévela a una de las dos.`,
       inEntry: (title: string, entry: number, problem: string): string =>
         `«${title}» ${entry}: ${problem}`,
       wrongNumber: (expected: number): string =>

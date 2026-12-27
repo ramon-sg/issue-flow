@@ -837,8 +837,6 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `"${title}" has no entries: if there were none, write only "Ninguna." or "Ninguno.".`,
       badHeading: (line: string): string =>
         `each entry starts with "### <number>. <what>", not with "${line}".`,
-      entryOutside: (line: string): string =>
-        `"${line}" is outside "## Decisiones" and "## Cambios": move it into one of them.`,
       inEntry: (title: string, entry: number, problem: string): string =>
         `"${title}" ${entry}: ${problem}`,
       wrongNumber: (expected: number): string =>
