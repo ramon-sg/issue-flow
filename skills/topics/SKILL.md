@@ -82,8 +82,8 @@ issue de ningún tema.
    - **compara quién ve los dos repos** (público, interno, privado). Si el otro
      lo ve más gente, su issue publicaría lo privado de este; si lo ve menos
      gente, el archivo del tema publicaría aquí su nombre. En los dos casos el
-     tema no va en este grupo: dilo y propón un grupo en el repo que ve menos
-     gente, si todo lo de ese grupo puede estar ahí;
+     tema no va en este grupo: dilo y propón un grupo en el repo donde se
+     trabaja, sin copiar ahí nada que vea menos gente;
    - lo que se inventaba entre dos repos pasa a `Espera a`, o a un tema que
      conecte las dos partes;
    - si otro repo necesita la versión publicada, va un tema propio para
