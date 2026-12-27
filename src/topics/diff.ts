@@ -368,6 +368,37 @@ export function contentOf(
 }
 
 /**
+ * The files of a ref or of the disk, ignored ones left out.
+ * @param root - The checkout.
+ * @param ref - The ref, or null for the disk.
+ * @param t - The messages.
+ * @returns Their paths from the root.
+ * @throws GitReadError if git fails.
+ * @example filesOf("/repo", "HEAD", messages("es"))
+ */
+export function filesOf(
+  root: string,
+  ref: string | null,
+  t: Messages,
+): string[] {
+  const args =
+    ref === null
+      ? ["ls-files", "-z", "-c", "-o", "--exclude-standard"]
+      : ["ls-tree", "-r", "-z", "--full-tree", "--name-only", ref];
+
+  // NOTE: a tracked file may be gone from the disk.
+  return read(root, args, t)
+    .toString()
+    .split("\0")
+    .filter(
+      (path) =>
+        path !== "" &&
+        (ref !== null ||
+          lstatSync(join(root, path), { throwIfNoEntry: false }) !== undefined),
+    );
+}
+
+/**
  * Lists what is in a ref or on the disk, to tell whether a cited path is there.
  * @param root - The checkout.
  * @param ref - The ref, or null for the disk.
@@ -382,20 +413,7 @@ export function pathsOf(
   ref: string | null,
   t: Messages,
 ): (path: string) => boolean {
-  const args =
-    ref === null
-      ? ["ls-files", "-z", "-c", "-o", "--exclude-standard"]
-      : ["ls-tree", "-r", "-z", "--full-tree", "--name-only", ref];
-
-  const files = read(root, args, t)
-    .toString()
-    .split("\0")
-    .filter(
-      (path) =>
-        path !== "" &&
-        (ref !== null ||
-          lstatSync(join(root, path), { throwIfNoEntry: false }) !== undefined),
-    );
+  const files = filesOf(root, ref, t);
 
   const names = new Set<string>();
 

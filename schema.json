@@ -337,7 +337,7 @@
       "additionalProperties": false,
       "properties": {
         "decisionPaths": {
-          "description": "Glob patterns of the paths whose changes in the branch of a topic its decisions file has to name. An empty list turns this off. Read from the checkout being checked (HEAD with --committed), not from the main checkout.",
+          "description": "Glob patterns of the paths whose changes in the branch of a topic its decisions file has to name. What is watched is the union of this list at the merge-base with the base branch and in the checkout being checked (HEAD with --committed), so a branch cannot turn off its own check; an empty list on the base branch turns it off.",
           "type": "array",
           "items": {
             "type": "string",

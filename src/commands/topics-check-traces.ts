@@ -2,21 +2,28 @@
  * @file Reads what rules 8 to 11 of `topics check` need, for the topics the branch works
  * on, and applies them.
  */
-import { CONFIG_PATH } from "../config-base.js";
+import { basename } from "node:path";
+import { CONFIG_PATH, ConfigError } from "../config-base.js";
 import type { Messages } from "../messages/index.js";
-import { checkedTopics } from "../topics-config.js";
+import {
+  checkedTopics,
+  DEFAULT_TOPICS,
+  type TopicsConfig,
+} from "../topics-config.js";
 import type { Checkout, Worked } from "../topics/check-rules.js";
 import { decisionsPath } from "../topics/decisions.js";
 import {
   addedLines,
   changedFiles,
   contentOf,
+  filesOf,
   pathsOf,
   type Range,
 } from "../topics/diff.js";
 import {
   missingSources,
   newDependencies,
+  packageName,
   shortcutProblems,
   unnamedChanges,
 } from "../topics/diff-rules.js";
@@ -30,8 +37,60 @@ import { baseBranch } from "./worktree.js";
 const PACKAGES = ":(top,glob)**/package.json";
 
 /**
- * The dependencies the branch adds to any package. One taken out of a package and put in
- * another is moved, not added.
+ * What each `package.json` of a ref or of the disk says.
+ * @param root - The checkout.
+ * @param ref - The ref, or null for the disk.
+ * @param t - The messages.
+ * @returns The name of each and what it depends on; one that is not JSON gives none, as
+ * it is the branch's doing only if it changes it, and then that is already said.
+ * @throws GitReadError if git fails.
+ */
+function manifests(
+  root: string,
+  ref: string | null,
+  t: Messages,
+): Array<{ name: string | null; uses: string[] }> {
+  return filesOf(root, ref, t)
+    .filter((path) => basename(path) === "package.json")
+    .flatMap((path) => {
+      const content = contentOf(root, ref, path, t) ?? "{}";
+
+      try {
+        return [
+          {
+            name: packageName(content),
+            uses: newDependencies(null, content),
+          },
+        ];
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+
+        return [];
+      }
+    });
+}
+
+/**
+ * What the repo already has, so that asking for it is no news: the packages it holds, and
+ * what any of them depended on when the branch started.
+ * @param range - What is compared.
+ * @param t - The messages.
+ * @returns Their names.
+ * @throws GitReadError if git fails.
+ */
+function knownPackages(range: Range, t: Messages): Set<string> {
+  const { root, from, committed } = range;
+  const before = manifests(root, from, t);
+  const all = [...before, ...manifests(root, committed ? "HEAD" : null, t)];
+
+  return new Set([
+    ...all.flatMap(({ name }) => name ?? []),
+    ...before.flatMap(({ uses }) => uses),
+  ]);
+}
+
+/**
+ * The dependencies the branch adds that are new to the whole repo.
  * @param range - What is compared.
  * @param t - The messages.
  * @param unread - Where to say which file is not JSON.
@@ -45,7 +104,6 @@ function addedDependencies(
 ): string[] {
   const { root, from, committed } = range;
   const added = new Set<string>();
-  const removed = new Set<string>();
 
   for (const { path, before } of changedFiles(range, [PACKAGES], t)) {
     const old = before === null ? null : contentOf(root, from, before, t);
@@ -53,44 +111,69 @@ function addedDependencies(
 
     try {
       for (const name of newDependencies(old, now ?? "{}")) added.add(name);
-      for (const name of newDependencies(now, old ?? "{}")) removed.add(name);
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
       unread.push(t.topics.diff.badPackageJson(path, error.message));
     }
   }
 
+  if (added.size === 0) return [];
+  const known = knownPackages(range, t);
+
   // oxlint-disable-next-line unicorn/no-array-sort -- a new array; toSorted needs ES2023
-  return [...added].filter((name) => !removed.has(name)).sort();
+  return [...added].filter((name) => !known.has(name)).sort();
 }
 
 /**
- * The paths the branch changes that its decisions have to name.
+ * The `topics` config when the branch started.
+ * @param range - What is compared.
+ * @param t - The messages.
+ * @returns It; the default one if it was invalid, not to stop who fixes it.
+ * @throws GitReadError if git fails.
+ */
+function startingTopics(range: Range, t: Messages): TopicsConfig {
+  const content = contentOf(range.root, range.from, CONFIG_PATH, t);
+
+  try {
+    return checkedTopics(content, t);
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+
+    return DEFAULT_TOPICS;
+  }
+}
+
+/**
+ * The paths the branch changes that its decisions have to name: those of the
+ * `topics.decisionPaths` it started with and of its own, so it cannot turn off its check.
  * @param range - What is compared.
  * @param run - Where the command runs.
- * @returns Them, by the `topics.decisionPaths` of what is checked.
- * @throws ConfigError if that is invalid.
+ * @returns Them.
+ * @throws ConfigError if the one of what is checked is invalid.
  */
 function watchedPaths(range: Range, run: TopicsRun): string[] {
   const { root, committed } = range;
   const { t } = run.out;
   const config = contentOf(root, committed ? "HEAD" : null, CONFIG_PATH, t);
-  const { decisionPaths } = checkedTopics(config, t);
+  const patterns = new Set([
+    ...checkedTopics(config, t).decisionPaths,
+    ...startingTopics(range, t).decisionPaths,
+  ]);
 
-  if (decisionPaths.length === 0) return [];
+  if (patterns.size === 0) return [];
 
-  const specs = decisionPaths.map((pattern) => `:(top,glob)${pattern}`);
+  const specs = [...patterns].map((pattern) => `:(top,glob)${pattern}`);
 
   return changedFiles(range, specs, t).map(({ path }) => path);
 }
 
 /**
- * Rules 8 to 10, which compare with where the branch started.
+ * Rules 8 to 10: what the branch adds.
  * @param ids - The topics worked on.
  * @param checkout - What was read.
  * @param run - Where the command runs.
- * @param read - Whether only HEAD is read, and where to say what was not.
- * @param read.committed - Without what is on the disk.
+ * @param read - What is compared, and where to say what was not read.
+ * @param read.range - From where the branch started.
  * @param read.unread - Takes it.
  * @returns What is wrong.
  */
@@ -99,13 +182,12 @@ function addedProblems(
   ids: string[],
   checkout: Checkout,
   run: TopicsRun,
-  read: { committed: boolean; unread: Unread },
+  read: { range: Range; unread: Unread },
 ): Problem[] {
   const { t } = run.out;
   const { root, files } = checkout;
-  const { committed, unread } = read;
+  const { range, unread } = read;
   const base = baseBranch(run.config, root);
-  const range = { root, committed, from: mergeBase(root, base, t) };
   const decisions = ids
     .map((id) => files.decisions.get(decisionsPath(id)) ?? "")
     .join("\n\n");
@@ -116,9 +198,39 @@ function addedProblems(
   ];
 
   return [
-    ...shortcutProblems(addedLines(root, base, committed, t), t.topics),
+    ...shortcutProblems(addedLines(root, base, range.committed, t), t.topics),
     ...unnamedChanges(ids[0] ?? "", decisions, changes, t.topics),
   ];
+}
+
+/**
+ * Rule 11 for each topic: a cited file may be one the branch deletes or renames.
+ * @param ids - The topics worked on.
+ * @param checkout - What was read.
+ * @param run - Where the command runs.
+ * @param range - What is compared.
+ * @returns What is wrong.
+ */
+// oxlint-disable-next-line eslint/max-params -- what is checked and where the run reads and says things
+function citedProblems(
+  ids: string[],
+  checkout: Checkout,
+  run: TopicsRun,
+  range: Range,
+): Problem[] {
+  const { t } = run.out;
+  const { root, files } = checkout;
+  const now = pathsOf(root, range.committed ? "HEAD" : null, t);
+  const before = pathsOf(root, range.from, t);
+
+  return ids.flatMap((id) =>
+    missingSources(
+      id,
+      files.decisions.get(decisionsPath(id)) ?? "",
+      (path) => now(path) || before(path),
+      t.topics,
+    ),
+  );
 }
 
 /**
@@ -141,29 +253,24 @@ export function traceProblems(
   read: { committed: boolean; unread: Unread },
 ): Problem[] {
   const { t } = run.out;
-  const { root, files, before } = checkout;
+  const { root, before } = checkout;
+  const { committed, unread } = read;
   const ids = [...new Set(worked.map(({ id }) => id))];
 
   // NOTE: without where the branch started, that git did not give it is already said.
   if (ids.length === 0 || before === null) return [];
 
   try {
-    const exists = pathsOf(root, read.committed ? "HEAD" : null, t);
+    const from = mergeBase(root, baseBranch(run.config, root), t);
+    const range = { root, committed, from };
 
     return [
-      ...addedProblems(ids, checkout, run, read),
-      ...ids.flatMap((id) =>
-        missingSources(
-          id,
-          files.decisions.get(decisionsPath(id)) ?? "",
-          exists,
-          t.topics,
-        ),
-      ),
+      ...addedProblems(ids, checkout, run, { range, unread }),
+      ...citedProblems(ids, checkout, run, range),
     ];
   } catch (error) {
     if (!(error instanceof GitReadError)) throw error;
-    read.unread.push(t.topics.check.gitUnread(error.message));
+    unread.push(t.topics.check.gitUnread(error.message));
 
     return [];
   }

@@ -142,14 +142,25 @@ export function shortcutProblems(
 }
 
 /**
+ * Parses a `package.json`, with or without a byte order mark.
+ * @param content - The file.
+ * @returns Its keys; none if it is no object.
+ * @throws SyntaxError if it is not JSON.
+ */
+function manifest(content: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(content.replace(/^\uFEFF/u, ""));
+
+  return Object(parsed) as Record<string, unknown>;
+}
+
+/**
  * The names a `package.json` depends on.
  * @param content - The file.
  * @returns The names, from every section.
  * @throws SyntaxError if it is not JSON.
  */
 function dependencies(content: string): string[] {
-  const parsed: unknown = JSON.parse(content.replace(/^\uFEFF/u, ""));
-  const root = Object(parsed) as Record<string, unknown>;
+  const root = manifest(content);
 
   return DEPENDENCY_SECTIONS.flatMap((section) => {
     const value = root[section];
@@ -158,6 +169,19 @@ function dependencies(content: string): string[] {
       ? Object.keys(value)
       : [];
   });
+}
+
+/**
+ * The name of the package a `package.json` describes.
+ * @param content - The file.
+ * @returns It, or null without one.
+ * @throws SyntaxError if it is not JSON.
+ * @example packageName('{"name":"@acme/kernel"}') // "@acme/kernel"
+ */
+export function packageName(content: string): string | null {
+  const { name } = manifest(content);
+
+  return typeof name === "string" ? name : null;
 }
 
 /**

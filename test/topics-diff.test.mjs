@@ -313,22 +313,66 @@ test("rule 10: a new dependency or a watched path the decisions do not name", ()
   fine(check(s));
 });
 
-test("rule 10: decisionPaths of the checkout turns the paths off, or is invalid", () => {
-  const s = sandbox();
-  commit(s, { [WORKFLOW]: "on: push\n" });
-  fails(check(s), /ci\.yml/);
+const flow = (decisionPaths) => JSON.stringify({ topics: { decisionPaths } });
+const FLOW = ".agents/flow.json";
 
-  const flow = (decisionPaths) => JSON.stringify({ topics: { decisionPaths } });
-  write(s.main, ".agents/flow.json", flow([]));
+test("rule 10: only what is new to the whole repo is demanded", () => {
+  const pkg = (name, deps = {}, section = "dependencies") =>
+    JSON.stringify({ name, [section]: deps }, null, 2);
+  const s = sandbox({
+    "package.json": pkg("acme", { a: "1" }),
+    "tools/package.json": pkg("@acme/tools", { b: "1" }, "devDependencies"),
+    "kernel/package.json": pkg("@acme/kernel"),
+  });
+  commit(s, {
+    "ui/package.json": pkg("@acme/ui"),
+    "web/package.json": pkg("@acme/web", {
+      a: "1",
+      b: "1",
+      "@acme/kernel": "workspace:*",
+      "@acme/ui": "workspace:*",
+      zod: "1",
+    }),
+  });
+  const r = check(s);
+  fails(r, /zod/);
+  assert.equal(r.err.trim().split("\n").length, 1, r.err);
+
+  write(s.main, DECISIONS, decisions("`zod`"));
   fine(check(s, []));
-  fails(check(s), /ci\.yml/);
-  commit(s, { ".agents/flow.json": flow([]) });
-  fine(check(s));
+});
 
-  commit(s, { ".agents/flow.json": flow("no") });
+test("rule 10: a branch cannot turn off its own paths", () => {
+  const s = sandbox();
+  commit(s, { [WORKFLOW]: "on: push\n", [FLOW]: flow([]) });
+  fails(check(s), /ci\.yml/);
+  fails(check(s, []), /ci\.yml/);
+
+  // What it adds to the list is watched too.
+  commit(s, { [FLOW]: flow(["infra/**"]), "infra/a.tf": "1\n" });
+  fails(check(s), /ci\.yml/, /infra\/a\.tf/);
+
+  commit(s, { [FLOW]: flow("no") });
   const r = check(s);
   assert.equal(r.status, 2, r.all);
   assert.match(r.err, /topics\.decisionPaths/);
+
+  const off = sandbox({ [FLOW]: flow([]) });
+  commit(off, { [WORKFLOW]: "on: push\n" });
+  fine(check(off));
+});
+
+test("rule 10: an invalid list in main does not stop who fixes it", () => {
+  for (const broken of [flow("no"), "{ nope"]) {
+    const s = sandbox({ [FLOW]: broken });
+    commit(s, { [FLOW]: flow([]) });
+    // NOTE: the config of the main checkout, which every command reads, is left fine.
+    fine(check(s));
+
+    // Without a list to read in main, the default one is watched.
+    commit(s, { [WORKFLOW]: "on: push\n" });
+    fails(check(s), /ci\.yml/);
+  }
 });
 
 test("rule 10: a workflow moved out is a change, a moved package adds nothing", () => {
@@ -377,4 +421,23 @@ test("rule 11: the decisions of the topic cite files that exist", () => {
   write(s.main, DECISIONS, entry("src/new.ts"));
   write(s.main, "src/new.ts", "1\n");
   fine(check(s, []));
+});
+
+test("rule 11: a topic may cite what it deletes or renames", () => {
+  const entry = (files) =>
+    decisions().replace(
+      "Ninguna.",
+      `### 1. A\n\n- Fuente: código — ${files}\n- Decidió: ana`,
+    );
+  const s = sandbox({ "src/cart.ts": "1\n", "src/old.ts": "2\n" });
+  s.git(s.main, "mv", "src/old.ts", "src/new.ts");
+  commit(s, {
+    "src/cart.ts": null,
+    [DECISIONS]: entry("`src/cart.ts`, `src/old.ts` y `src/new.ts`"),
+  });
+  fine(check(s));
+  fine(check(s, []));
+
+  commit(s, { [DECISIONS]: entry("`src/nope.ts`") });
+  fails(check(s), /src\/nope\.ts/);
 });
