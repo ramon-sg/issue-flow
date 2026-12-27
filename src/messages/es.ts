@@ -983,9 +983,9 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         "in-progress": "en curso",
         done: "hecho",
         discarded: "descartado",
+        unread: "sin leer",
       },
       attention: { ready: "espera tu ok", blocked: "detenido" },
-      ofRepo: (repo: string): string => `de ${repo}`,
       empty: (folder: string): string =>
         `No hay temas en ${folder}/. Planea un grupo con /topics new.`,
       goal: (value: string): string => `Objetivo: ${value}`,
@@ -1006,12 +1006,16 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       notAGroup: (id: string): string => `«${id}» es un tema, no un grupo.`,
       truncated:
         "GitHub devolvió una lista incompleta: algunos estados pueden estar mal.",
-      orphanIssue: (issue: number): string =>
-        `la issue #${issue} lleva el label «topic» y no nombra un tema de la rama base.`,
+      orphanIssue: (issue: string): string =>
+        `la issue ${issue} lleva el label «topic» y no nombra un tema de la rama base.`,
       severalIssues: (id: string, issues: string): string =>
         `el tema «${id}» tiene varias issues abiertas: ${issues}.`,
-      foreign: (ids: string): string =>
-        `estos temas se trabajan en otro repo y desde aquí no se ve su estado: ${ids}.`,
+      unread: (repo: string, ids: string, why: string): string =>
+        `no se pudo leer ${repo}, así que estos temas quedan sin leer: ${ids}. ${why}`,
+      concessionsUnread: (repo: string, why: string): string =>
+        `no se pudieron leer las concesiones de ${repo}, así que faltan aquí: ${why}`,
+      truncatedIn: (repo: string): string =>
+        `GitHub devolvió una lista incompleta de ${repo}: algunos estados pueden estar mal.`,
       fetchFailed: (base: string): string => `no se pudo traer origin/${base}`,
       gitFailed: (command: string, why: string): string =>
         `falló «git ${command}»: ${why}`,

@@ -1,4 +1,7 @@
-/** @file What the topics read from GitHub, over REST: their issues and the PRs. */
+/**
+ * @file What the topics read from GitHub, over REST: their issues, the PRs and, in the
+ * other repos of a group, the concessions.
+ */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
@@ -7,9 +10,22 @@ import {
   listPrs,
   type Pr,
 } from "@ramon-sg/github-rest";
-import { ownTopicLine, TOPIC_LABEL, type TopicIssue } from "./status.js";
+import { CONCESSIONS_DIR } from "./parse.js";
+import type { RepoRead } from "./repos.js";
+import {
+  ownTopicLine,
+  topicOfForeignIssue,
+  TOPIC_LABEL,
+  type TopicIssue,
+} from "./status.js";
 
 const run = promisify(execFile);
+
+/** The largest answer read: a folder of many files passes the default of execFile. */
+const MAX_ANSWER = 16_777_216;
+
+/** How many files of a repo are asked for at once. */
+const AT_ONCE = 8;
 
 /**
  * Reads the issues that came from a topic, open and closed. A topic line that names this
@@ -52,6 +68,125 @@ export function readPrs(
   repo: string,
 ): Promise<{ prs: Pr[]; truncated: boolean }> {
   return listPrs(repo, { state: "all", limit: Number.POSITIVE_INFINITY });
+}
+
+/**
+ * Reads what a repo that is not the main one has of the topics of the main one.
+ * @param repo - The one to read, as `owner/repo`.
+ * @param main - The main one, as `owner/repo`.
+ * @returns Its issues of those topics, its PRs and its concessions.
+ * @throws GitHubError if its issues or PRs cannot be read.
+ * @example await readOtherRepo("acme/api", "acme/widgets")
+ */
+export async function readOtherRepo(
+  repo: string,
+  main: string,
+): Promise<RepoRead> {
+  const [listed, pulls, concessions] = await Promise.all([
+    readTopicIssues(repo),
+    readPrs(repo),
+    readConcessionFiles(repo).then(
+      (files) => ({ files, unread: null }),
+      (error: unknown) => {
+        if (!(error instanceof GitHubError)) throw error;
+
+        return { files: new Map<string, string>(), unread: error.message };
+      },
+    ),
+  ]);
+
+  return {
+    // NOTE: a line without repo is of its own topics, so only those naming main stay,
+    // written as the main repo writes them.
+    issues: listed.issues.flatMap((issue) => {
+      const id = topicOfForeignIssue(issue.body, main);
+
+      return id === null ? [] : [{ ...issue, body: `Tema: \`${id}\`` }];
+    }),
+    prs: pulls.prs,
+    concessions: concessions.files,
+    concessionsUnread: concessions.unread,
+    cut: listed.truncated || pulls.truncated,
+  };
+}
+
+/** What the contents API says of a file or of an entry of a folder. */
+interface RawContent {
+  type?: string;
+  name?: string;
+  encoding?: string;
+  content?: string;
+}
+
+/**
+ * Asks GitHub for a path of the default branch of a repo.
+ * @param repo - `owner/repo`.
+ * @param path - From the root, already encoded.
+ * @returns The answer; null if there is nothing there.
+ * @throws GitHubError if GitHub fails.
+ */
+async function askContents(repo: string, path: string): Promise<unknown> {
+  try {
+    return await ghGet(`repos/${repo}/contents/${path}`);
+  } catch (error) {
+    throw new GitHubError(
+      `could not read ${path}: ${(error as Error).message}`,
+      0,
+    );
+  }
+}
+
+/**
+ * Reads the Markdown files of the concessions of a repo: one call for the folder and one
+ * for each file.
+ * @param repo - `owner/repo`.
+ * @returns The content of each, by its path; none if there is no folder.
+ * @throws GitHubError if GitHub fails or does not give the content.
+ */
+async function readConcessionFiles(repo: string): Promise<Map<string, string>> {
+  const listed = await askContents(repo, CONCESSIONS_DIR);
+
+  if (listed === null) return new Map();
+
+  const names = (Array.isArray(listed) ? (listed as RawContent[]) : [])
+    .filter(({ type }) => type === "file")
+    .map(({ name }) => name ?? "")
+    .filter((name) => name.endsWith(".md") && name !== "README.md");
+
+  const files = new Map<string, string>();
+
+  // NOTE: paid concessions are never deleted: a few at a time, not a `gh` for each at once.
+  for (let next = 0; next < names.length; next += AT_ONCE) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one batch after another is the point
+    const batch = await Promise.all(
+      names.slice(next, next + AT_ONCE).map((name) => readFile(repo, name)),
+    );
+
+    for (const [path, text] of batch) files.set(path, text);
+  }
+
+  return files;
+}
+
+/**
+ * Reads a concession of a repo.
+ * @param repo - `owner/repo`.
+ * @param name - The name of its file.
+ * @returns Its path and its content.
+ * @throws GitHubError if GitHub fails or does not give the content.
+ */
+async function readFile(repo: string, name: string): Promise<[string, string]> {
+  const path = `${CONCESSIONS_DIR}/${name}`;
+  const file = (await askContents(
+    repo,
+    `${CONCESSIONS_DIR}/${encodeURIComponent(name)}`,
+  )) as RawContent | null;
+
+  if (file?.encoding !== "base64") {
+    throw new GitHubError(`could not read ${path}: no content`, 0);
+  }
+
+  return [path, Buffer.from(file.content ?? "", "base64").toString("utf8")];
 }
 
 /** The newest open PR of a branch, the numbers of its other open ones and whether it may be missing because the list was cut. */
@@ -117,19 +252,18 @@ const unreadPr = (number: number, why: string): GitHubError =>
   new GitHubError(`could not read PR #${number}: ${why}`, 0);
 
 /**
- * Asks GitHub for a PR as REST gives it.
- * @param repo - `owner/repo`.
- * @param number - As in its URL.
- * @returns The answer, empty if it was `null`; null if there is no such PR.
- * @throws GitHubError if GitHub fails or `gh` is not there.
+ * A REST read with `gh api`.
+ * @param path - Without a leading `/`.
+ * @returns The answer; null on a 404.
+ * @throws Error with why, in one line, if it could not be read.
  */
-async function askPull(repo: string, number: number): Promise<RawPr | null> {
-  const path = `repos/${repo}/pulls/${number}`;
-
+async function ghGet(path: string): Promise<unknown> {
   try {
-    const { stdout } = await run("gh", ["api", "--method", "GET", path]);
+    const { stdout } = await run("gh", ["api", "--method", "GET", path], {
+      maxBuffer: MAX_ANSWER,
+    });
 
-    return (JSON.parse(stdout) as RawPr | null) ?? {};
+    return (JSON.parse(stdout) as unknown) ?? {};
   } catch (error) {
     const { stderr, message, code } = error as Error & {
       stderr?: string;
@@ -137,11 +271,26 @@ async function askPull(repo: string, number: number): Promise<RawPr | null> {
     };
 
     // NOTE: the words of github-rest, which the other calls to GitHub say.
-    if (code === "ENOENT") throw unreadPr(number, "gh not found in PATH");
+    if (code === "ENOENT") throw new Error("gh not found in PATH");
     const why = (stderr?.trim() || message).split("\n")[0] ?? "";
 
     if (why.includes("HTTP 404")) return null;
-    throw unreadPr(number, why);
+    throw new Error(why);
+  }
+}
+
+/**
+ * Asks GitHub for a PR as REST gives it.
+ * @param repo - `owner/repo`.
+ * @param number - As in its URL.
+ * @returns The answer, empty if it was `null`; null if there is no such PR.
+ * @throws GitHubError if GitHub fails or `gh` is not there.
+ */
+async function askPull(repo: string, number: number): Promise<RawPr | null> {
+  try {
+    return (await ghGet(`repos/${repo}/pulls/${number}`)) as RawPr | null;
+  } catch (error) {
+    throw unreadPr(number, (error as Error).message);
   }
 }
 

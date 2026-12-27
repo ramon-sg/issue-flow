@@ -10,27 +10,35 @@ import { checkoutRoot, failure, locateRepo } from "../git.js";
 import { messages } from "../messages/index.js";
 import type { Messages } from "../messages/index.js";
 import { emitJson, type Output, warn } from "../output.js";
-import { dueConcessions, parseConcessions } from "../topics/concessions.js";
-import type { Concession } from "../topics/concessions.js";
+import { dueConcessions } from "../topics/concessions.js";
 import { GitReadError, readTopicFiles } from "../topics/files.js";
-import { readPrs, readTopicIssues } from "../topics/github.js";
+import { readOtherRepo, readPrs, readTopicIssues } from "../topics/github.js";
 import { pendingStubs, readStubs } from "../topics/marks.js";
 import type { Stub } from "../topics/marks.js";
 import { CONCESSIONS_DIR, parseTopics, TOPICS_DIR } from "../topics/parse.js";
 import type { ParsedTopics, Problem, Topic } from "../topics/parse.js";
-import { renderConcessions, renderList } from "../topics/render.js";
-import { openIssuesOf, topicOfIssue, topicStatuses } from "../topics/status.js";
+import {
+  renderConcessions,
+  renderList,
+  type GroupConcession,
+} from "../topics/render.js";
+import { isForeign, readGroupRepos } from "../topics/repos.js";
+import { topicStatuses } from "../topics/status.js";
 import type { TopicIssue, TopicStatus } from "../topics/status.js";
+import {
+  concessionData,
+  concessionsOf,
+  repoWarnings,
+  severalWarnings,
+  warningsOf,
+} from "./topics-group.js";
 import { baseBranch } from "./worktree.js";
 
 /** The version of the shape of `--json`; the panel reads it. */
-const DATA_VERSION = 1;
+const DATA_VERSION = 2;
 
 /** The format guide, where the skill of the topics is installed. */
 const GUIDE = ".agents/skills/topics/format.md";
-
-/** The line of an issue that comes from a topic of another main repo. */
-const FOREIGN_LINE = /^Tema:[ \t]*`[\w.-]+\/[\w.-]+:[a-z0-9-]+`[ \t]*\r?$/mu;
 
 /** What a stub mark names, well written or not. */
 const STUB_NAMES = /STUB\s*\(([^()]*)/gu;
@@ -48,11 +56,12 @@ export interface TopicsState {
   parsed: ParsedTopics;
   statuses: Map<string, TopicStatus>;
   issues: TopicIssue[];
-  concessions: Concession[];
+  /** Those of every repo of the topics. */
+  concessions: GroupConcession[];
   stubs: Stub[];
   /** The content of each stub file, by its path. */
   stubFiles: Map<string, string>;
-  /** Whether GitHub did not give every issue: a free topic may already have one. */
+  /** Whether GitHub did not give every issue of the main repo: a free topic may already have one. */
   issuesCut: boolean;
   /** Everything badly written: topics, groups, concessions and stubs. */
   problems: Problem[];
@@ -103,63 +112,11 @@ function placeOf(run: TopicsRun): { root: string; base: string } {
 }
 
 /**
- * Whether a topic is worked in another repo; its state cannot be seen from here.
- * @param topic - Whose `Repo` is compared; without one it is of the main repo.
- * @param repo - The main one, as `owner/repo`.
- * @returns True if so.
- */
-function isForeign(topic: Topic, repo: string): boolean {
-  return topic.repo !== null && topic.repo.toLowerCase() !== repo.toLowerCase();
-}
-
-/**
- * What the person has to know about what was read from GitHub.
- * @param read - What to warn about.
- * @param read.topics - Those of the base branch.
- * @param read.issues - Those with the label, open and closed.
- * @param read.cut - Whether a list came back incomplete.
- * @param repo - As `owner/repo`.
- * @param t - The messages of the topics.
- * @returns One line for each thing to look at.
- */
-function warningsOf(
-  read: { topics: Topic[]; issues: TopicIssue[]; cut: boolean },
-  repo: string,
-  t: Messages["topics"],
-): string[] {
-  const { topics, issues, cut } = read;
-  const ids = new Set(topics.map(({ id }) => id));
-  // NOTE: a closed one is history: its topic may have been removed since.
-  const orphans = issues.filter(
-    ({ state, body }) =>
-      state === "OPEN" &&
-      !ids.has(topicOfIssue(body) ?? "") &&
-      !FOREIGN_LINE.test(body),
-  );
-
-  const repeated = [...ids].flatMap((id) => {
-    const open = openIssuesOf(id, issues).map(({ number }) => `#${number}`);
-
-    return open.length > 1 ? [t.list.severalIssues(id, open.join(", "))] : [];
-  });
-
-  const foreign = topics
-    .filter((topic) => isForeign(topic, repo))
-    .map(({ id }) => id);
-
-  return [
-    ...(cut ? [t.list.truncated] : []),
-    ...orphans.map(({ number }) => t.list.orphanIssue(number)),
-    ...repeated,
-    ...(foreign.length === 0 ? [] : [t.list.foreign(foreign.join(", "))]),
-  ];
-}
-
-/**
  * Reads the topics of `origin/<base>`, after fetching it, and where each stands.
  * @param run - Where the command runs.
  * @returns The topics, their states and what is wrong.
- * @throws GitReadError if the fetch or git fails; GitHubError if GitHub does.
+ * @throws GitReadError if the fetch or git fails; GitHubError if GitHub does with the
+ * main repo.
  * @example (await readState(run)).statuses.get("connect-mac")?.state
  */
 export async function readState(run: TopicsRun): Promise<TopicsState> {
@@ -181,34 +138,47 @@ export async function readState(run: TopicsRun): Promise<TopicsState> {
   }
 
   const files = readTopicFiles(root, ref, t);
-  const [read, pulls] = await Promise.all([
+  const parsed = parseTopics(files.topics, t.topics);
+  const { topics } = parsed;
+  const [read, pulls, others] = await Promise.all([
     readTopicIssues(repo),
     readPrs(repo),
+    readGroupRepos(topics, repo, (name) => readOtherRepo(name, repo)),
   ]);
 
-  const parsed = parseTopics(files.topics, t.topics);
-  const ids = new Set(parsed.topics.map(({ id }) => id));
-  const concessions = parseConcessions(files.concessions, ids, t.topics);
+  const ids = new Set(topics.map(({ id }) => id));
+
+  const concessions = concessionsOf(
+    files.concessions,
+    { ids, repo, others },
+    t.topics,
+  );
+
   const stubs = readStubs(files.stubs, ids, t.topics);
 
   return {
     parsed,
-    statuses: topicStatuses(parsed.topics, read.issues, pulls.prs, repo),
+    statuses: topicStatuses(topics, read.issues, pulls.prs, repo, others),
     issues: read.issues,
     concessions: concessions.concessions,
     stubs: stubs.stubs,
     stubFiles: files.stubs,
     issuesCut: read.truncated,
     problems: [...parsed.problems, ...concessions.problems, ...stubs.problems],
-    warnings: warningsOf(
-      {
-        topics: parsed.topics,
-        issues: read.issues,
-        cut: read.truncated || pulls.truncated,
-      },
-      repo,
-      t.topics,
-    ),
+    warnings: [
+      ...warningsOf(
+        {
+          topics,
+          issues: read.issues,
+          cut: read.truncated || pulls.truncated,
+        },
+        t.topics,
+      ),
+      ...[...others].flatMap(([name, state]) =>
+        repoWarnings(name, state, topics, t.topics),
+      ),
+      ...severalWarnings(topics, read.issues, { repo, others }, t.topics),
+    ],
   };
 }
 
@@ -246,7 +216,9 @@ function doneIds(statuses: ReadonlyMap<string, TopicStatus>): Set<string> {
  * @param state - What was read.
  * @returns All of them, open and paid.
  */
-function withDue(state: TopicsState): Array<Concession & { due: boolean }> {
+function withDue(
+  state: TopicsState,
+): Array<GroupConcession & { due: boolean }> {
   const due = new Set(
     dueConcessions(state.concessions, doneIds(state.statuses), today()),
   );
@@ -288,7 +260,7 @@ function scope(
 ): {
   groups: ParsedTopics["groups"];
   topics: Topic[];
-  concessions: Array<Concession & { due: boolean }>;
+  concessions: Array<GroupConcession & { due: boolean }>;
   stubs: Stub[];
   problems: Problem[];
 } {
@@ -304,8 +276,11 @@ function scope(
   const own = topics.filter((topic) => topic.group === group);
   const ids = new Set(own.map(({ id }) => id));
   const mine = concessions.filter(({ topic }) => ids.has(topic));
+  // NOTE: the problems are of files of the main repo, and another one may repeat a path.
   const paths = new Set([
-    ...mine.map(({ path }) => path),
+    ...mine
+      .filter(({ elsewhere }) => elsewhere === null)
+      .map(({ path }) => path),
     ...stubsNaming(state.stubFiles, ids),
   ]);
 
@@ -358,6 +333,7 @@ function emitList(
 
       return {
         ...topic,
+        repo: isForeign(topic, run.repo) ? topic.repo : run.repo,
         state: status?.state,
         issue:
           issue === null
@@ -374,7 +350,7 @@ function emitList(
           .map(({ id }) => id),
       };
     }),
-    concessions: shown.concessions,
+    concessions: concessionData(shown.concessions, run.repo),
     pendingStubs: shown.stubs,
     problems: shown.problems,
     warnings: state.warnings,
@@ -424,11 +400,6 @@ export async function topicsList(
         topics: shown.topics,
         due: concessions.filter(({ due }) => due),
         pendingStubs: stubs,
-        foreign: new Set(
-          shown.topics
-            .filter((topic) => isForeign(topic, here.repo))
-            .map(({ id }) => id),
-        ),
       },
       state.statuses,
       out.t.topics,
@@ -465,6 +436,9 @@ function stateObstacle(status: TopicStatus, t: Messages["topics"]): string[] {
       return [creatable.done(issue)];
     case "discarded":
       return [creatable.discarded(issue)];
+    // NOTE: only a topic of another repo, refused for that; the warnings say why.
+    case "unread":
+      return [];
   }
 }
 
@@ -538,7 +512,11 @@ export function obstacles(
 
   return [
     ...foreignObstacles(id, named, repo, t),
-    ...stateObstacle(status, t),
+    // NOTE: an issue number of another repo would be read as one of this repo.
+    ...(named.some((topic) => isForeign(topic, repo)) &&
+    status.state !== "blocked"
+      ? []
+      : stateObstacle(status, t)),
     ...(state.issuesCut ? [t.creatable.issuesCut] : []),
     ...formatProblems(id, state),
   ];
@@ -599,7 +577,7 @@ export async function topicsConcessions(
       dataVersion: DATA_VERSION,
       repo: here.repo,
       base: placeOf(here).base,
-      concessions: shown,
+      concessions: concessionData(shown, here.repo),
       problems,
       warnings: state.warnings,
     });

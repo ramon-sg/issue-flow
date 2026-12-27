@@ -11,11 +11,12 @@ export interface Shown {
   groups: TopicGroup[];
   topics: Topic[];
   /** The open concessions that are due. */
-  due: Concession[];
+  due: GroupConcession[];
   pendingStubs: Stub[];
-  /** The ids of the topics worked in another repo, whose state cannot be seen. */
-  foreign: ReadonlySet<string>;
 }
+
+/** A concession and, if it is not of the main one, the repo that holds its file. */
+export type GroupConcession = Concession & { elsewhere: string | null };
 
 /**
  * Writes the list: the loose topics, each group with its own, what is left half done and
@@ -31,7 +32,7 @@ export function renderList(
   statuses: ReadonlyMap<string, TopicStatus>,
   t: Messages["topics"],
 ): string {
-  const { groups, topics, due, pendingStubs, foreign } = shown;
+  const { groups, topics, due, pendingStubs } = shown;
 
   if (topics.length === 0 && groups.length === 0) {
     return t.list.empty(TOPICS_DIR);
@@ -45,25 +46,18 @@ export function renderList(
   const blocksOf = (group: string | null): string[] =>
     topics
       .filter((topic) => topic.group === group)
-      .map((topic) =>
-        topicBlock(
-          { ...topic, foreign: foreign.has(topic.id) },
-          statuses.get(topic.id),
-          t,
-        ),
-      );
+      .map((topic) => topicBlock(topic, statuses.get(topic.id), t));
 
   const states = topics.map(({ id }) => statuses.get(id)?.state);
-  const free = topics.filter(
-    ({ id }) => !foreign.has(id) && statuses.get(id)?.state === "free",
-  );
 
   return [
     ...blocksOf(null),
     ...groups.flatMap((group) => [groupBlock(group, t), ...blocksOf(group.id)]),
     ...section(
       t.list.dueTitle,
-      due.map(({ slug, title }) => `${slug} · ${title}`),
+      due.map(({ slug, title, elsewhere }) =>
+        [slug, title, elsewhere].filter(Boolean).join(" · "),
+      ),
     ),
     ...section(
       t.list.stubsTitle,
@@ -73,7 +67,7 @@ export function renderList(
     ),
     t.list.total(
       topics.length,
-      free.length,
+      states.filter((state) => state === "free").length,
       states.filter((state) => state === "done").length,
     ),
   ].join("\n\n");
@@ -108,13 +102,13 @@ function groupBlock(group: TopicGroup, t: Messages["topics"]): string {
 
 /**
  * A topic: what it is, where it stands and what holds it.
- * @param topic - As its file says, and whether another repo works it.
+ * @param topic - As its file says.
  * @param status - Where GitHub says it stands.
  * @param t - What to say it with.
  * @returns Name, state, summary, waits and links.
  */
 function topicBlock(
-  topic: Topic & { foreign: boolean },
+  topic: Topic,
   status: TopicStatus | undefined,
   t: Messages["topics"],
 ): string {
@@ -140,24 +134,17 @@ function topicBlock(
 
 /**
  * Where a topic stands, its phase and its repo.
- * @param topic - As its file says, and whether another repo works it.
- * @param state - What this repo's GitHub says.
+ * @param topic - As its file says.
+ * @param state - What the GitHub of its repo says.
  * @param t - What to say it with.
  * @returns One line.
  */
 function factsOf(
-  topic: Topic & { foreign: boolean },
+  topic: Topic,
   state: TopicStatus["state"],
   t: Messages["topics"],
 ): string {
-  // NOTE: free only says that this repo has no issue for it.
-  const unseen = topic.foreign && state === "free";
-
-  return [
-    unseen ? t.list.ofRepo(topic.repo ?? "") : t.list.state[state],
-    topic.phase,
-    unseen ? null : topic.repo,
-  ]
+  return [t.list.state[state], topic.phase, topic.repo]
     .filter(Boolean)
     .join(" · ");
 }
@@ -182,14 +169,18 @@ function prText(pr: TopicPr, t: Messages["topics"]): string {
  * @example renderConcessions(open, messages("es").topics)
  */
 export function renderConcessions(
-  concessions: Array<Concession & { due: boolean }>,
+  concessions: Array<GroupConcession & { due: boolean }>,
   t: Messages["topics"],
 ): string {
   return concessions
     .map((one) =>
       [
         `${one.slug} · ${one.title}`,
-        `  ${[t.list.origin(one.topic, one.issue, one.pr), ...(one.due ? [t.list.due] : [])].join(" · ")}`,
+        `  ${[
+          t.list.origin(one.topic, one.issue, one.pr),
+          ...(one.elsewhere === null ? [] : [one.elsewhere]),
+          ...(one.due ? [t.list.due] : []),
+        ].join(" · ")}`,
         `  Hoy: ${one.today}`,
         `  Completo: ${one.complete}`,
         `  Mientras tanto: ${one.meanwhile}`,

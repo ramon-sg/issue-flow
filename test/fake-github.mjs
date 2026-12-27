@@ -64,6 +64,60 @@ function refs(body, number) {
   ).test(body ?? "");
 }
 
+// The other repos of `world.repos`, by name: { issues, pulls, files, fails, filesFail,
+// issuesPageFails }. `files` holds the text of each file by its path, in the default branch.
+function other(world, route, params, page) {
+  const match =
+    /^repos\/([^/]+\/[^/]+)\/(issues|pulls|contents)(?:\/(.+))?$/.exec(route);
+  const name = Object.keys(world.repos ?? {}).find(
+    (key) => key.toLowerCase() === match?.[1].toLowerCase(),
+  );
+  if (name === undefined) return false;
+  const [, , kind, rest] = match;
+  const repo = world.repos[name];
+  if (repo.fails) answer(503, { message: "Service Unavailable" });
+  else if (kind === "issues") {
+    if (repo.issuesPageFails && page > 1)
+      answer(503, { message: "Service Unavailable" });
+    else {
+      const found = Object.values(repo.issues ?? {})
+        .sort((a, b) => b.number - a.number)
+        .map((issue) => ({ state_reason: null, ...issue }));
+      answer(200, pageOf(found, params, page));
+    }
+  } else if (kind === "pulls") {
+    const listed = (repo.pulls ?? []).map((pull) =>
+      rawPull({ ...world, repo: name }, { state: "open", ...pull }),
+    );
+    answer(200, pageOf(listed, params, page));
+  } else contents(repo, decodeURIComponent(rest));
+  return true;
+}
+
+function contents(repo, path) {
+  const files = repo.files ?? {};
+  if (repo.filesFail) return answer(503, { message: "Service Unavailable" });
+  if (files[path] !== undefined)
+    return answer(200, {
+      type: "file",
+      path,
+      encoding: "base64",
+      content: Buffer.from(files[path]).toString("base64"),
+    });
+  const inside = Object.keys(files).filter((file) =>
+    file.startsWith(`${path}/`),
+  );
+  if (inside.length === 0) return answer(404, { message: "Not Found" });
+  return answer(
+    200,
+    inside.map((file) => ({
+      type: "file",
+      name: file.slice(path.length + 1),
+      path: file,
+    })),
+  );
+}
+
 // The `state` filter of a list: open by default.
 function inState(state, wanted) {
   return wanted === "all" || state === (wanted ?? "open");
@@ -85,6 +139,7 @@ export function handle(method, path, body) {
   // `elsewhere` answers routes of other repos, by route.
   if (world.elsewhere?.[route] !== undefined)
     return answer(200, world.elsewhere[route]);
+  if (other(world, route, params, page)) return;
   if (route === "user") return answer(200, { login: world.login });
   if (route === base) {
     if (world.offline) return answer(503, { message: "offline" });

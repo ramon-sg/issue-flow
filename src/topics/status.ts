@@ -6,6 +6,7 @@
 import { prIssues, type Pr, type PrState } from "@ramon-sg/github-rest";
 import { attentionOf, type Attention } from "../pr-marks.js";
 import type { Topic } from "./parse.js";
+import { isForeign, type RepoState } from "./repos.js";
 
 /** The label of the issues that come from a topic. */
 export const TOPIC_LABEL = "topic";
@@ -18,7 +19,14 @@ export const HUMAN_LABEL = "needs-human";
 
 /** Where a topic stands. */
 export type TopicState =
-  "free" | "blocked" | "with-issue" | "in-progress" | "done" | "discarded";
+  | "free"
+  | "blocked"
+  | "with-issue"
+  | "in-progress"
+  | "done"
+  | "discarded"
+  /** Its repo could not be read. */
+  | "unread";
 
 /** An issue with the label of the topics. */
 export interface TopicIssue {
@@ -62,6 +70,10 @@ const TOPIC_LINE = /^Tema:[ \t]*`([a-z0-9-]+)`[ \t]*\r?$/gmu;
 /** A topic line that names its main repo too. */
 const REPO_TOPIC_LINE =
   /^Tema:[ \t]*`([\w.-]+\/[\w.-]+):([a-z0-9-]+)`[ \t]*\r?$/gmu;
+
+/** A topic line, with or without its main repo. */
+const ANY_TOPIC_LINE =
+  /^Tema:[ \t]*`(?:([\w.-]+\/[\w.-]+):)?([a-z0-9-]+)`[ \t]*\r?$/gmu;
 
 /**
  * Whether the labels of an issue include the one of the topics. GitHub does not tell
@@ -109,6 +121,20 @@ export function topicOfIssue(body: string): string | null {
 }
 
 /**
+ * Reads which topic of the main repo an issue of another repo comes from. There the line
+ * has to name the main repo: a plain one is of a topic of that other repo.
+ * @param body - Its whole text.
+ * @param main - The main repo, as `owner/repo`.
+ * @returns The id of the topic, or null if the last topic line is not one of main.
+ * @example topicOfForeignIssue("Tema: `acme/widgets:list`", "acme/widgets") // "list"
+ */
+export function topicOfForeignIssue(body: string, main: string): string | null {
+  const [, named, id] = [...body.matchAll(ANY_TOPIC_LINE)].at(-1) ?? [];
+
+  return named?.toLowerCase() === main.toLowerCase() ? (id ?? null) : null;
+}
+
+/**
  * Finds the open issues of a topic. More than one means two sessions created it at once.
  * @param id - The id of the topic.
  * @param issues - The issues of the topics.
@@ -127,37 +153,60 @@ export function openIssuesOf(id: string, issues: TopicIssue[]): TopicIssue[] {
 /**
  * Works out the state of each topic.
  * @param topics - All of them, also the awaited ones.
- * @param issues - Those with the label of the topics, open and closed.
- * @param prs - The PRs of the repo, open and closed.
- * @param repo - The repo, as `owner/repo`.
+ * @param issues - Those of the main repo with the label of the topics, open and closed.
+ * @param prs - The PRs of the main repo, open and closed.
+ * @param repo - The main repo, as `owner/repo`.
+ * @param others - What was read of the other repos; without it every topic is looked for
+ * in the main one.
  * @returns The state of each topic, by id.
  * @example topicStatuses(topics, issues, prs, "acme/widgets").get("list")?.state
  */
-// oxlint-disable-next-line eslint/max-params -- the four are separate readings, and later commands call it so
+// oxlint-disable-next-line eslint/max-params -- the five are separate readings, and later commands call it so
 export function topicStatuses(
   topics: Topic[],
   issues: TopicIssue[],
   prs: Pr[],
   repo: string,
+  others: ReadonlyMap<string, RepoState> = new Map(),
 ): Map<string, TopicStatus> {
-  const chosen = new Map(
-    topics.map(({ id }) => [id, issueOfTopic(id, issues)]),
+  const main = { issues, worked: workedBy(prs, repo) };
+  const read = new Map(
+    [...others].map(([name, state]) => [
+      name.toLowerCase(),
+      "unread" in state
+        ? null
+        : { issues: state.issues, worked: workedBy(state.prs, name) },
+    ]),
   );
 
-  const worked = prs
-    .filter(({ fork, state }) => !fork && state !== "CLOSED")
-    .map((pr) => ({
-      pr,
-      issues: prIssues(pr.branch, shortReferences(pr.body, repo)),
-    }));
+  /**
+   * What was read where a topic is worked.
+   * @param topic - Whose repo is looked for.
+   * @returns It; null if that repo could not be read.
+   */
+  const readOf = (topic: Topic): typeof main | null => {
+    if (!isForeign(topic, repo)) return main;
+    const found = read.get(topic.repo?.toLowerCase() ?? "");
+
+    return found === undefined ? main : found;
+  };
+
+  const chosen = new Map(
+    topics.map((topic) => [
+      topic.id,
+      issueOfTopic(topic.id, readOf(topic)?.issues ?? []),
+    ]),
+  );
 
   return new Map(
-    topics.map(({ id, waitsFor }) => {
+    topics.map((topic) => {
+      const { id, waitsFor } = topic;
+      const where = readOf(topic);
       const issue = chosen.get(id) ?? null;
       const working =
         issue === null
           ? []
-          : worked
+          : (where?.worked ?? [])
               .filter((entry) => entry.issues.includes(issue.number))
               .map(({ pr }) => toTopicPr(pr));
 
@@ -170,7 +219,8 @@ export function topicStatuses(
       return [
         id,
         {
-          state: stateOf(issue, working, waitingFor),
+          state:
+            where === null ? "unread" : stateOf(issue, working, waitingFor),
           issue,
           prs: working,
           waitingFor,
@@ -178,6 +228,24 @@ export function topicStatuses(
       ];
     }),
   );
+}
+
+/**
+ * The PRs of a repo that can work on its issues, each with the ones it names.
+ * @param prs - Open and closed.
+ * @param repo - Theirs, as `owner/repo`.
+ * @returns Those of the repo itself that are open or merged.
+ */
+function workedBy(
+  prs: Pr[],
+  repo: string,
+): Array<{ pr: Pr; issues: number[] }> {
+  return prs
+    .filter(({ fork, state }) => !fork && state !== "CLOSED")
+    .map((pr) => ({
+      pr,
+      issues: prIssues(pr.branch, shortReferences(pr.body, repo)),
+    }));
 }
 
 /**

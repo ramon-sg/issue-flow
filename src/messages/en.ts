@@ -888,9 +888,9 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         "in-progress": "in progress",
         done: "done",
         discarded: "discarded",
+        unread: "unread",
       },
       attention: { ready: "waits for your ok", blocked: "stopped" },
-      ofRepo: (repo: string): string => `of ${repo}`,
       empty: (folder: string): string =>
         `No topics in ${folder}/. Plan a group with /topics new.`,
       goal: (value: string): string => `Goal: ${value}`,
@@ -911,12 +911,16 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       notAGroup: (id: string): string => `«${id}» is a topic, not a group.`,
       truncated:
         "GitHub returned an incomplete list: some states may be wrong.",
-      orphanIssue: (issue: number): string =>
-        `issue #${issue} has the «topic» label and names no topic of the base branch.`,
+      orphanIssue: (issue: string): string =>
+        `issue ${issue} has the «topic» label and names no topic of the base branch.`,
       severalIssues: (id: string, issues: string): string =>
         `topic «${id}» has several open issues: ${issues}.`,
-      foreign: (ids: string): string =>
-        `these topics are worked in another repo and their state cannot be seen from here: ${ids}.`,
+      unread: (repo: string, ids: string, why: string): string =>
+        `could not read ${repo}, so these topics are unread: ${ids}. ${why}`,
+      concessionsUnread: (repo: string, why: string): string =>
+        `could not read the concessions of ${repo}, so they are missing here: ${why}`,
+      truncatedIn: (repo: string): string =>
+        `GitHub returned an incomplete list for ${repo}: some states may be wrong.`,
       fetchFailed: (base: string): string => `could not fetch origin/${base}`,
       gitFailed: (command: string, why: string): string =>
         `«git ${command}» failed: ${why}`,

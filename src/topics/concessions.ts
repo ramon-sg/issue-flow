@@ -83,9 +83,22 @@ const NUMBER = /^\d+$/u;
  */
 const REASON = /(?<!\s)\s+—\s+/u;
 
-const ON_TOPIC = /^tema (`?)([a-z0-9]+(?:-[a-z0-9]+)*)\1$/u;
+const ON_TOPIC =
+  /^tema (`?)((?:[\w.-]+\/[\w.-]+:)?[a-z0-9]+(?:-[a-z0-9]+)*)\1$/u;
+
 const ON_DATE = /^fecha (\d{4}-\d{2}-\d{2})$/u;
 const ON_SIGNAL = /^señal:\s*(\S.*)$/u;
+
+/**
+ * Where the files are read from, when topics can be named with their main repo, as
+ * `owner/name:id`.
+ */
+export interface Repos {
+  /** The main repo, the one of the topics. */
+  main: string;
+  /** The one that holds the files. */
+  here: string;
+}
 
 /**
  * Reads every concession and checks each one. Only the Markdown files right inside the
@@ -93,17 +106,21 @@ const ON_SIGNAL = /^señal:\s*(\S.*)$/u;
  * @param files - The content of each file, by its path from the repo's root.
  * @param topicIds - The ids of the topics that exist.
  * @param t - The messages of the topics.
- * @returns The concessions, also the ones with problems, and those problems.
+ * @param repos - Without them a topic is only named by its id.
+ * @returns The concessions, also the ones with problems, and those problems. A topic of
+ * the main repo is given by its id; with `repos`, any other as `owner/name:id`.
  * @example parseConcessions(files, ids, messages("es").topics).concessions
  */
+// oxlint-disable-next-line eslint/max-params -- what is read, what it may name, the words and from where
 export function parseConcessions(
   files: ReadonlyMap<string, string>,
   topicIds: ReadonlySet<string>,
   t: Messages["topics"],
+  repos: Repos | null = null,
 ): { concessions: Concession[]; problems: Problem[] } {
   const parsed = [...files]
     .filter(([path]) => isConcession(path))
-    .map(([path, text]) => parseConcession(path, text, topicIds, t));
+    .map(([path, text]) => parseConcession(path, text, { topicIds, repos }, t));
 
   return {
     concessions: parsed.map(({ concession }) => concession),
@@ -152,7 +169,9 @@ function isConcession(path: string): boolean {
  * Reads a concession.
  * @param path - Its file; the slug comes from its name.
  * @param text - Its content.
- * @param topicIds - The ids of the topics that exist.
+ * @param known - The topics that exist and how they are named.
+ * @param known.topicIds - The ids of the topics that exist.
+ * @param known.repos - As in `parseConcessions`.
  * @param t - The messages.
  * @returns The concession, with blanks for what is missing, and what is wrong. A
  * condition badly written is kept as a signal, which is never due.
@@ -160,19 +179,23 @@ function isConcession(path: string): boolean {
 function parseConcession(
   path: string,
   text: string,
-  topicIds: ReadonlySet<string>,
+  known: { topicIds: ReadonlySet<string>; repos: Repos | null },
   t: Messages["topics"],
 ): { concession: Concession; problems: Problem[] } {
+  const { topicIds, repos } = known;
   const slug = path.slice(CONCESSIONS_DIR.length + 1, -EXTENSION.length);
   const { head, body } = splitFrontmatter(text);
   const values = frontmatter(text);
+  const topic = nameTopic(values.get("topic") ?? "", repos);
+
+  if (topic !== "") values.set("topic", topic);
   const title = titleOf(body.join("\n"));
   const start = titleIndex(body) + 1;
   const end = fieldBlockEnd(body, start);
   const block = body.slice(start, end);
   const { fields } = readFields(block);
   const written = fields.get(FIELDS.revisit) ?? "";
-  const revisit = readRevisit(written);
+  const revisit = readRevisit(written, repos);
   const names = Object.values(FIELDS);
 
   const problems = [
@@ -199,7 +222,7 @@ function parseConcession(
       slug,
       path,
       title,
-      topic: values.get("topic") ?? "",
+      topic,
       issue: readNumber(values.get("issue")),
       pr: readNumber(values.get("pr")),
       status: values.get("status") === "paid" ? "paid" : "open",
@@ -251,14 +274,15 @@ function headProblems(
 /**
  * Reads when a concession is taken up again, and why.
  * @param value - What "Se retoma" says.
+ * @param repos - As in `parseConcessions`.
  * @returns The condition and its reason; null if it has none of the three shapes.
  */
-function readRevisit(value: string): Revisit | null {
+function readRevisit(value: string, repos: Repos | null): Revisit | null {
   const [condition = "", ...reasons] = value.split(REASON);
 
   if (/\s—$/u.test(condition)) return null;
 
-  const read = readCondition(condition);
+  const read = readCondition(condition, repos);
 
   return read === null
     ? null
@@ -268,12 +292,20 @@ function readRevisit(value: string): Revisit | null {
 /**
  * Reads the condition of "Se retoma", without its reason.
  * @param condition - What comes before the reason.
+ * @param repos - As in `parseConcessions`; without them a repo is badly written.
  * @returns It; null if it has none of the three shapes.
  */
-function readCondition(condition: string): Condition | null {
+function readCondition(
+  condition: string,
+  repos: Repos | null,
+): Condition | null {
   const id = ON_TOPIC.exec(condition)?.[2];
 
-  if (id !== undefined) return { kind: "topic", id };
+  if (id !== undefined) {
+    return repos === null && id.includes(":")
+      ? null
+      : { kind: "topic", id: nameTopic(id, repos) };
+  }
 
   const date = ON_DATE.exec(condition)?.[1];
 
@@ -284,6 +316,21 @@ function readCondition(condition: string): Condition | null {
   const text = ON_SIGNAL.exec(condition)?.[1];
 
   return text === undefined ? null : { kind: "signal", text };
+}
+
+/**
+ * Writes the name of a topic as the main repo does: its own by the id alone.
+ * @param written - `id` or `owner/name:id`; a plain one is of the repo of the file.
+ * @param repos - As in `parseConcessions`; without them it stays as written.
+ * @returns The id if the topic is of the main repo, `owner/name:id` if not.
+ */
+function nameTopic(written: string, repos: Repos | null): string {
+  if (repos === null || written === "") return written;
+  const colon = written.indexOf(":");
+  const repo = colon === -1 ? repos.here : written.slice(0, colon);
+  const id = written.slice(colon + 1);
+
+  return repo.toLowerCase() === repos.main.toLowerCase() ? id : `${repo}:${id}`;
 }
 
 /**

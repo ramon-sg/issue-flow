@@ -191,7 +191,7 @@ test("--json has every key, is the same in es and en and exits 0 with problems",
     "problems",
     "warnings",
   ]);
-  assert.equal(json.dataVersion, 1);
+  assert.equal(json.dataVersion, 2);
   assert.equal(json.repo, "acme/widgets");
   assert.equal(json.base, "main");
   assert.deepEqual(
@@ -251,25 +251,6 @@ test("warns about an issue without topic and a topic with two open issues", () =
   assert.match(r.err, /#14/);
   assert.match(r.err, /#15/);
   assert.doesNotMatch(r.err, /#1[67]/);
-});
-
-test("warns that a topic of another repo cannot be seen from here", () => {
-  const s = sandbox({
-    [at("far")]: topic("far", { repo: "acme/other" }),
-    [at("near")]: topic("near", { repo: "ACME/widgets" }),
-  });
-
-  const r = topics(s, ["list"]);
-
-  assert.match(r.err, /far/);
-  assert.doesNotMatch(r.err, /near/);
-  assert.match(block(r.out, "far"), /\n {2}of acme\/other · Server\n/);
-  assert.match(block(r.out, "near"), /free · Server · ACME\/widgets/);
-  // `list`, `agent` and `near`; `far` cannot be seen from here.
-  assert.match(r.out, /5 in all: 3 free, 0 done\./);
-  const far = data(s).topics.find(({ id }) => id === "far");
-  assert.equal(far.state, "free");
-  assert.equal(far.repo, "acme/other");
 });
 
 test("says so when GitHub or the fetch fails, without showing states", () => {
@@ -389,7 +370,7 @@ test("concessions --due shows only the due ones", () => {
   assert.match(topics(s, ["list"]).out, /late · Late/);
 
   const json = JSON.parse(topics(s, ["concessions", "--json"]).out);
-  assert.equal(json.dataVersion, 1);
+  assert.equal(json.dataVersion, 2);
   assert.deepEqual(
     json.concessions.map(({ slug, due: isDue }) => [slug, isDue]),
     [
