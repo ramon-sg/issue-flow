@@ -42,7 +42,7 @@ export const es = {
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
   issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<rama>...]
   issue-flow topics setup [--dry-run] [--json]
-  issue-flow topics register [--dry-run]
+  issue-flow topics register [--dry-run] [--json]
   issue-flow --version [--json]
 
 En cualquier comando: [--lang es|en] elige el idioma de los mensajes (español por defecto;
@@ -1002,7 +1002,7 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
     },
     board: {
       unreadable: (file: string, reason: string): string =>
-        `no se puede leer ${file}: ${reason}`,
+        `no se puede leer ${file} (${reason}).`,
       unwritable: (file: string, reason: string): string =>
         `no se puede escribir ${file}: ${reason}`,
       notJson: (file: string): string =>
@@ -1023,7 +1023,7 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         gone: (repo: string, path: string): string =>
           `el checkout de ${repo} no está (${path}): ejecuta "issue-flow topics register" en él, donde esté ahora.`,
         notCheckout: (repo: string, path: string): string =>
-          `${path} no es el checkout principal de ${repo}: ejecuta "issue-flow topics register" en ese checkout.`,
+          `${path} no es el checkout principal de ${repo}: ejecuta "issue-flow topics register" en el que sí lo es.`,
         otherOrigin: (
           repo: string,
           path: string,
@@ -1112,8 +1112,6 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `sin la base del PR se compara con origin/${base}, la configurada.`,
       noTopicLine: (label: string): string =>
         `lleva el label «${label}» y no dice su tema: súmale al final la línea «Tema: \`<id>\`».`,
-      foreignTopic: (issue: number, topic: string): string =>
-        `la issue #${issue} es del tema ${topic}, de otro repo principal: sus decisiones no se revisan todavía.`,
       noDecisions: (issue: number, id: string): string =>
         `falta: la issue #${issue} es el tema «${id}», y todo tema deja sus decisiones aunque no haya tomado ninguna («Ninguna.»).`,
       oldDecisions: (issue: number): string =>

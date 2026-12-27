@@ -32,7 +32,7 @@ export const en: Messages = {
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
   issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<branch>...]
   issue-flow topics setup [--dry-run] [--json]
-  issue-flow topics register [--dry-run]
+  issue-flow topics register [--dry-run] [--json]
   issue-flow --version [--json]
 
 On any command: [--lang es|en] picks the language of the messages (Spanish by default;
@@ -907,7 +907,7 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
     },
     board: {
       unreadable: (file: string, reason: string): string =>
-        `${file} cannot be read: ${reason}`,
+        `${file} cannot be read (${reason}).`,
       unwritable: (file: string, reason: string): string =>
         `${file} cannot be written: ${reason}`,
       notJson: (file: string): string =>
@@ -928,7 +928,7 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         gone: (repo: string, path: string): string =>
           `the checkout of ${repo} is not there (${path}): run "issue-flow topics register" in it, wherever it is now.`,
         notCheckout: (repo: string, path: string): string =>
-          `${path} is not the main checkout of ${repo}: run "issue-flow topics register" in that checkout.`,
+          `${path} is not the main checkout of ${repo}: run "issue-flow topics register" in the one that is.`,
         otherOrigin: (
           repo: string,
           path: string,
@@ -1015,8 +1015,6 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `without the base of the PR, this is compared with origin/${base}, the configured one.`,
       noTopicLine: (label) =>
         `has the label "${label}" and does not say its topic: add the line "Tema: \`<id>\`" at the end.`,
-      foreignTopic: (issue, topic) =>
-        `issue #${issue} is of the topic ${topic}, of another main repo: its decisions are not checked yet.`,
       noDecisions: (issue, id) =>
         `missing: issue #${issue} is the topic "${id}", and every topic leaves its decisions even if it took none ("Ninguna.").`,
       oldDecisions: (issue) =>

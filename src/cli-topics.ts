@@ -123,7 +123,12 @@ function registerCommand(
     throw new UsageError(run.out.t.cli.takesNoArguments("topics register"));
   }
 
-  return topicsRegister({ dryRun: flags["dry-run"] ?? false }, run);
+  const options = {
+    dryRun: flags["dry-run"] ?? false,
+    json: flags.json ?? false,
+  };
+
+  return topicsRegister(options, run);
 }
 
 /**

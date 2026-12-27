@@ -215,7 +215,7 @@ issue-flow topics start <id> [--free]         # crea la issue si falta y la empi
 issue-flow topics concessions [--due] [--json] # lo entregado a medias; con --due, lo que ya toca retomar
 issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<rama>...]
 issue-flow topics setup [--dry-run] [--json]  # deja el repo listo para los temas
-issue-flow topics register [--dry-run]        # anota dónde está el repo en este equipo
+issue-flow topics register [--dry-run] [--json] # anota dónde está el repo en este equipo
 issue-flow pr mark ready|blocked|clear        # la marca del PR que espera a la persona
 ```
 
@@ -243,7 +243,7 @@ El `pre-push` es el de `core.hooksPath` si está dentro del repo; si no, `.husky
 ### Dónde está cada repo: `topics register`
 
 ```sh
-issue-flow topics register [--dry-run]
+issue-flow topics register [--dry-run] [--json]
 ```
 
 Córrelo en el checkout de cada repo que tenga temas. Anota la ruta del checkout principal (aunque lo corras en un worktree) en `~/.config/agent-kitchen/board.json`, o bajo `XDG_CONFIG_HOME` si es una ruta absoluta. El repo sale de su `origin`, no de `-R` ni de `GH_REPO`. El archivo es de cada equipo:
@@ -252,7 +252,7 @@ Córrelo en el checkout de cada repo que tenga temas. Anota la ruta del checkout
 { "repos": { "acme/widgets": { "path": "~/Projects/widgets" } } }
 ```
 
-Solo escribe `repos.<dueño/nombre>.path` (con `~/` si está bajo tu carpeta personal); el resto del archivo queda igual, y si es un enlace simbólico se escribe en su destino. Si la ruta cambió, la reemplaza y dice cuál había. Un archivo que no es un objeto JSON no se toca, y sale con 1. `--dry-run` no escribe, y en una sesión en la nube tampoco.
+Solo escribe `repos.<dueño/nombre>.path` (con `~/` si está bajo tu carpeta personal); el resto del archivo queda igual, y si es un enlace simbólico se escribe en su destino. Si la ruta cambió, la reemplaza y dice cuál había. Un archivo que no es un objeto JSON no se toca, y sale con 1. `--dry-run` no escribe, y en una sesión en la nube tampoco. `--json` da `{ repo, path, status, was }`; `status` es `new`, `moved` (en `was`, la ruta anterior), `registered` o `cloud`.
 
 ### Un grupo de ejemplo
 

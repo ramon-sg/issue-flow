@@ -236,6 +236,23 @@ Ninguno.
 Donde el detalle es «El archivo», va entre comillas invertidas; también valen
 un enlace o una issue (`#12`).
 
+## Un tema que se trabaja en otro repo
+
+Las decisiones, las concesiones y los stubs quedan en el repo donde está el
+código. Ahí el tema se nombra con su repo principal, `<owner>/<repo>:<id>`,
+porque su id solo sería el de un tema de ese repo:
+
+| Dónde | Cómo |
+|---|---|
+| La última línea de la issue | ``Tema: `acme/lists:list-invite` `` |
+| `docs/topics/decisions/list-invite.md` | `topic: acme/lists:list-invite` |
+| Una concesión | `topic: acme/lists:list-invite` y `Se retoma: tema acme/lists:list-api` |
+| Un stub | `STUB(acme/lists:list-invite, acme/lists:list-api)` |
+
+El chequeo de ese repo exige lo mismo que en un tema propio, salvo que el tema
+exista: no puede leer el otro repo. Si dos repos principales usan el mismo id
+en un mismo repo, chocan en el archivo de decisiones: cambia uno.
+
 ## Concesiones
 
 Una concesión es **entregar menos a propósito, sabiendo cuál es la forma

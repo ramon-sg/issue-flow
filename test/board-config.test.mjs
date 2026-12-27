@@ -305,6 +305,32 @@ describe("topics register", () => {
     assert.equal(existsSync(join(s.tmp, "xdg")), false);
   });
 
+  test("--json says the repo, the path and what was found", (context) => {
+    const s = sandbox(context);
+    const path = s.checkout("home/widgets");
+    const other = s.checkout("home/other");
+    const json = (cwd, flags = [], extra = {}) =>
+      JSON.parse(s.register(cwd, ["--json", ...flags], extra).out);
+    const repo = "acme/widgets";
+
+    const fresh = { repo, path, status: "new", was: null };
+    assert.deepEqual(json(path, ["--dry-run"]), fresh);
+    assert.deepEqual(json(path), fresh);
+    assert.deepEqual(json(path), { ...fresh, status: "registered" });
+    assert.deepEqual(json(other, ["--dry-run"]), {
+      repo,
+      path: other,
+      status: "moved",
+      was: path,
+    });
+    assert.deepEqual(json(path, [], { CLAUDE_CODE_REMOTE: "true" }), {
+      repo: null,
+      path: null,
+      status: "cloud",
+      was: null,
+    });
+  });
+
   test("--dry-run says what it would do and writes nothing", (context) => {
     const s = sandbox(context);
     const root = s.checkout("home/widgets");
@@ -324,7 +350,7 @@ describe("topics register", () => {
     const root = s.checkout("home/widgets");
 
     assert.equal(s.register(root, ["extra"]).status, 2);
-    assert.equal(s.register(root, ["--json"]).status, 2);
+    assert.equal(s.register(root, ["--due"]).status, 2);
   });
 
   for (const [name, value] of [
@@ -384,9 +410,13 @@ describe("topics register", () => {
     const lock = `${s.file}.lock`;
     mkdirSync(lock, { recursive: true });
     writeFileSync(join(lock, "pid"), `${process.pid}\n`);
-    setTimeout(() => rmSync(lock, { recursive: true }), 500);
+    let ended = false;
+    const run = s.start(root).finally(() => (ended = true));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.equal(ended, false);
+    rmSync(lock, { recursive: true });
 
-    const waited = await s.start(root);
+    const waited = await run;
 
     assert.equal(waited.status, 0, waited.err);
     mkdirSync(lock);

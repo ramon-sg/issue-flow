@@ -215,7 +215,7 @@ issue-flow topics start <id> [--free]         # creates the issue if there is no
 issue-flow topics concessions [--due] [--json] # what was delivered short; with --due, what is time to take up again
 issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<branch>...]
 issue-flow topics setup [--dry-run] [--json]  # leaves the repo ready for topics
-issue-flow topics register [--dry-run]        # notes where the repo is on this computer
+issue-flow topics register [--dry-run] [--json] # notes where the repo is on this computer
 issue-flow pr mark ready|blocked|clear        # the mark of a PR that waits for the person
 ```
 
@@ -243,7 +243,7 @@ The `pre-push` is the one of `core.hooksPath` if it is inside the repo; if not, 
 ### Where each repo is: `topics register`
 
 ```sh
-issue-flow topics register [--dry-run]
+issue-flow topics register [--dry-run] [--json]
 ```
 
 Run it in the checkout of each repo that has topics. It notes the path of the main checkout (even if you run it in a worktree) in `~/.config/agent-kitchen/board.json`, or under `XDG_CONFIG_HOME` if that is an absolute path. The repo comes from its `origin`, not from `-R` nor `GH_REPO`. The file belongs to each computer:
@@ -252,7 +252,7 @@ Run it in the checkout of each repo that has topics. It notes the path of the ma
 { "repos": { "acme/widgets": { "path": "~/Projects/widgets" } } }
 ```
 
-It writes only `repos.<owner/name>.path` (with `~/` if it is under your home folder); the rest of the file stays as it was, and if it is a symbolic link its target is written. If the path changed, it replaces it and says which one was there. A file that is not a JSON object is left alone, and it exits with 1. `--dry-run` writes nothing, and in a cloud session neither.
+It writes only `repos.<owner/name>.path` (with `~/` if it is under your home folder); the rest of the file stays as it was, and if it is a symbolic link its target is written. If the path changed, it replaces it and says which one was there. A file that is not a JSON object is left alone, and it exits with 1. `--dry-run` writes nothing, and in a cloud session neither. `--json` gives `{ repo, path, status, was }`; `status` is `new`, `moved` (with the old path in `was`), `registered` or `cloud`.
 
 ### An example group
 

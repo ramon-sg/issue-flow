@@ -22,6 +22,7 @@ import {
   unclosedFence,
 } from "./field-checks.js";
 import type { FieldNames } from "./field-checks.js";
+import { mayExist, nameTopic, type Repos } from "./names.js";
 import { CONCESSIONS_DIR, SLUG } from "./parse.js";
 import type { Problem } from "./parse.js";
 
@@ -88,17 +89,6 @@ const ON_TOPIC =
 
 const ON_DATE = /^fecha (\d{4}-\d{2}-\d{2})$/u;
 const ON_SIGNAL = /^señal:\s*(\S.*)$/u;
-
-/**
- * Where the files are read from, when topics can be named with their main repo, as
- * `owner/name:id`.
- */
-export interface Repos {
-  /** The main repo, the one of the topics. */
-  main: string;
-  /** The one that holds the files. */
-  here: string;
-}
 
 /**
  * Reads every concession and checks each one. Only the Markdown files right inside the
@@ -258,7 +248,9 @@ function headProblems(
   t: Messages["topics"],
 ): string[] {
   const topic = head.get("topic") ?? "";
-  const unknown = topicIds.has(topic) ? [] : [t.concessions.noTopic(topic)];
+  const unknown = mayExist(topic, topicIds)
+    ? []
+    : [t.concessions.noTopic(topic)];
 
   return [
     ...(topic === "" ? [t.concessions.headTopic] : unknown),
@@ -319,21 +311,6 @@ function readCondition(
 }
 
 /**
- * Writes the name of a topic as the main repo does: its own by the id alone.
- * @param written - `id` or `owner/name:id`; a plain one is of the repo of the file.
- * @param repos - As in `parseConcessions`; without them it stays as written.
- * @returns The id if the topic is of the main repo, `owner/name:id` if not.
- */
-function nameTopic(written: string, repos: Repos | null): string {
-  if (repos === null || written === "") return written;
-  const colon = written.indexOf(":");
-  const repo = colon === -1 ? repos.here : written.slice(0, colon);
-  const id = written.slice(colon + 1);
-
-  return repo.toLowerCase() === repos.main.toLowerCase() ? id : `${repo}:${id}`;
-}
-
-/**
  * Tells whether a date exists in the calendar.
  * @param date - Written as `YYYY-MM-DD`.
  * @returns False for days such as February 31.
@@ -361,7 +338,7 @@ function revisitProblems(
   if (written === "") return [];
   if (revisit === null) return [t.concessions.badRevisit(written)];
 
-  return revisit.kind === "topic" && !topicIds.has(revisit.id)
+  return revisit.kind === "topic" && !mayExist(revisit.id, topicIds)
     ? [t.concessions.noTopic(revisit.id)]
     : [];
 }

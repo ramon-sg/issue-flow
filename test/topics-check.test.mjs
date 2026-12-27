@@ -166,10 +166,69 @@ test("a topic issue that names no topic, and one of another repo", () => {
   topicIssue(s, 214, "x", { body: "No line." });
   fails(check(s), /^#214: /m);
 
+  // Its decisions are asked for, named with its main repo; that it exists is not checked.
+  topicIssue(s, 214, "x", { body: "Tema: `Acme/Other:x`" });
+  const path = "docs/topics/decisions/x.md";
+  const foreign = (head) =>
+    decisions({ id: "x", prs: "[1]" }).replace("topic: x", `topic: ${head}`);
+  fails(check(s, ["--strict"]), new RegExp(`^${path}: .*#214`, "m"));
+  commit(s, { [path]: foreign("x") });
+  fails(check(s), new RegExp(`^${path}: `, "m"));
+  commit(s, { [path]: foreign("acme/other:y") });
+  fails(check(s), new RegExp(`^${path}: `, "m"));
+  commit(s, { [path]: foreign("acme/other:x") });
+  fine(check(s, ["--strict"]));
+
+  commit(s, { "code.js": "// TO" + "DO later\n" });
+  fails(check(s), /^code\.js:1: /m);
+});
+
+test("a topic of another repo: what a concession waited for and its stubs", () => {
+  const s = sandbox({
+    [CONCESSION]: concession("tema acme/other:x").replace(
+      "topic: server",
+      "topic: acme/other:y",
+    ),
+  });
   topicIssue(s, 214, "x", { body: "Tema: `acme/other:x`" });
-  const r = check(s, ["--strict"]);
-  fine(r);
-  assert.match(r.err, /acme\/other:x/);
+  const path = "docs/topics/decisions/x.md";
+  const text = decisions({ id: "x" }).replace(
+    "topic: x",
+    "topic: acme/other:x",
+  );
+  commit(s, { [path]: text });
+  openPr(s, "Closes #214");
+  fails(check(s), new RegExp(`^${CONCESSION}: .*acme/other:x`, "m"));
+
+  // The topic of this repo with the same id is another one.
+  commit(s, { [CONCESSION]: concession("tema connect-mac — it moved") });
+  fine(check(s, ["--strict"]));
+
+  commit(s, { [STUB_FILE]: `// ${STUB}(acme/other:x, Acme/Other:y)\n` });
+  topicIssue(s, 7, "y", { body: "Tema: `acme/other:y`" });
+  fine(check(s, ["--strict"]));
+  topicIssue(s, 7, "y", { body: "Tema: `acme/other:y`", ...done });
+  fails(check(s), /^src\/server\.stub\.js: /m);
+  // One closed and opened again is not done.
+  topicIssue(s, 8, "y", { body: "Tema: `acme/other:y`" });
+  fine(check(s, ["--strict"]));
+});
+
+test("a topic named with this very repo is one of its own", () => {
+  const s = sandbox();
+  topicIssue(s, 214, "x", { body: "Tema: `acme/widgets:connect-mac`" });
+  const named = (id) =>
+    concession(`tema acme/widgets:${id}`).replace(
+      "topic: server",
+      "topic: acme/widgets:server",
+    );
+  commit(s, {
+    [DECISIONS]: decisions({ prs: "[1]" }),
+    [CONCESSION]: named("server"),
+  });
+  fine(check(s, ["--strict"]));
+  commit(s, { [CONCESSION]: named("nope") });
+  fails(check(s), new RegExp(`^${CONCESSION}: .*nope`, "m"));
 });
 
 test("rule 2: a decision of its own says why", () => {

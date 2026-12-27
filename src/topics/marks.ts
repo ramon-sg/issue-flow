@@ -6,6 +6,7 @@
 import type { Messages } from "../messages/index.js";
 import type { Concession } from "./concessions.js";
 import { toLines } from "./fields.js";
+import { mayExist, namesTopic, nameTopic, type Repos } from "./names.js";
 import { SLUG } from "./parse.js";
 import type { Problem } from "./parse.js";
 
@@ -36,17 +37,20 @@ const COMMENT_SIGNS = /\n\s*(?:\*|\/\/|#|--)*/gu;
  * @param files - The content of each `*.stub.*` file, by its path from the repo's root.
  * @param topicIds - The ids of the topics that exist.
  * @param t - The messages of the topics.
+ * @param repos - As in `nameTopic`.
  * @returns The well written marks, also those that name an unknown topic, and what is
  * wrong.
  * @example readStubs(new Map([["a.stub.ts", text]]), ids, messages("es").topics).stubs
  */
+// oxlint-disable-next-line eslint/max-params -- what is read, what it may name, the words and from where
 export function readStubs(
   files: ReadonlyMap<string, string>,
   topicIds: ReadonlySet<string>,
   t: Messages["topics"],
+  repos: Repos | null = null,
 ): { stubs: Stub[]; problems: Problem[] } {
   const read = [...files].map(([path, text]) =>
-    readHeader(path, text, topicIds, t),
+    readHeader(path, text, { topicIds, repos }, t),
   );
 
   return {
@@ -161,19 +165,22 @@ interface Mention {
  * ids: that one would be lost.
  * @param path - The file.
  * @param text - Its content.
- * @param topicIds - The ids of the topics that exist.
+ * @param known - The topics that exist and how they are named.
+ * @param known.topicIds - Their ids.
+ * @param known.repos - As in `nameTopic`.
  * @param t - The messages.
  * @returns Its stubs, each one once, and what is wrong.
  */
 function readHeader(
   path: string,
   text: string,
-  topicIds: ReadonlySet<string>,
+  known: { topicIds: ReadonlySet<string>; repos: Repos | null },
   t: Messages["topics"],
 ): { stubs: Stub[]; problems: Problem[] } {
+  const { topicIds, repos } = known;
   const header = toLines(text).slice(0, HEADER_LINES).join("\n");
   const mentions = [...header.matchAll(STUB_MARK)].map((match) =>
-    readMention(match, t),
+    readMention(match, repos, t),
   );
 
   const declared = new Set(
@@ -200,7 +207,7 @@ function readHeader(
 
     stubs.set(names.join(), { path, consumer, provider });
 
-    for (const id of names.filter((name) => !topicIds.has(name))) {
+    for (const id of names.filter((name) => !mayExist(name, topicIds))) {
       problems.add(t.marks.unknownTopic(id));
     }
   }
@@ -214,19 +221,24 @@ function readHeader(
 /**
  * Reads one mention of a stub mark.
  * @param match - What {@link STUB_MARK} found.
+ * @param repos - As in `nameTopic`.
  * @param t - The messages.
  * @returns Its two ids and, unless it is well written, what is wrong.
  */
-function readMention(match: RegExpExecArray, t: Messages["topics"]): Mention {
+function readMention(
+  match: RegExpExecArray,
+  repos: Repos | null,
+  t: Messages["topics"],
+): Mention {
   const [written, space, inside = "", closed] = match;
   const names = inside
     .replaceAll(COMMENT_SIGNS, " ")
     .split(",")
-    .map((name) => name.trim());
+    .map((name) => nameTopic(name.trim(), repos));
 
   const [consumer = "", provider] = names;
   const spaced = space !== "";
-  const paired = names.length === 2 && names.every((name) => SLUG.test(name));
+  const paired = names.length === 2 && names.every(namesTopic);
   const shaped = !spaced && closed === ")" && paired;
 
   if (!shaped) {

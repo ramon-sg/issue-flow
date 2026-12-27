@@ -5,6 +5,7 @@
  */
 import { prIssues, type Pr, type PrState } from "@ramon-sg/github-rest";
 import { attentionOf, type Attention } from "../pr-marks.js";
+import { nameTopic } from "./names.js";
 import type { Topic } from "./parse.js";
 import { isForeign, type RepoState } from "./repos.js";
 
@@ -132,6 +133,48 @@ export function topicOfForeignIssue(body: string, main: string): string | null {
   const [, named, id] = [...body.matchAll(ANY_TOPIC_LINE)].at(-1) ?? [];
 
   return named?.toLowerCase() === main.toLowerCase() ? (id ?? null) : null;
+}
+
+/**
+ * Reads which topic an issue comes from, of whatever main repo. The last line wins.
+ * @param body - Its whole text.
+ * @param repo - The repo of the issue, as `owner/repo`.
+ * @returns Its name, as `nameTopic` gives it from that repo, or null if it does not say it.
+ * @example namedTopicOf("Tema: `acme/api:x`", "acme/widgets") // "acme/api:x"
+ */
+export function namedTopicOf(body: string, repo: string): string | null {
+  const [, main, id] = [...body.matchAll(ANY_TOPIC_LINE)].at(-1) ?? [];
+
+  if (id === undefined) return null;
+
+  return nameTopic(main === undefined ? id : `${main}:${id}`, {
+    main: repo,
+    here: repo,
+  });
+}
+
+/**
+ * The topics whose issues in a repo are done, of whatever main repo.
+ * @param issues - Those with the label of the topics, open and closed.
+ * @param repo - The repo of the issues, as `owner/repo`.
+ * @returns Their names, as `nameTopic` gives them; one with an issue open is not there.
+ * @example doneNames(issues, "acme/widgets").has("acme/api:x")
+ */
+export function doneNames(issues: TopicIssue[], repo: string): Set<string> {
+  const named = issues.map((issue) => ({
+    name: namedTopicOf(issue.body, repo),
+    ending: endingOf(issue),
+  }));
+
+  const open = new Set(
+    named.flatMap(({ name, ending }) => (ending === null ? [name] : [])),
+  );
+
+  return new Set(
+    named.flatMap(({ name, ending }) =>
+      name !== null && ending === "done" && !open.has(name) ? [name] : [],
+    ),
+  );
 }
 
 /**

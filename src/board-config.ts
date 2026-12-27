@@ -1,7 +1,8 @@
 /**
  * @file `~/.config/agent-kitchen/board.json`: what this computer knows of each repo, shared
  * with other tools. Only `repos.<owner/name>.path` is written here; the rest of the file
- * survives as it was.
+ * survives as it was. Whatever else writes it has to take the same lock, the folder
+ * `board.json.lock` with the `pid` of its process, or a checkout just noted is lost.
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -182,7 +183,7 @@ export function writeBoard(file: string, data: Record<string, unknown>): void {
  * @example storedPath("/home/ana/x", { HOME: "/home/ana" }) // "~/x"
  */
 export function storedPath(path: string, env: NodeJS.ProcessEnv): string {
-  const inside = relative(real(homeOf(env)) ?? homeOf(env), path);
+  const inside = relative(realOrNull(homeOf(env)) ?? homeOf(env), path);
   if (inside === "") return "~";
 
   return inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)
@@ -211,9 +212,9 @@ export function expandPath(
  * A path with its symlinks resolved.
  * @param path - Absolute or relative to the current folder.
  * @returns It, or null if it is not there.
- * @example real("/var") // "/private/var" on macOS
+ * @example realOrNull("/var") // "/private/var" on macOS
  */
-export function real(path: string): string | null {
+export function realOrNull(path: string): string | null {
   try {
     return realpathSync(path);
   } catch {
@@ -302,7 +303,7 @@ export function checkoutOf(
 
   const expanded = expandPath(written, env);
   if (expanded === null) return { missing: missing.relative(repo, written) };
-  const path = real(expanded);
+  const path = realOrNull(expanded);
   if (path === null) return { missing: missing.gone(repo, written) };
   if (!isMainCheckout(path)) {
     return { missing: missing.notCheckout(repo, written) };

@@ -154,7 +154,10 @@ export async function readState(run: TopicsRun): Promise<TopicsState> {
     t.topics,
   );
 
-  const stubs = readStubs(files.stubs, ids, t.topics);
+  const stubs = readStubs(files.stubs, ids, t.topics, {
+    main: repo,
+    here: repo,
+  });
 
   return {
     parsed,
