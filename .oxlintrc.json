@@ -9,7 +9,14 @@
       "mode": "typescript"
     }
   },
-  "ignorePatterns": ["dist/**", "bundle/**", "skills/**", "test/**"],
+  "ignorePatterns": [
+    "dist/**",
+    "bundle/**",
+    "skills/**",
+    "test/**",
+    ".agents/**",
+    ".claude/**"
+  ],
   "rules": {
     "ramon-sg/comment-language": [
       "error",

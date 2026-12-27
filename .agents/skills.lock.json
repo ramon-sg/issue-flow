@@ -1,0 +1,169 @@
+{
+  "lockVersion": 2,
+  "skills": {
+    "close-pr": {
+      "source": "catalog:ramon-sg/issue-flow",
+      "repo": "https://github.com/ramon-sg/issue-flow.git",
+      "commit": "0d4515a7eff65a31c775e2ae1f04d438e3283fe4",
+      "tag": "v0.9.0",
+      "editable": [
+        "project.md"
+      ],
+      "path": "skills/close-pr",
+      "version": "0.9.0",
+      "hash": "sha256-3b141bce21a2f6ba7582d30e6cab30c9f84133807c2c05101933aa60749344b8",
+      "requires": [
+        "finish-pr"
+      ]
+    },
+    "code-audit": {
+      "source": "catalog:ramon-sg/agent-skills",
+      "repo": "https://github.com/ramon-sg/agent-skills.git",
+      "commit": "1cc915b9382e1b24d9ac93ac1afea8f1d9e24346",
+      "tag": "v0.6.0",
+      "editable": [
+        "project.md"
+      ],
+      "path": "skills/code-audit",
+      "version": "0.6.0",
+      "hash": "sha256-c1f07a9d2cf5ffa50448961404a3f1ed664a45f9d6237312a5e5dddb4ae5f15a",
+      "requires": [
+        "test-audit"
+      ]
+    },
+    "finish-pr": {
+      "source": "catalog:ramon-sg/issue-flow",
+      "repo": "https://github.com/ramon-sg/issue-flow.git",
+      "commit": "0d4515a7eff65a31c775e2ae1f04d438e3283fe4",
+      "tag": "v0.9.0",
+      "editable": [
+        "project.md"
+      ],
+      "path": "skills/finish-pr",
+      "version": "0.9.0",
+      "hash": "sha256-afcb5c38508b161ded06e09f921aaf8f53cc4837ba0465a15d2f489a9886cf93",
+      "requires": [
+        "pr-review-comments"
+      ]
+    },
+    "github-issues": {
+      "source": "catalog:ramon-sg/issue-flow",
+      "repo": "https://github.com/ramon-sg/issue-flow.git",
+      "commit": "0d4515a7eff65a31c775e2ae1f04d438e3283fe4",
+      "tag": "v0.9.0",
+      "editable": [
+        "project.md"
+      ],
+      "path": "skills/github-issues",
+      "version": "0.9.0",
+      "hash": "sha256-e4d6e2db9fbdcda27388a50d681f663928cdc652a5df7410f61daa2bb54eacce",
+      "requires": []
+    },
+    "narrative-summary": {
+      "source": "catalog:ramon-sg/agent-skills",
+      "repo": "https://github.com/ramon-sg/agent-skills.git",
+      "commit": "1cc915b9382e1b24d9ac93ac1afea8f1d9e24346",
+      "tag": "v0.6.0",
+      "path": "skills/narrative-summary",
+      "version": "0.6.0",
+      "hash": "sha256-57139571d3b9f6bb9d32b5de85bcde95228ab4ee5853a85c894868af94c7934a",
+      "requires": []
+    },
+    "planning": {
+      "source": "catalog:ramon-sg/agent-skills",
+      "repo": "https://github.com/ramon-sg/agent-skills.git",
+      "commit": "1cc915b9382e1b24d9ac93ac1afea8f1d9e24346",
+      "tag": "v0.6.0",
+      "editable": [
+        "project.md"
+      ],
+      "path": "skills/planning",
+      "version": "0.6.0",
+      "hash": "sha256-9e90caae683bd1db0822c620fae57704913881d1f1c43334705c0f901794db81",
+      "requires": [
+        "narrative-summary",
+        "visual-preview"
+      ]
+    },
+    "pr-review-comments": {
+      "source": "catalog:ramon-sg/issue-flow",
+      "repo": "https://github.com/ramon-sg/issue-flow.git",
+      "commit": "0d4515a7eff65a31c775e2ae1f04d438e3283fe4",
+      "tag": "v0.9.0",
+      "editable": [
+        "project.md"
+      ],
+      "path": "skills/pr-review-comments",
+      "version": "0.9.0",
+      "hash": "sha256-95bfca790138c6b541b29a0f1ba39b6c370c2c1ec80fc1e52a3c22ac768dffce",
+      "requires": [
+        "github-issues"
+      ]
+    },
+    "pr-worktree": {
+      "source": "catalog:ramon-sg/issue-flow",
+      "repo": "https://github.com/ramon-sg/issue-flow.git",
+      "commit": "0d4515a7eff65a31c775e2ae1f04d438e3283fe4",
+      "tag": "v0.9.0",
+      "path": "skills/pr-worktree",
+      "version": "0.9.0",
+      "hash": "sha256-78558a9b7d1f85917ca5b65c71843da26ec54696f8d154322f68c2d8fdcd5dac",
+      "requires": [
+        "close-pr"
+      ]
+    },
+    "start-issue": {
+      "source": "catalog:ramon-sg/issue-flow",
+      "repo": "https://github.com/ramon-sg/issue-flow.git",
+      "commit": "0d4515a7eff65a31c775e2ae1f04d438e3283fe4",
+      "tag": "v0.9.0",
+      "editable": [
+        "project.md"
+      ],
+      "path": "skills/start-issue",
+      "version": "0.9.0",
+      "hash": "sha256-f6c8ea425addb1396ef07a1033bae4deff069c8c693680d88af8b986da72312f",
+      "requires": []
+    },
+    "test-audit": {
+      "source": "catalog:ramon-sg/agent-skills",
+      "repo": "https://github.com/ramon-sg/agent-skills.git",
+      "commit": "1cc915b9382e1b24d9ac93ac1afea8f1d9e24346",
+      "tag": "v0.6.0",
+      "editable": [
+        "project.md"
+      ],
+      "path": "skills/test-audit",
+      "version": "0.6.0",
+      "hash": "sha256-f8a8df41b76925ddc483720b565e9912f7c05fa87d1579ad7b59dcf6273c70cf",
+      "requires": []
+    },
+    "topics": {
+      "source": "catalog:ramon-sg/issue-flow",
+      "repo": "https://github.com/ramon-sg/issue-flow.git",
+      "commit": "0d4515a7eff65a31c775e2ae1f04d438e3283fe4",
+      "tag": "v0.9.0",
+      "editable": [
+        "project.md"
+      ],
+      "path": "skills/topics",
+      "version": "0.9.0",
+      "hash": "sha256-f3df73b6711534de6c5801d9eaa741b4eef2a036811c576491bf601c3a27161c",
+      "requires": [
+        "github-issues",
+        "start-issue"
+      ]
+    },
+    "visual-preview": {
+      "source": "catalog:ramon-sg/agent-skills",
+      "repo": "https://github.com/ramon-sg/agent-skills.git",
+      "commit": "1cc915b9382e1b24d9ac93ac1afea8f1d9e24346",
+      "tag": "v0.6.0",
+      "path": "skills/visual-preview",
+      "version": "0.6.0",
+      "hash": "sha256-badad43b1c8aa3a3eefdafae894942023c903f162ca04d1e661d0c1008842e0e",
+      "requires": []
+    }
+  },
+  "plugins": []
+}

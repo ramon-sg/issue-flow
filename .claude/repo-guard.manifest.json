@@ -1,0 +1,286 @@
+{
+  "version": "0.8.1",
+  "createdSettings": false,
+  "createdConfig": false,
+  "settingsOperations": [
+    {
+      "op": "create",
+      "path": [
+        "sandbox"
+      ]
+    },
+    {
+      "op": "set",
+      "path": [
+        "sandbox",
+        "enabled"
+      ],
+      "value": true,
+      "had": false
+    },
+    {
+      "op": "set",
+      "path": [
+        "sandbox",
+        "allowUnsandboxedCommands"
+      ],
+      "value": false,
+      "had": false
+    },
+    {
+      "op": "set",
+      "path": [
+        "sandbox",
+        "enableWeakerNetworkIsolation"
+      ],
+      "value": true,
+      "had": false
+    },
+    {
+      "op": "create",
+      "path": [
+        "sandbox",
+        "filesystem"
+      ]
+    },
+    {
+      "op": "create",
+      "path": [
+        "sandbox",
+        "filesystem",
+        "allowWrite"
+      ]
+    },
+    {
+      "op": "push",
+      "path": [
+        "sandbox",
+        "filesystem",
+        "allowWrite"
+      ],
+      "value": "/private/var/folders"
+    },
+    {
+      "op": "push",
+      "path": [
+        "sandbox",
+        "filesystem",
+        "allowWrite"
+      ],
+      "value": "~/.npm/_cacache"
+    },
+    {
+      "op": "push",
+      "path": [
+        "sandbox",
+        "filesystem",
+        "allowWrite"
+      ],
+      "value": "~/.npm/_npx"
+    },
+    {
+      "op": "push",
+      "path": [
+        "sandbox",
+        "filesystem",
+        "allowWrite"
+      ],
+      "value": "~/.bun/install/cache"
+    },
+    {
+      "op": "create",
+      "path": [
+        "sandbox",
+        "network"
+      ]
+    },
+    {
+      "op": "create",
+      "path": [
+        "sandbox",
+        "network",
+        "allowedDomains"
+      ]
+    },
+    {
+      "op": "push",
+      "path": [
+        "sandbox",
+        "network",
+        "allowedDomains"
+      ],
+      "value": "registry.npmjs.org"
+    },
+    {
+      "op": "push",
+      "path": [
+        "sandbox",
+        "network",
+        "allowedDomains"
+      ],
+      "value": "registry.yarnpkg.com"
+    },
+    {
+      "op": "push",
+      "path": [
+        "sandbox",
+        "network",
+        "allowedDomains"
+      ],
+      "value": "github.com"
+    },
+    {
+      "op": "push",
+      "path": [
+        "sandbox",
+        "network",
+        "allowedDomains"
+      ],
+      "value": "api.github.com"
+    },
+    {
+      "op": "push",
+      "path": [
+        "sandbox",
+        "network",
+        "allowedDomains"
+      ],
+      "value": "codeload.github.com"
+    },
+    {
+      "op": "push",
+      "path": [
+        "sandbox",
+        "network",
+        "allowedDomains"
+      ],
+      "value": "objects.githubusercontent.com"
+    },
+    {
+      "op": "push",
+      "path": [
+        "sandbox",
+        "network",
+        "allowedDomains"
+      ],
+      "value": "raw.githubusercontent.com"
+    },
+    {
+      "op": "set",
+      "path": [
+        "sandbox",
+        "network",
+        "allowLocalBinding"
+      ],
+      "value": true,
+      "had": false
+    },
+    {
+      "op": "create",
+      "path": [
+        "permissions"
+      ]
+    },
+    {
+      "op": "create",
+      "path": [
+        "permissions",
+        "ask"
+      ]
+    },
+    {
+      "op": "push",
+      "path": [
+        "permissions",
+        "ask"
+      ],
+      "value": "Bash(git commit-tree*)"
+    },
+    {
+      "op": "push",
+      "path": [
+        "permissions",
+        "ask"
+      ],
+      "value": "Bash(git merge-tree*)"
+    },
+    {
+      "op": "push",
+      "path": [
+        "permissions",
+        "ask"
+      ],
+      "value": "Bash(git update-ref*)"
+    },
+    {
+      "op": "push",
+      "path": [
+        "permissions",
+        "ask"
+      ],
+      "value": "Bash(git hash-object*)"
+    },
+    {
+      "op": "push",
+      "path": [
+        "permissions",
+        "ask"
+      ],
+      "value": "Bash(git read-tree*)"
+    },
+    {
+      "op": "push",
+      "path": [
+        "permissions",
+        "ask"
+      ],
+      "value": "Bash(git push --no-verify*)"
+    },
+    {
+      "op": "create",
+      "path": [
+        "permissions",
+        "deny"
+      ]
+    },
+    {
+      "op": "push",
+      "path": [
+        "permissions",
+        "deny"
+      ],
+      "value": "Edit(/.husky/**)"
+    },
+    {
+      "op": "push",
+      "path": [
+        "permissions",
+        "deny"
+      ],
+      "value": "Edit(/.agents/flow.json)"
+    },
+    {
+      "op": "push",
+      "path": [
+        "permissions",
+        "deny"
+      ],
+      "value": "Edit(/.agents/runner.json)"
+    }
+  ],
+  "scripts": {
+    "claude:auto": "claude --settings .claude/repo-guard.auto-mode.json --permission-mode auto",
+    "claude:free": "echo 'claude:free: sin sandbox y sin preguntas de permisos, solo en esta sesión.' >&2 && claude --settings '{\"sandbox\":{\"enabled\":false}}' --dangerously-skip-permissions"
+  },
+  "createdScripts": false,
+  "createdPackageJson": false,
+  "createdRunnerFile": false,
+  "files": [
+    ".claude/repo-guard.auto-mode.json",
+    "docs/development/claude-repo-guard.md"
+  ],
+  "originals": {
+    "settings": "{\n  \"hooks\": {\n    \"SessionStart\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"bun x --bun @ramon-sg/skills-manager@1.5.2 session-notice\"\n          }\n        ]\n      },\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"bun x --bun @ramon-sg/issue-flow@0.9.0 session # runs agent-cloud-kit session in the cloud\",\n            \"timeout\": 600\n          }\n        ]\n      }\n    ],\n    \"WorktreeCreate\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"bun x --bun @ramon-sg/issue-flow@0.9.0 hook worktree-create\",\n            \"timeout\": 600\n          }\n        ]\n      }\n    ],\n    \"WorktreeRemove\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"bun x --bun @ramon-sg/issue-flow@0.9.0 hook worktree-remove\",\n            \"timeout\": 600\n          }\n        ]\n      }\n    ]\n  }\n}\n",
+    "packageJson": "{\n  \"name\": \"@ramon-sg/issue-flow\",\n  \"version\": \"0.9.0\",\n  \"description\": \"Issue-to-PR workflow for any repo: names each issue's branch, creates its worktree, opens the draft PR and launches Claude Code, locally and in Claude's cloud.\",\n  \"license\": \"MIT\",\n  \"type\": \"module\",\n  \"bin\": {\n    \"issue-flow\": \"bundle/cli.js\"\n  },\n  \"files\": [\n    \"bundle\",\n    \"schema.json\",\n    \"recipes\",\n    \"skills/topics/rules.md\"\n  ],\n  \"engines\": {\n    \"node\": \">=20\"\n  },\n  \"publishConfig\": {\n    \"access\": \"public\",\n    \"provenance\": true\n  },\n  \"repository\": {\n    \"type\": \"git\",\n    \"url\": \"git+https://github.com/ramon-sg/issue-flow.git\"\n  },\n  \"scripts\": {\n    \"build\": \"tsc\",\n    \"bundle\": \"esbuild src/cli.ts --bundle --platform=node --format=esm --target=node20 --outfile=bundle/cli.js\",\n    \"test\": \"tsc && npm run bundle && node --test test/*.test.mjs\",\n    \"prepublishOnly\": \"npm test\",\n    \"lint\": \"oxlint\",\n    \"format\": \"prettier --write .\",\n    \"format:check\": \"prettier --check .\",\n    \"issue:start\": \"bun x --bun @ramon-sg/issue-flow@0.9.0 issue start\",\n    \"issue:start:free\": \"bun x --bun @ramon-sg/issue-flow@0.9.0 issue start --free\",\n    \"worktree:prune\": \"bun x --bun @ramon-sg/issue-flow@0.9.0 worktree prune\",\n    \"pr:worktree\": \"bun x --bun @ramon-sg/issue-flow@0.9.0 pr worktree\"\n  },\n  \"devDependencies\": {\n    \"@ramon-sg/eslint-plugin\": \"0.1.0\",\n    \"@ramon-sg/runner\": \"1.0.1\",\n    \"@types/node\": \"^24.0.0\",\n    \"esbuild\": \"0.28.2\",\n    \"oxlint\": \"1.90.0\",\n    \"oxlint-tsgolint\": \"7.0.2005\",\n    \"prettier\": \"3.9.10\",\n    \"typescript\": \"^5.9.3\"\n  }\n}\n"
+  }
+}
