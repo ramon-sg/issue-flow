@@ -1,0 +1,406 @@
+{
+  "extends": ["./node_modules/@ramon-sg/eslint-plugin/oxlint/base.json"],
+  "options": {
+    "typeAware": true,
+    "typeCheck": true
+  },
+  "settings": {
+    "jsdoc": {
+      "mode": "typescript"
+    }
+  },
+  "ignorePatterns": ["dist/**", "bundle/**", "skills/**", "test/**"],
+  "rules": {
+    "ramon-sg/comment-language": [
+      "error",
+      {
+        "language": "en"
+      }
+    ],
+    "ramon-sg/no-body-comments": "error",
+    "typescript/consistent-type-definitions": ["error", "interface"]
+  },
+  // Pending: this list only shrinks.
+  "overrides": [
+    {
+      "files": ["src/ask.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off",
+        "jsdoc-js/require-jsdoc": "off"
+      }
+    },
+    {
+      "files": ["src/banner.ts"],
+      "rules": {
+        "jsdoc-js/check-param-names": "off",
+        "jsdoc-js/informative-docs": "off",
+        "ramon-sg/no-body-comments": "off",
+        "sonarjs/cognitive-complexity": "off"
+      }
+    },
+    {
+      "files": ["src/branch-name.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/claude-namer.ts"],
+      "rules": {
+        "eslint/max-params": "off",
+        "eslint/no-magic-numbers": "off",
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/cli-setup.ts"],
+      "rules": {
+        "jsdoc-js/check-param-names": "off",
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/cli-worktree.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/cli.ts"],
+      "rules": {
+        "eslint/complexity": "off",
+        "eslint/max-lines": "off",
+        "eslint/max-lines-per-function": "off",
+        "eslint/max-params": "off",
+        "jsdoc-js/check-param-names": "off",
+        "jsdoc-js/informative-docs": "off",
+        "promise/prefer-await-to-then": "off",
+        "sonarjs/cognitive-complexity": "off",
+        "sonarjs/no-duplicate-string": "off"
+      }
+    },
+    {
+      "files": ["src/commands/adapter.ts"],
+      "rules": {
+        "eslint/no-nested-ternary": "off",
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/commands/apply.ts"],
+      "rules": {
+        "eslint/complexity": "off",
+        "eslint/max-params": "off",
+        "eslint/no-await-in-loop": "off",
+        "eslint/no-shadow": "off",
+        "jsdoc-js/informative-docs": "off",
+        "jsdoc-js/require-jsdoc": "off",
+        "sonarjs/cognitive-complexity": "off",
+        "sonarjs/no-duplicate-string": "off",
+        "typescript/no-unnecessary-type-conversion": "off"
+      }
+    },
+    {
+      "files": ["src/commands/claude-hooks.ts"],
+      "rules": {
+        "eslint/complexity": "off",
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/commands/doctor.ts"],
+      "rules": {
+        "eslint/max-params": "off",
+        "eslint/no-nested-ternary": "off",
+        "jsdoc-js/check-param-names": "off",
+        "jsdoc-js/informative-docs": "off",
+        "jsdoc-js/require-throws": "off",
+        "sonarjs/cognitive-complexity": "off",
+        "sonarjs/no-duplicate-string": "off"
+      }
+    },
+    {
+      "files": ["src/commands/issue-branch.ts"],
+      "rules": {
+        "eslint/no-await-in-loop": "off",
+        "jsdoc-js/check-param-names": "off",
+        "jsdoc-js/informative-docs": "off",
+        "sonarjs/cognitive-complexity": "off"
+      }
+    },
+    {
+      "files": ["src/commands/issue-start.ts"],
+      "rules": {
+        "eslint/complexity": "off",
+        "eslint/max-lines": "off",
+        "eslint/max-lines-per-function": "off",
+        "eslint/no-nested-ternary": "off",
+        "jsdoc-js/informative-docs": "off",
+        "jsdoc-js/require-jsdoc": "off",
+        "jsdoc-js/require-throws": "off",
+        "sonarjs/cognitive-complexity": "off"
+      }
+    },
+    {
+      "files": ["src/commands/labels.ts"],
+      "rules": {
+        "eslint/no-await-in-loop": "off",
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/commands/pr-worktree.ts"],
+      "rules": {
+        "eslint/complexity": "off",
+        "eslint/max-params": "off",
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/commands/session.ts"],
+      "rules": {
+        "jsdoc-js/check-param-names": "off",
+        "jsdoc-js/require-jsdoc": "off"
+      }
+    },
+    {
+      "files": ["src/commands/worktree.ts"],
+      "rules": {
+        "eslint/complexity": "off",
+        "eslint/no-await-in-loop": "off",
+        "jsdoc-js/informative-docs": "off",
+        "sonarjs/cognitive-complexity": "off"
+      }
+    },
+    {
+      "files": ["src/config-base.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/config.ts"],
+      "rules": {
+        "eslint/complexity": "off",
+        "jsdoc-js/informative-docs": "off",
+        "sonarjs/cognitive-complexity": "off"
+      }
+    },
+    {
+      "files": ["src/docker.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off",
+        "sonarjs/cognitive-complexity": "off"
+      }
+    },
+    {
+      "files": ["src/family.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/git.ts"],
+      "rules": {
+        "eslint/no-magic-numbers": "off",
+        "eslint/no-shadow": "off",
+        "jsdoc-js/informative-docs": "off",
+        "typescript/require-await": "off"
+      }
+    },
+    {
+      "files": ["src/issue-text.ts"],
+      "rules": {
+        "eslint/no-nested-ternary": "off",
+        "jsdoc-js/check-param-names": "off",
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/lang.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off",
+        "jsdoc-js/require-description": "off"
+      }
+    },
+    {
+      "files": ["src/launch.ts"],
+      "rules": {
+        "eslint/no-nested-ternary": "off",
+        "jsdoc-js/informative-docs": "off",
+        "sonarjs/no-duplicate-string": "off"
+      }
+    },
+    {
+      "files": ["src/messages/en.ts"],
+      "rules": {
+        "eslint/max-lines": "off"
+      }
+    },
+    {
+      "files": ["src/messages/es.ts"],
+      "rules": {
+        "eslint/max-lines": "off",
+        "eslint/no-nested-ternary": "off",
+        "jsdoc/require-param": "off",
+        "jsdoc/require-returns": "off"
+      }
+    },
+    {
+      "files": ["src/output.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off",
+        "typescript/no-unnecessary-type-conversion": "off"
+      }
+    },
+    {
+      "files": ["src/package-edits.ts"],
+      "rules": {
+        "eslint/no-magic-numbers": "off",
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/plan-doc.ts"],
+      "rules": {
+        "eslint/no-nested-ternary": "off",
+        "jsdoc-js/informative-docs": "off",
+        "unicorn/no-array-sort": "off"
+      }
+    },
+    {
+      "files": ["src/ports.ts"],
+      "rules": {
+        "eslint/no-await-in-loop": "off",
+        "jsdoc-js/informative-docs": "off",
+        "jsdoc-js/require-jsdoc": "off"
+      }
+    },
+    {
+      "files": ["src/propose.ts"],
+      "rules": {
+        "eslint/complexity": "off",
+        "jsdoc-js/informative-docs": "off",
+        "sonarjs/cognitive-complexity": "off"
+      }
+    },
+    {
+      "files": ["src/recipes.ts"],
+      "rules": {
+        "jsdoc-js/check-param-names": "off",
+        "jsdoc-js/informative-docs": "off",
+        "sonarjs/cognitive-complexity": "off",
+        "unicorn/no-array-sort": "off"
+      }
+    },
+    {
+      "files": ["src/repo-deny.ts"],
+      "rules": {
+        "eslint/max-params": "off",
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/runner-file.ts"],
+      "rules": {
+        "eslint/complexity": "off",
+        "jsdoc-js/informative-docs": "off",
+        "jsdoc-js/require-jsdoc": "off",
+        "jsdoc-js/require-throws": "off",
+        "sonarjs/cognitive-complexity": "off"
+      }
+    },
+    {
+      "files": ["src/session-lock.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/settings-hooks.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off",
+        "jsdoc-js/require-throws": "off"
+      }
+    },
+    {
+      "files": ["src/setup-files.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/shared-worktree.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/start-modes.ts"],
+      "rules": {
+        "eslint/max-params": "off",
+        "eslint/no-nested-ternary": "off",
+        "jsdoc-js/check-param-names": "off",
+        "jsdoc-js/informative-docs": "off",
+        "jsdoc-js/require-jsdoc": "off"
+      }
+    },
+    {
+      "files": ["src/start-place.ts"],
+      "rules": {
+        "eslint/complexity": "off",
+        "eslint/max-lines": "off",
+        "eslint/max-lines-per-function": "off",
+        "eslint/max-params": "off",
+        "eslint/no-await-in-loop": "off",
+        "eslint/no-nested-ternary": "off",
+        "jsdoc-js/informative-docs": "off",
+        "sonarjs/cognitive-complexity": "off",
+        "sonarjs/no-duplicate-string": "off"
+      }
+    },
+    {
+      "files": ["src/start-state.ts"],
+      "rules": {
+        "jsdoc-js/require-throws": "off",
+        "ramon-sg/no-body-comments": "off"
+      }
+    },
+    {
+      "files": ["src/start-summary.ts"],
+      "rules": {
+        "eslint/complexity": "off",
+        "eslint/no-nested-ternary": "off",
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/stop-apps.ts"],
+      "rules": {
+        "eslint/no-await-in-loop": "off",
+        "eslint/no-shadow": "off",
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/work-state.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off",
+        "unicorn/no-array-sort": "off"
+      }
+    },
+    {
+      "files": ["src/worktree-config.ts"],
+      "rules": {
+        "jsdoc-js/informative-docs": "off"
+      }
+    },
+    {
+      "files": ["src/worktree-steps.ts"],
+      "rules": {
+        "eslint/no-await-in-loop": "off",
+        "jsdoc-js/informative-docs": "off"
+      }
+    }
+  ]
+}

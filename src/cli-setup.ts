@@ -16,7 +16,12 @@ export const SETUP_COMMANDS = ["apply", "init", "upgrade", "doctor"];
  * @returns The names, or null without the flag.
  */
 function recipesOf(value: string | undefined): string[] | null {
-  return value === undefined ? null : value.split(",").map((name) => name.trim()).filter((name) => name !== "");
+  return value === undefined
+    ? null
+    : value
+        .split(",")
+        .map((name) => name.trim())
+        .filter((name) => name !== "");
 }
 
 /**
@@ -31,10 +36,45 @@ function recipesOf(value: string | undefined): string[] | null {
  * @throws UsageError with arguments; what the command throws.
  * @example await runSetupCommand("doctor", {}, [], { out, cwd })
  */
-export async function runSetupCommand(command: string, flags: Flags, rest: string[], run: { out: Output; cwd: string }): Promise<number> {
-  if (rest.length > 0) throw new UsageError(run.out.t.cli.takesNoArguments(command));
-  if (command === "doctor") return doctor(run.cwd, flags.json ?? false, run.out);
-  if (command === "init" || command === "upgrade") warn(run.out, run.out.t.initNowApply(command));
-  if (command === "upgrade") return apply({ cwd: run.cwd, yes: true, dryRun: flags["dry-run"] ?? false, json: false, recipes: [] }, run.out);
-  return apply({ cwd: run.cwd, yes: flags.yes ?? false, dryRun: flags["dry-run"] ?? false, json: flags.json ?? false, recipes: recipesOf(flags.recipe) }, run.out);
+export async function runSetupCommand(
+  command: string,
+  flags: Flags,
+  rest: string[],
+  run: { out: Output; cwd: string },
+): Promise<number> {
+  if (rest.length > 0) {
+    throw new UsageError(run.out.t.cli.takesNoArguments(command));
+  }
+
+  if (command === "doctor") {
+    return doctor(run.cwd, flags.json ?? false, run.out);
+  }
+
+  if (command === "init" || command === "upgrade") {
+    warn(run.out, run.out.t.initNowApply(command));
+  }
+
+  if (command === "upgrade") {
+    return apply(
+      {
+        cwd: run.cwd,
+        yes: true,
+        dryRun: flags["dry-run"] ?? false,
+        json: false,
+        recipes: [],
+      },
+      run.out,
+    );
+  }
+
+  return apply(
+    {
+      cwd: run.cwd,
+      yes: flags.yes ?? false,
+      dryRun: flags["dry-run"] ?? false,
+      json: flags.json ?? false,
+      recipes: recipesOf(flags.recipe),
+    },
+    run.out,
+  );
 }

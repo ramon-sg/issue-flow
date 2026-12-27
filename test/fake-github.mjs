@@ -1,26 +1,41 @@
 // A GitHub with state, for the tests of `issue start`: fake-gh.mjs hands the call here when
 // FAKE_GH_WORLD names a JSON file. It answers the REST calls github-rest makes for one repo,
 // reads the branches from a real bare origin, and saves PRs it creates or edits back to the
-// file. GraphQL always fails, as in Claude's cloud. `pullsFail` makes listing PRs fail and `retitleFails` changing a PR's title.
+// file. GraphQL always fails, as in Claude's cloud. `issuesFail` makes listing issues fail, `pullsFail` makes listing PRs fail and `retitleFails` changing a PR's title.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const PAGE_REST = /[?&]page=(\d+)/;
 
+// It exits once the write is done: before, a large answer is cut (Node 20 on macOS).
 function answer(status, body) {
-  process.stdout.write(JSON.stringify(body ?? {}));
-  if (status >= 300) {
+  if (status >= 300)
     process.stderr.write(`gh: ${body?.message ?? "error"} (HTTP ${status})\n`);
-    process.exit(1);
-  }
-  process.exit(0);
+  process.stdout.write(JSON.stringify(body ?? {}), () =>
+    process.exit(status >= 300 ? 1 : 0),
+  );
 }
 
 function originHeads(world) {
-  const out = execFileSync("git", ["--git-dir", world.origin, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads"], {
-    encoding: "utf8",
-  });
-  return Object.fromEntries(out.split("\n").filter(Boolean).map((line) => line.split(" ")));
+  const out = execFileSync(
+    "git",
+    [
+      "--git-dir",
+      world.origin,
+      "for-each-ref",
+      "--format=%(refname:short) %(objectname)",
+      "refs/heads",
+    ],
+    {
+      encoding: "utf8",
+    },
+  );
+  return Object.fromEntries(
+    out
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split(" ")),
+  );
 }
 
 function rawPull(world, pull) {
@@ -33,13 +48,30 @@ function rawPull(world, pull) {
     title: pull.title ?? "",
     body: pull.body ?? "",
     html_url: `https://github.com/${full}/pull/${pull.number}`,
-    head: { ref: pull.branch, sha: pull.sha ?? "", repo: pull.fork ? { full_name: "someone/widgets" } : { full_name: full } },
+    head: {
+      ref: pull.branch,
+      sha: pull.sha ?? "",
+      repo: pull.fork ? { full_name: "someone/widgets" } : { full_name: full },
+    },
     base: { ref: pull.base ?? world.defaultBranch, repo: { full_name: full } },
   };
 }
 
 function refs(body, number) {
-  return new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of):?\\s*#${number}(?![0-9])`, "i").test(body ?? "");
+  return new RegExp(
+    `\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|part of):?\\s*#${number}(?![0-9])`,
+    "i",
+  ).test(body ?? "");
+}
+
+// The `state` filter of a list: open by default.
+function inState(state, wanted) {
+  return wanted === "all" || state === (wanted ?? "open");
+}
+
+function pageOf(items, params, page) {
+  const size = Number(params.get("per_page") ?? 30);
+  return items.slice((page - 1) * size, page * size);
 }
 
 export function handle(method, path, body) {
@@ -53,26 +85,78 @@ export function handle(method, path, body) {
   if (route === "user") return answer(200, { login: world.login });
   if (route === base) {
     if (world.offline) return answer(503, { message: "offline" });
-    return answer(200, { full_name: world.repo, default_branch: world.defaultBranch });
+    return answer(200, {
+      full_name: world.repo,
+      default_branch: world.defaultBranch,
+    });
   }
   if (route === `${base}/branches`) {
     const heads = originHeads(world);
-    return answer(200, page > 1 ? [] : Object.keys(heads).map((name) => ({ name })));
+    return answer(
+      200,
+      page > 1 ? [] : Object.keys(heads).map((name) => ({ name })),
+    );
   }
-  let match = new RegExp(`^${base}/issues/(\\d+)(/timeline|/assignees|/parent|/sub_issues)?$`).exec(route);
+  if (route === `${base}/issues` && method === "GET") {
+    // `issuesFail` fails every page; `issuesPageFails` the ones after the first.
+    if (world.issuesFail || (world.issuesPageFails && page > 1))
+      return answer(503, { message: "Service Unavailable" });
+    const wanted = (params.get("labels") ?? "").split(",").filter(Boolean);
+    // An issue with `hiddenLists` is left out of that many lists, as one GitHub is slow to show.
+    const late = Object.values(world.issues).filter(
+      (issue) => issue.hiddenLists > 0,
+    );
+    for (const issue of late) issue.hiddenLists -= 1;
+    if (late.length > 0) save();
+    const found = Object.values(world.issues)
+      .filter((issue) => !late.includes(issue))
+      .filter((issue) => inState(issue.state, params.get("state")))
+      .filter((issue) =>
+        wanted.every((name) =>
+          issue.labels.some(
+            (label) => label.name.toLowerCase() === name.toLowerCase(),
+          ),
+        ),
+      )
+      .sort((a, b) => b.number - a.number)
+      .map((issue) => ({ state_reason: null, ...issue }));
+    return answer(200, pageOf(found, params, page));
+  }
+  let match = new RegExp(
+    `^${base}/issues/(\\d+)(/timeline|/assignees|/parent|/sub_issues)?$`,
+  ).exec(route);
   if (match !== null) {
     const issue = world.issues[match[1]];
-    if (world.familyFails && (match[2] === "/parent" || match[2] === "/sub_issues")) return answer(503, { message: "Service Unavailable" });
+    if (
+      world.familyFails &&
+      (match[2] === "/parent" || match[2] === "/sub_issues")
+    )
+      return answer(503, { message: "Service Unavailable" });
     if (issue === undefined) return answer(404, { message: "Not Found" });
     // A sub-issue names its mother in `parent`; the mother's sub-issues are those that name it.
-    if (match[2] === "/parent") return issue.parent === undefined ? answer(404, { message: "Not Found" }) : answer(200, world.issues[issue.parent]);
-    if (match[2] === "/sub_issues") return answer(200, Object.values(world.issues).filter((sub) => sub.parent === issue.number));
+    if (match[2] === "/parent")
+      return issue.parent === undefined
+        ? answer(404, { message: "Not Found" })
+        : answer(200, world.issues[issue.parent]);
+    if (match[2] === "/sub_issues")
+      return answer(
+        200,
+        Object.values(world.issues).filter(
+          (sub) => sub.parent === issue.number,
+        ),
+      );
     if (match[2] === "/timeline") {
       const events = world.pulls
         .filter((pull) => refs(pull.body, Number(match[1])))
         .map((pull) => ({
           event: "cross-referenced",
-          source: { issue: { number: pull.number, pull_request: {}, repository_url: `https://api.github.com/${base}` } },
+          source: {
+            issue: {
+              number: pull.number,
+              pull_request: {},
+              repository_url: `https://api.github.com/${base}`,
+            },
+          },
         }));
       return answer(200, page > 1 ? [] : events);
     }
@@ -86,14 +170,50 @@ export function handle(method, path, body) {
   }
   if (route === `${base}/pulls` && method === "GET") {
     if (world.pullsFail) return answer(503, { message: "Service Unavailable" });
-    const head = decodeURIComponent(params.get("head") ?? "").split(":").slice(1).join(":");
-    const found = world.pulls.filter((pull) => pull.branch === head && !pull.fork).sort((a, b) => b.number - a.number);
-    return answer(200, found.map((pull) => rawPull(world, pull)));
+    if (!params.has("head")) {
+      const listed = world.pulls
+        .filter((pull) =>
+          inState(
+            pull.state === "open" ? "open" : "closed",
+            params.get("state"),
+          ),
+        )
+        .sort((a, b) => b.number - a.number)
+        .map((pull) => rawPull(world, pull));
+      // `afterList` is what someone else does to a PR right after it was listed.
+      for (const pull of world.pulls.filter((item) => item.afterList)) {
+        Object.assign(pull, pull.afterList);
+        delete pull.afterList;
+        save();
+      }
+      return answer(200, pageOf(listed, params, page));
+    }
+    const head = decodeURIComponent(params.get("head") ?? "")
+      .split(":")
+      .slice(1)
+      .join(":");
+    const found = world.pulls
+      .filter((pull) => pull.branch === head && !pull.fork)
+      .sort((a, b) => b.number - a.number);
+    return answer(
+      200,
+      found.map((pull) => rawPull(world, pull)),
+    );
   }
   if (route === `${base}/pulls` && method === "POST") {
     const sha = originHeads(world)[body.head];
-    if (sha === undefined) return answer(422, { message: `head ${body.head} is not on GitHub` });
-    const pull = { number: world.nextPr, branch: body.head, base: body.base, state: "open", draft: body.draft, title: body.title, body: body.body, sha };
+    if (sha === undefined)
+      return answer(422, { message: `head ${body.head} is not on GitHub` });
+    const pull = {
+      number: world.nextPr,
+      branch: body.head,
+      base: body.base,
+      state: "open",
+      draft: body.draft,
+      title: body.title,
+      body: body.body,
+      sha,
+    };
     world.nextPr += 1;
     world.pulls.push(pull);
     save();
@@ -104,7 +224,9 @@ export function handle(method, path, body) {
     const pull = world.pulls.find((item) => item.number === Number(match[1]));
     if (pull === undefined) return answer(404, { message: "Not Found" });
     if (method === "PATCH") {
-      if (world.retitleFails && body.title !== undefined) return answer(403, { message: "Forbidden" });
+      if (world.patchFails) return answer(403, { message: "Forbidden" });
+      if (world.retitleFails && body.title !== undefined)
+        return answer(403, { message: "Forbidden" });
       if (body.body !== undefined) pull.body = body.body;
       if (body.title !== undefined) pull.title = body.title;
       if (body.state !== undefined) pull.state = body.state;
@@ -112,5 +234,7 @@ export function handle(method, path, body) {
     }
     return answer(200, rawPull(world, pull));
   }
-  return answer(404, { message: `fake-github does not know ${method} ${path}` });
+  return answer(404, {
+    message: `fake-github does not know ${method} ${path}`,
+  });
 }

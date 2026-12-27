@@ -1,8 +1,7 @@
 /**
  * @file Finds the plan of an issue, so a resumed session picks up from it: a plan the
  * branch's own commits touched, or a plan in the base branch whose `prs:` names one of the
- * issue's PRs. Ported from `find_plan` and `find_open_plan` in Abastio's
- * `scripts/start-issue.sh`.
+ * issue's PRs.
  */
 import { gitLines, hasLocal, onOrigin } from "./git.js";
 
@@ -31,6 +30,7 @@ function preferred(files: string[], dirs: string[]): string | null {
     const found = files.find((file) => file.startsWith(`${dir}/`));
     if (found !== undefined) return found;
   }
+
   return null;
 }
 
@@ -46,8 +46,11 @@ function namesPr(line: string, repo: string, number: number): boolean {
   for (const match of line.matchAll(PR_REFERENCE)) {
     const [, other, digits] = match;
     if (Number(digits) !== number) continue;
-    if (other === undefined || other.toLowerCase() === repo.toLowerCase()) return true;
+    if (other === undefined || other.toLowerCase() === repo.toLowerCase()) {
+      return true;
+    }
   }
+
   return false;
 }
 
@@ -60,12 +63,23 @@ function namesPr(line: string, repo: string, number: number): boolean {
 function documentsOf(query: PlanQuery, prs: number[]): string[] {
   if (prs.length === 0) return [];
   const ref = `origin/${query.base}`;
-  const hits = gitLines(query.cwd, ["grep", "-E", "^prs:", ref, "--", ...query.dirs]);
+  const hits = gitLines(query.cwd, [
+    "grep",
+    "-E",
+    "^prs:",
+    ref,
+    "--",
+    ...query.dirs,
+  ]);
+
   const files: string[] = [];
   for (const hit of hits) {
     const [, path = "", line = ""] = /^[^:]+:([^:]+):(.*)$/.exec(hit) ?? [];
-    if (prs.some((pr) => namesPr(line.slice("prs:".length), query.repo, pr))) files.push(path);
+    if (prs.some((pr) => namesPr(line.slice("prs:".length), query.repo, pr))) {
+      files.push(path);
+    }
   }
+
   return [...new Set(files)];
 }
 
@@ -78,14 +92,32 @@ function documentsOf(query: PlanQuery, prs: number[]): string[] {
  * @returns The plan's path, or null.
  * @example findPlan(query, "feat/42-x", 7) // "docs/plans/2026-10-24-x.md"
  */
-export function findPlan(query: PlanQuery, branch: string, pr: number | null): string | null {
-  const ref = hasLocal(query.cwd, branch) ? branch : onOrigin(query.cwd, branch) ? `origin/${branch}` : null;
+export function findPlan(
+  query: PlanQuery,
+  branch: string,
+  pr: number | null,
+): string | null {
+  const ref = hasLocal(query.cwd, branch)
+    ? branch
+    : onOrigin(query.cwd, branch)
+      ? `origin/${branch}`
+      : null;
+
   const touched =
     ref === null
       ? []
-      : gitLines(query.cwd, ["log", "--format=", "--name-only", `origin/${query.base}..${ref}`, "--", ...query.dirs]);
+      : gitLines(query.cwd, [
+          "log",
+          "--format=",
+          "--name-only",
+          `origin/${query.base}..${ref}`,
+          "--",
+          ...query.dirs,
+        ]);
+
   const own = preferred([...new Set(touched)].sort(), query.dirs);
   if (own !== null) return own;
+
   return preferred(documentsOf(query, pr === null ? [] : [pr]), query.dirs);
 }
 
@@ -97,7 +129,13 @@ export function findPlan(query: PlanQuery, branch: string, pr: number | null): s
  * @returns The plan's path, or null.
  * @example findOpenPlan(query, [7]) // "docs/plans/2026-10-24-x.md"
  */
-export function findOpenPlan(query: PlanQuery, merged: number[]): string | null {
-  const open = documentsOf(query, merged).filter((file) => !CLOSED_FOLDERS.test(`/${file}`));
+export function findOpenPlan(
+  query: PlanQuery,
+  merged: number[],
+): string | null {
+  const open = documentsOf(query, merged).filter(
+    (file) => !CLOSED_FOLDERS.test(`/${file}`),
+  );
+
   return preferred(open.sort(), query.dirs);
 }

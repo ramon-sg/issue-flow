@@ -49,6 +49,16 @@ los arreglos que salgan de la revisión o de CI: esos siguen su propio OK en
 Si la corre `close-pr`, el OK del ciclo completo que el usuario le dio a
 `close-pr` cuenta como el OK de esta skill: no se vuelve a preguntar.
 
+**Con el label `autopilot` en una issue que la persona empezó:**
+
+- **Sin el «ok» de la persona al resumen:** corre los Pasos 1 a 4 sin
+  preguntar y para ahí, con el PR en draft. No muestres el reporte del Paso 8:
+  lo que sigue es el resumen de `autopilot.md`, en la carpeta de
+  `start-issue`.
+- **Con ese «ok»:** es el OK de esta skill, y cubre también los arreglos de la
+  revisión y de la CI y traer la base a la rama. No cubre commits que otra
+  persona subió después del resumen (Paso 1).
+
 ## Paso 1: Encontrar el PR y dónde corre la sesión
 
 ```bash
@@ -76,6 +86,14 @@ git rev-parse HEAD
 git status --porcelain
 ```
 
+- **El `headRefOid` no es tu `HEAD`:** mira primero qué falta de cada lado, con
+  `git fetch origin <rama>` y
+  `git log --left-right --oneline HEAD...<headRefOid>`. `<` es un commit que
+  solo tienes tú; `>`, uno que solo está en GitHub. Solo `>`: tráelos con
+  `git merge --ff-only <headRefOid>`. Solo `<`: falta el push, y lo hace el
+  Paso 4. De los dos: detente y dilo. Con `autopilot` y el «ok» ya dado, un
+  commit de GitHub que no es tuyo lo deja sin efecto: para y muestra el resumen
+  otra vez.
 - **La marca es el `HEAD` local, es el `headRefOid` del PR y no hay cambios
   sin commitear:** la auditoría y los documentos ya están hechos para este
   código. Salta los Pasos 2 y 3, y sigue en el Paso 4 solo para revisar
@@ -102,7 +120,9 @@ solo si pasa el paso 0 de `github-issues`: lo que causó esta rama, o lo que
 tiene que ver con lo que arregla, se arregla acá.
 
 Antes del push, corre lo que CI va a correr sobre lo tocado (`project.md`
-dice qué; si no, el lint y los tests del área).
+dice qué; si no, el lint y los tests del área). Si el repo tiene
+`docs/topics/`, también `issue-flow topics check --committed`, ya con los
+cambios en un commit.
 
 ## Paso 3: Dejar al día lo que el PR implementa
 
@@ -151,7 +171,8 @@ github-rest pr edit <n> --body-file <archivo>
 ## Paso 5: Sacar de draft
 
 Deja el cuerpo al día: qué cambia y cómo se probó, con el comando y su
-salida. Conserva `Closes`, la URL de la issue y la marca del Paso 4.
+salida. Conserva `Closes`, la URL de la issue, la marca del Paso 4 y, si está,
+la de `issue-flow pr mark`, que va en la primera línea y solo ahí cuenta.
 
 Mira primero si sigue en draft (`pr view` lo lee por REST, también en la
 nube):
@@ -251,6 +272,9 @@ Las tres cosas, o el PR no está listo:
    Traerla es un push nuevo: vuelve al Paso 6 y espera la revisión y los
    checks de ese commit antes de volver acá.
 
+Mira también que el `headRefOid` siga siendo tu `HEAD`: si no, alguien subió
+algo que no pasó por aquí. Vuelve al Paso 1.
+
 Si falta una, no esperes en silencio: es el reporte del Paso 8. "Listo
 para mergear" vale solo para los checks del `HEAD` que está en origin.
 
@@ -275,7 +299,7 @@ En ese último caso, `Pendiente:` dice `sacar de draft en GitHub: <url>
 (<razón corta>)` y `Quién:` eres tú. Correr la skill de nuevo sigue desde donde quedó.
 
 **Cómo limpiar después de mergear** (va en `Después:`; `close-pr` también
-lo usa tras su merge):
+lo usa tras su merge). Todo esto va solo con el PR ya mergeado:
 
 - **Rama en origin:** la borra GitHub si el repo tiene "Automatically
   delete head branches" (Settings → General). Si no, el botón "Delete

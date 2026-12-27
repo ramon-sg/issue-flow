@@ -73,8 +73,10 @@ export function namingPrompt(issues: IssueToName[], types: string[]): string {
     type: issue.type,
     body: issue.body.slice(0, BODY_EXCERPT),
   }));
+
   const json = JSON.stringify(data, null, 2);
   const marker = freshMarker([json]);
+
   return [
     "Name a git branch for each GitHub issue below.",
     `For each one, give a slug in English: lowercase words joined by dashes, at most ${SLUG_MAX} characters, that says what the work is (for example "cart-total-with-credit").`,
@@ -98,6 +100,7 @@ function answerArray(text: string): unknown[] | null {
   if (start === -1 || end < start) return null;
   try {
     const parsed: unknown = JSON.parse(text.slice(start, end + 1));
+
     return Array.isArray(parsed) ? parsed : null;
   } catch {
     return null;
@@ -126,9 +129,12 @@ export function parseNames(
     const issue = typeof number === "number" ? byNumber.get(number) : undefined;
     if (issue === undefined || names.has(issue.number)) continue;
     if (!isSlug(slug)) continue;
-    const picked = typeof type === "string" && types.includes(type) ? type : null;
+    const picked =
+      typeof type === "string" && types.includes(type) ? type : null;
+
     names.set(issue.number, { slug, type: issue.type ?? picked });
   }
+
   return names;
 }
 
@@ -156,12 +162,18 @@ export function nameWithClaude(
     timeout: CLAUDE_TIMEOUT_MS,
     maxBuffer: MAX_OUTPUT,
   });
-  const failed = run.error as NodeJS.ErrnoException | undefined;
+
+  const failed: NodeJS.ErrnoException | undefined = run.error;
   if (failed?.code === "ENOENT") return { error: t.namer.notInPath };
   if (failed !== undefined) return { error: t.namer.failed(failed.message) };
-  if (run.status !== 0)
+  if (run.status !== 0) {
     return {
-      error: t.namer.exited(run.status === null ? t.namer.aSignal : String(run.status), (run.stderr || t.namer.noDetail).trim().split("\n")[0] ?? ""),
+      error: t.namer.exited(
+        run.status === null ? t.namer.aSignal : String(run.status),
+        (run.stderr || t.namer.noDetail).trim().split("\n")[0] ?? "",
+      ),
     };
+  }
+
   return { names: parseNames(run.stdout, issues, types) };
 }

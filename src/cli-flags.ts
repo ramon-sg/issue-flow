@@ -34,13 +34,23 @@ export const OPTIONS = {
   "no-setup": { type: "boolean" },
   recipe: { type: "string" },
   update: { type: "boolean" },
+  due: { type: "boolean" },
+  strict: { type: "boolean" },
+  committed: { type: "boolean" },
+  "pull-request": { type: "string" },
 } as const;
 
 /** The parsed flags. */
-export type Flags = ReturnType<typeof parseArgs<{ options: typeof OPTIONS; allowPositionals: true; strict: true }>>["values"];
+export type Flags = ReturnType<
+  typeof parseArgs<{
+    options: typeof OPTIONS;
+    allowPositionals: true;
+    strict: true;
+  }>
+>["values"];
 
 /** Flags each command takes, besides `--repo`, `--help`, `--lang` and `--namer`. */
-export const COMMAND_FLAGS: Record<string, (keyof Flags)[]> = {
+export const COMMAND_FLAGS: Record<string, Array<keyof Flags>> = {
   branch: ["json", "missing", "limit", "yes", "dry-run"],
   start: [
     "yes",
@@ -65,6 +75,7 @@ export const COMMAND_FLAGS: Record<string, (keyof Flags)[]> = {
   "worktree prune": ["only", "yes"],
   session: [],
   "pr worktree": ["no-setup"],
+  "pr mark": [],
   "adapter setup": ["only"],
   "adapter issue": [],
   "adapter archive": [],
@@ -75,4 +86,9 @@ export const COMMAND_FLAGS: Record<string, (keyof Flags)[]> = {
   doctor: ["json"],
   upgrade: ["dry-run"],
   "labels sync": ["update", "dry-run", "json"],
+  "topics list": ["json"],
+  "topics creatable": [],
+  "topics concessions": ["due", "json"],
+  "topics check": ["strict", "committed", "pull-request"],
+  "topics start": ["free"],
 };

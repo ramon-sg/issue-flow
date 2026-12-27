@@ -59,6 +59,14 @@ Excepción: si los argumentos traen `--yes` (lo manda
 terminal, junto con `--resume <rama>` o `--new` si eligió), el Paso 0 se da
 por confirmado y se salta el `--dry-run`.
 
+**Con el label `autopilot`:** que la persona haya empezado la issue ya es el
+OK de este paso. No esperes otro: sigue [`autopilot.md`](autopilot.md) desde
+aquí hasta el final. Lo único que se pregunta es qué rama retomar, si hay
+varias. Si el PR ya tiene trabajo, pasa por su «Al retomar» antes del Paso 5:
+si la marca del PR dice que espera a la persona, muéstrale lo que espera y no
+sigas hasta que responda. Si la issue lleva `needs-human`, no la empieces: la
+trabaja una persona, y se dice.
+
 **Sin usuario** (un turno sin supervisión): solo si `project.md` dice qué
 label es el OK y la issue lo tiene. Sin eso, se detiene y lo dice.
 
@@ -165,6 +173,19 @@ Siguiente: <el primer paso del flujo del Paso 5>
 
 Si se asignó la issue, dilo también.
 
+**Con el label `autopilot` o `topic`, el trabajo se hace solo si la carpeta de
+esta sesión quedó en la rama de la issue** (`git rev-parse --abbrev-ref HEAD`
+es la de `Rama:`). Vale también el checkout principal, si la persona eligió
+`--branch`. Si no quedó ahí, termina aquí: no sigas con el Paso 5 ni escribas
+archivos, tampoco el de decisiones. Da el comando para la terminal, completo,
+con el ejecutor y la versión:
+
+```bash
+issue-flow issue start <n>
+```
+
+Si vino de `/topics <id> --start`, es `issue-flow topics start <id>`.
+
 ## Paso 5: Qué sigue
 
 Primero, el resumen en el PR. El cuerpo que deja `issue-flow` trae la URL
@@ -189,6 +210,22 @@ Si el cuerpo ya no dice `En progreso.` (alguien lo escribió, o se retoma un
 PR con resumen), no lo toques. Lo cubre el OK del inicio: es parte de
 publicar el PR, y en el Paso 2 se nombra junto al PR en draft.
 
+**Con el label `topic`,** la issue sale de un tema, el de su última línea
+(``Tema: `<id>` ``). Antes de escribir código:
+
+- crea `docs/topics/decisions/<id>.md`, con el número de la issue y el del PR,
+  y `Ninguna.` y `Ninguno.` en sus dos secciones. Si ya existe, suma el PR a
+  `prs`. Anota ahí cada decisión apenas la tomes. El formato, también el de
+  las concesiones y los stubs, está en `format.md` de la skill `topics`;
+- lee el tema, y el `README.md` de su grupo si está en uno: «Ante la duda»
+  dice qué pesa más, dónde buscar, qué no queda a medias y cuándo preguntar.
+
+Antes de cada push, con todo commiteado, corre:
+
+```bash
+issue-flow topics check --committed
+```
+
 Después, lo que diga `project.md`. Sin nada propio, el primer paso sale del
 tipo de rama de la issue, no del nombre de su label: es el que `issue-flow`
 le dio a la rama, según `branch.types.labels` de `.agents/flow.json` (por
@@ -212,6 +249,10 @@ Para dejar el PR listo sin mergearlo, `finish-pr`; para cerrarlo con merge,
 con `issue-flow issue start`, lo ofrece al salir de Claude. Ninguno de los
 dos lo borra mientras la issue madre tenga otras sub-issues abiertas: la
 siguiente empieza en él.
+
+Con `autopilot`, ese primer paso se hace sin esperar (salvo lo que diga «Al
+retomar»), y el cierre es el
+resumen de [`autopilot.md`](autopilot.md).
 
 ## Notas
 

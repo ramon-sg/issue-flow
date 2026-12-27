@@ -2,8 +2,7 @@
  * @file Locks the worktree while Claude runs (`git worktree lock`), so cleaning worktrees
  * from another terminal does not delete one in use. The reason starts like the one of
  * `claude --worktree`, so tools that respect it respect this one too, and ends with the
- * pid: a lock left by a process that died is taken over. Ported from `lock_worktree` in
- * Abastio's `scripts/start-issue.sh`.
+ * pid: a lock left by a process that died is taken over.
  */
 import { git, worktreeLock } from "./git.js";
 import type { Messages } from "./messages/index.js";
@@ -25,6 +24,7 @@ export interface Lock {
 function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
+
     return true;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EPERM";
@@ -40,6 +40,7 @@ function alive(pid: number): boolean {
 export function isStale(reason: string): boolean {
   if (!reason.startsWith(`${LOCK_REASON} `)) return false;
   const pid = reason.slice(LOCK_REASON.length + 1);
+
   return /^\d+$/.test(pid) && !alive(Number(pid));
 }
 
@@ -53,15 +54,32 @@ export function isStale(reason: string): boolean {
  * @returns Whether this process holds the lock and whether another session does.
  * @example lockWorktree(root, wt, console.error, messages("en"))
  */
-export function lockWorktree(mainRoot: string, workDir: string, say: (text: string) => void, t: Messages): Lock {
+export function lockWorktree(
+  mainRoot: string,
+  workDir: string,
+  say: (text: string) => void,
+  t: Messages,
+): Lock {
   const reason = worktreeLock(mainRoot, workDir);
   if (reason !== null && isStale(reason)) {
     say(t.start.warn.lockTakeover(reason));
     git(mainRoot, ["worktree", "unlock", workDir]);
   }
-  if (git(mainRoot, ["worktree", "lock", "--reason", `${LOCK_REASON} ${process.pid}`, workDir]).ok)
+
+  if (
+    git(mainRoot, [
+      "worktree",
+      "lock",
+      "--reason",
+      `${LOCK_REASON} ${process.pid}`,
+      workDir,
+    ]).ok
+  ) {
     return { mine: true, shared: false };
+  }
+
   say(t.start.warn.lockShared);
+
   return { mine: false, shared: true };
 }
 
@@ -72,7 +90,11 @@ export function lockWorktree(mainRoot: string, workDir: string, say: (text: stri
  * @param lock - The lock.
  * @example unlockWorktree(root, wt, lock)
  */
-export function unlockWorktree(mainRoot: string, workDir: string, lock: Lock): void {
+export function unlockWorktree(
+  mainRoot: string,
+  workDir: string,
+  lock: Lock,
+): void {
   if (!lock.mine) return;
   git(mainRoot, ["worktree", "unlock", workDir]);
   lock.mine = false;

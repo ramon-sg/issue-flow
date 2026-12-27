@@ -38,10 +38,7 @@
         },
         "namer": {
           "description": "Who names a branch when the issue has no usable \"Slug de rama\" block: Claude (falls back to the title) or the title.",
-          "enum": [
-            "claude",
-            "title"
-          ],
+          "enum": ["claude", "title"],
           "default": "claude"
         },
         "claudeModel": {
@@ -81,10 +78,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "name",
-              "run"
-            ],
+            "required": ["name", "run"],
             "properties": {
               "name": {
                 "description": "Lowercase letters, digits and dashes; what --only takes.",
@@ -116,10 +110,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "name",
-              "run"
-            ],
+            "required": ["name", "run"],
             "properties": {
               "name": {
                 "description": "Lowercase letters, digits and dashes; what --only takes.",
@@ -213,19 +204,19 @@
           "description": "Prompt Claude opens with on a branch that has a plan; {number}, {title} (text anyone can write in the issue: better left out), {plan}, {githubRest} (the github-rest command with the runner and version of .agents/runner.json, or just the package name, with a closing sentence pointing at that file, if it has none).",
           "type": "string",
           "minLength": 1,
-          "default": "Issue #{number}. Lee la issue con `{githubRest} issue view {number}`, resúmela en lenguaje llano y retoma el trabajo según {plan}: revisa qué tareas quedan."
+          "default": "Issue #{number}. Lee la issue con `{githubRest} issue view {number}`, resúmela en lenguaje llano y retoma el trabajo con la skill start-issue y según {plan}: revisa qué tareas quedan."
         },
         "summaryPrompt": {
           "description": "Prompt of --plan: only summarize and wait; {number}, {title} (text anyone can write in the issue: better left out), {githubRest} (the github-rest command with the runner and version of .agents/runner.json, or just the package name, with a closing sentence pointing at that file, if it has none).",
           "type": "string",
           "minLength": 1,
-          "default": "Issue #{number}. Lee la issue con `{githubRest} issue view {number}` y resúmela en lenguaje llano. No empieces a trabajar ni a planificar: espera mi pedido."
+          "default": "Issue #{number}. Lee la issue con `{githubRest} issue view {number}` y resúmela en lenguaje llano. No empieces a trabajar ni a planificar: espera mi pedido, y ahí sigue la skill start-issue."
         },
         "summaryPlanPrompt": {
           "description": "Prompt of --plan when the issue has an open plan; {number}, {title} (text anyone can write in the issue: better left out), {plan}, {githubRest} (the github-rest command with the runner and version of .agents/runner.json, or just the package name, with a closing sentence pointing at that file, if it has none).",
           "type": "string",
           "minLength": 1,
-          "default": "Issue #{number}. Lee la issue con `{githubRest} issue view {number}` y resúmela en lenguaje llano. Tiene un plan abierto en {plan}: di en una línea qué tareas quedan. No empieces a trabajar ni a planificar: espera mi pedido."
+          "default": "Issue #{number}. Lee la issue con `{githubRest} issue view {number}` y resúmela en lenguaje llano. Tiene un plan abierto en {plan}: di en una línea qué tareas quedan. No empieces a trabajar ni a planificar: espera mi pedido, y ahí sigue la skill start-issue."
         },
         "cloudPrompt": {
           "description": "What --cloud asks the cloud session: the skill that starts the issue there with --here; {number}, and {flags} (' --new' or ' --resume <branch>' when the branch was chosen here).",
@@ -248,10 +239,7 @@
             "minLength": 1,
             "pattern": "^[^/]"
           },
-          "default": [
-            "docs/plans",
-            "docs/specs"
-          ]
+          "default": ["docs/plans", "docs/specs"]
         }
       }
     },
@@ -293,9 +281,7 @@
           {
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "color"
-            ],
+            "required": ["color"],
             "properties": {
               "color": {
                 "description": "Six hex digits, without #.",
@@ -313,19 +299,66 @@
       },
       "default": {
         "bug": { "color": "d73a4a", "description": "Something isn't working" },
-        "enhancement": { "color": "a2eeef", "description": "New feature or request" },
-        "documentation": { "color": "0075ca", "description": "Improvements or additions to documentation" },
-        "spike": { "color": "fbca04", "description": "Time-boxed research before building" },
-        "P1: urgent": { "color": "B60205", "description": "Breaks production or blocks work" },
-        "P2: important": { "color": "F9D0C4", "description": "Real impact, with some slack" },
-        "P3: minor": { "color": "FEF2C0", "description": "Default when in doubt" },
-        "P4: low": { "color": "BFDADC", "description": "Nice-to-have" }
+        "enhancement": {
+          "color": "a2eeef",
+          "description": "New feature or request"
+        },
+        "documentation": {
+          "color": "0075ca",
+          "description": "Improvements or additions to documentation"
+        },
+        "spike": {
+          "color": "fbca04",
+          "description": "Time-boxed research before building"
+        },
+        "P1: urgent": {
+          "color": "B60205",
+          "description": "Breaks production or blocks work"
+        },
+        "P2: important": {
+          "color": "F9D0C4",
+          "description": "Real impact, with some slack"
+        },
+        "P3: minor": {
+          "color": "FEF2C0",
+          "description": "Default when in doubt"
+        },
+        "P4: low": { "color": "BFDADC", "description": "Nice-to-have" },
+        "topic": {
+          "color": "5319E7",
+          "description": "Comes from a topic in docs/topics"
+        },
+        "autopilot": {
+          "color": "0E8A16",
+          "description": "The agent works alone and ends with a summary"
+        },
+        "needs-human": {
+          "color": "D93F0B",
+          "description": "Only a person can do it"
+        }
       }
     },
     "art": {
       "description": "Whether the final messages draw Kuro, the mascot, beside the text. Set to false for plain text.",
       "type": "boolean",
       "default": true
+    },
+    "topics": {
+      "description": "How `issue-flow topics check` checks the topics.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "decisionPaths": {
+          "description": "Glob patterns of the paths whose changes in the branch of a topic its decisions file has to name. What is watched is the union of this list at the merge-base with the base branch and in the checkout being checked (HEAD with --committed), so a branch cannot turn off its own check; an empty list on the base branch turns it off.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/]"
+          },
+          "default": ["**/migrations/**", ".github/workflows/**"]
+        }
+      }
     }
   },
   "$defs": {

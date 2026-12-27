@@ -2,8 +2,7 @@
  * @file Proposes the branch of each issue, in this order: its "Slug de rama" block, its
  * older "Rama sugerida" block if it fits the issue, a slug from Claude (one call for every
  * issue that needs one), or the title's slug. Except for the older block, the branch is
- * always the repo's template. Ported from `propose_branch` in Abastio's
- * `scripts/start-issue.sh`, with the slug block and Claude as new steps.
+ * always the repo's template.
  */
 import {
   branchProblem,
@@ -67,19 +66,35 @@ function fromBlocks(
 ): Proposal | { notes: string[] } {
   const { number } = issue;
   const slug = suggestedSlug(issue.body);
-  if (isSlug(slug))
-    return { number, branch: renderBranch(template, type, number, slug), slug, type, source: "slug", warnings: [] };
+  if (isSlug(slug)) {
+    return {
+      number,
+      branch: renderBranch(template, type, number, slug),
+      slug,
+      type,
+      source: "slug",
+      warnings: [],
+    };
+  }
+
   if (slug !== null) return { notes: [t.propose.badSlug(number, slug)] };
   const branch = suggestedBranch(issue.body);
   const problem = branchProblem(branch, number);
   if (branch === null) return { notes: [] };
   if (problem !== null) return { notes: [t.propose.problem(number, problem)] };
-  const prefix = branch.includes("/") ? branch.slice(0, branch.indexOf("/")) : null;
+  const prefix = branch.includes("/")
+    ? branch.slice(0, branch.indexOf("/"))
+    : null;
+
   const warnings =
     type !== null && prefix !== null && prefix !== type
       ? [t.propose.prefixDiffers(number, branch, type)]
       : [];
-  const own = branch.slice(branch.lastIndexOf("/") + 1).slice(`${number}-`.length);
+
+  const own = branch
+    .slice(branch.lastIndexOf("/") + 1)
+    .slice(`${number}-`.length);
+
   return { number, branch, slug: own, type, source: "suggested", warnings };
 }
 
@@ -103,20 +118,32 @@ export function proposeBranches(
   const { template, types: rules } = config.branch;
   const t = options.t ?? messages("en");
   const typeOf = new Map(
-    issues.map((issue) => [issue.number, branchType(rules, issue.labels, issue.title)]),
+    issues.map((issue) => [
+      issue.number,
+      branchType(rules, issue.labels, issue.title),
+    ]),
   );
+
   const proposals = new Map<number, Proposal>();
   const pending: IssueInfo[] = [];
   const notes = new Map<number, string[]>();
   for (const issue of issues) {
-    const found = fromBlocks(issue, typeOf.get(issue.number) ?? null, template, t);
+    const found = fromBlocks(
+      issue,
+      typeOf.get(issue.number) ?? null,
+      template,
+      t,
+    );
+
     if ("branch" in found) {
       proposals.set(issue.number, found);
       continue;
     }
+
     notes.set(issue.number, found.notes);
     pending.push(issue);
   }
+
   const namer = options.namer ?? config.branch.namer;
   const asked: IssueToName[] = pending.map((issue) => ({
     number: issue.number,
@@ -124,16 +151,28 @@ export function proposeBranches(
     body: issue.body,
     type: typeOf.get(issue.number) ?? null,
   }));
+
   const answer =
     namer === "claude" && asked.length > 0
-      ? nameWithClaude(asked, typeNames(rules), config.branch.claudeModel, options.cwd, t)
+      ? nameWithClaude(
+          asked,
+          typeNames(rules),
+          config.branch.claudeModel,
+          options.cwd,
+          t,
+        )
       : null;
+
   const prefixes = Object.keys(rules.titlePrefixes);
   for (const issue of pending) {
     const { number } = issue;
     const warnings = notes.get(number) ?? [];
     const own = typeOf.get(number) ?? null;
-    const named = answer !== null && "names" in answer ? answer.names.get(number) : undefined;
+    const named =
+      answer !== null && "names" in answer
+        ? answer.names.get(number)
+        : undefined;
+
     if (named !== undefined) {
       const type = options.claudeType === false ? own : named.type;
       proposals.set(number, {
@@ -146,8 +185,11 @@ export function proposeBranches(
       });
       continue;
     }
-    if (answer !== null && "names" in answer)
+
+    if (answer !== null && "names" in answer) {
       warnings.push(t.propose.noValidName(number));
+    }
+
     const slug = titleSlug(issue.title, prefixes);
     proposals.set(number, {
       number,
@@ -158,6 +200,7 @@ export function proposeBranches(
       warnings,
     });
   }
+
   return {
     proposals: issues.map((issue) => proposals.get(issue.number) as Proposal),
     warnings:

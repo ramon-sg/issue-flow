@@ -40,12 +40,20 @@ export interface FamilyPlace {
  * @param family - The family.
  * @returns The worktrees.
  */
-function familyWorktrees(mainRoot: string, family: Family): (WorktreeEntry & { branch: string })[] {
+function familyWorktrees(
+  mainRoot: string,
+  family: Family,
+): Array<WorktreeEntry & { branch: string }> {
   return worktrees(mainRoot)
     .slice(1)
     .filter((entry): entry is WorktreeEntry & { branch: string } => {
       const issue = entry.branch === null ? null : issueOfBranch(entry.branch);
-      return issue !== null && family.numbers.includes(issue) && !PR_WORKTREE.test(basename(entry.path));
+
+      return (
+        issue !== null &&
+        family.numbers.includes(issue) &&
+        !PR_WORKTREE.test(basename(entry.path))
+      );
     });
 }
 
@@ -58,10 +66,18 @@ function familyWorktrees(mainRoot: string, family: Family): (WorktreeEntry & { b
  * @returns The worktree and the branch it is on, or null.
  * @example sharedWorktree(root, { family, startRoot: wt, dir: null }) // { path: wt, from: "feat/71-x" }
  */
-export function sharedWorktree(mainRoot: string, place: FamilyPlace): { path: string; from: string } | null {
+export function sharedWorktree(
+  mainRoot: string,
+  place: FamilyPlace,
+): { path: string; from: string } | null {
   const found = familyWorktrees(mainRoot, place.family);
-  const chosen = found.find((entry) => entry.path === place.startRoot) ?? found.find((entry) => entry.lock === null || isStale(entry.lock));
-  return chosen === undefined ? null : { path: chosen.path, from: chosen.branch };
+  const chosen =
+    found.find((entry) => entry.path === place.startRoot) ??
+    found.find((entry) => entry.lock === null || isStale(entry.lock));
+
+  return chosen === undefined
+    ? null
+    : { path: chosen.path, from: chosen.branch };
 }
 
 /**
@@ -73,9 +89,17 @@ export function sharedWorktree(mainRoot: string, place: FamilyPlace): { path: st
  * @returns The name, or null when the issue has no mother.
  * @example motherDir(family, config, root) // "feat+70-refunds"
  */
-export function motherDir(family: Family, config: FlowConfig, cwd: string): string | null {
+export function motherDir(
+  family: Family,
+  config: FlowConfig,
+  cwd: string,
+): string | null {
   if (family.mother === null) return null;
-  const [proposal] = proposeBranches([family.mother], config, { cwd, namer: "title" }).proposals;
+  const [proposal] = proposeBranches([family.mother], config, {
+    cwd,
+    namer: "title",
+  }).proposals;
+
   return proposal === undefined ? null : dirName(proposal.branch);
 }
 
@@ -88,8 +112,13 @@ export function motherDir(family: Family, config: FlowConfig, cwd: string): stri
  * @returns True if it can be deleted.
  * @example await canDrop("acme/widgets", root, "feat/71-x")
  */
-export async function canDrop(repo: string, mainRoot: string, from: string): Promise<boolean> {
+export async function canDrop(
+  repo: string,
+  mainRoot: string,
+  from: string,
+): Promise<boolean> {
   const pr = await findPr(repo, from).catch(() => null);
+
   return pr?.state === "MERGED" && safeToDelete(mainRoot, from, pr.head);
 }
 
@@ -101,8 +130,13 @@ export async function canDrop(repo: string, mainRoot: string, from: string): Pro
  * @returns False if git could not delete it.
  * @example dropBranch(root, commonDir, "feat/71-x")
  */
-export function dropBranch(mainRoot: string, commonDir: string, from: string): boolean {
+export function dropBranch(
+  mainRoot: string,
+  commonDir: string,
+  from: string,
+): boolean {
   if (!git(mainRoot, ["branch", "-q", "-D", from]).ok) return false;
   forgetSession(commonDir, from);
+
   return true;
 }

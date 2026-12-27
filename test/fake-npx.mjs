@@ -10,5 +10,8 @@ if (args.length === 1 && args[0] === "--version") {
   process.stdout.write("10.9.0\n");
   process.exit(0);
 }
-appendFileSync(process.env.FAKE_NPX_LOG, `${JSON.stringify({ program, args, cwd: process.cwd() })}\n`);
+appendFileSync(
+  process.env.FAKE_NPX_LOG,
+  `${JSON.stringify({ program, args, cwd: process.cwd() })}\n`,
+);
 process.exit(1);

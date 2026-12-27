@@ -37,7 +37,11 @@ export function schemaUrl(version: string): string {
  * @returns True if `apply` would move it.
  */
 export function isStaleSchema(schema: unknown, version: string): boolean {
-  return typeof schema === "string" && schema.startsWith(SCHEMA_PREFIX) && schema !== schemaUrl(version);
+  return (
+    typeof schema === "string" &&
+    schema.startsWith(SCHEMA_PREFIX) &&
+    schema !== schemaUrl(version)
+  );
 }
 
 /** Claude Code's settings of the repo. */
@@ -63,15 +67,36 @@ export interface OwnVersions {
  * @example ownVersions().issueFlow // "0.1.0"
  */
 export function ownVersions(): OwnVersions {
-  const file = join(dirname(fileURLToPath(import.meta.url)), "..", "package.json");
-  const pkg = JSON.parse(readFileSync(file, "utf8")) as { version?: string; devDependencies?: Record<string, string> };
+  const file = join(
+    dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "package.json",
+  );
+
+  const pkg = JSON.parse(readFileSync(file, "utf8")) as {
+    version?: string;
+    devDependencies?: Record<string, string>;
+  };
+
   const githubRest = pkg.devDependencies?.["@ramon-sg/github-rest"];
   const runner = pkg.devDependencies?.["@ramon-sg/runner"];
   const exact = /^\d+\.\d+\.\d+$/;
-  if (pkg.version === undefined || githubRest === undefined || runner === undefined)
-    throw new SetupError(`${file} lacks the version of issue-flow, github-rest or runner.`);
-  if (!exact.test(githubRest) || !exact.test(runner))
-    throw new SetupError(`${file} must pin github-rest and runner to exact versions (found ${githubRest} and ${runner}).`);
+  if (
+    pkg.version === undefined ||
+    githubRest === undefined ||
+    runner === undefined
+  ) {
+    throw new SetupError(
+      `${file} lacks the version of issue-flow, github-rest or runner.`,
+    );
+  }
+
+  if (!exact.test(githubRest) || !exact.test(runner)) {
+    throw new SetupError(
+      `${file} must pin github-rest and runner to exact versions (found ${githubRest} and ${runner}).`,
+    );
+  }
+
   return { issueFlow: pkg.version, githubRest, runner };
 }
 
@@ -84,16 +109,27 @@ export function ownVersions(): OwnVersions {
  * @throws SetupError if it is not valid JSON or not an object: it is never overwritten then.
  * @example readJson(root, ".claude/settings.json", t)
  */
-export function readJson(root: string, path: string, t: Messages): Record<string, unknown> | null {
+export function readJson(
+  root: string,
+  path: string,
+  t: Messages,
+): Record<string, unknown> | null {
   const file = join(root, path);
   if (!existsSync(file)) return null;
   let value: unknown;
   try {
     value = JSON.parse(readFileSync(file, "utf8"));
   } catch (error) {
-    throw new SetupError(t.setup.invalidJson(path, error instanceof Error ? error.message : String(error)));
+    throw new SetupError(
+      t.setup.invalidJson(
+        path,
+        error instanceof Error ? error.message : String(error),
+      ),
+    );
   }
+
   if (!isObject(value)) throw new SetupError(t.setup.notObject(path));
+
   return value;
 }
 
@@ -111,7 +147,7 @@ export function writeJson(root: string, path: string, value: unknown): void {
 }
 
 /** The lockfile of each package manager, in the order they are looked for. */
-const LOCKFILES: [string, string][] = [
+const LOCKFILES: Array<[string, string]> = [
   ["bun.lock", "bun"],
   ["bun.lockb", "bun"],
   ["pnpm-lock.yaml", "pnpm"],
@@ -126,8 +162,16 @@ const LOCKFILES: [string, string][] = [
  * @returns `npm`, `pnpm`, `bun` or `yarn`.
  * @example packageManager(root, { packageManager: "pnpm@9.0.0" }) // "pnpm"
  */
-export function packageManager(root: string, pkg: Record<string, unknown> | null): string {
-  const field = typeof pkg?.packageManager === "string" ? pkg.packageManager.split("@")[0] : undefined;
+export function packageManager(
+  root: string,
+  pkg: Record<string, unknown> | null,
+): string {
+  const field =
+    typeof pkg?.packageManager === "string"
+      ? pkg.packageManager.split("@")[0]
+      : undefined;
+
   if (field !== undefined && field !== "") return field;
+
   return LOCKFILES.find(([file]) => existsSync(join(root, file)))?.[1] ?? "npm";
 }

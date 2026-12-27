@@ -6,8 +6,7 @@
  * local worktree whose issue branch is not published, a warning to run `start-issue`; the
  * cleanup of the Docker of deleted worktrees (Claude Code does not call `WorktreeRemove`
  * for worktrees made with git); and the environment of `direnv` in `CLAUDE_ENV_FILE`,
- * which Claude Code reads before each command. It never makes the session fail. Ported
- * from Abastio's `scripts/claude-session-env.sh`.
+ * which Claude Code reads before each command. It never makes the session fail.
  */
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync } from "node:fs";
@@ -35,14 +34,24 @@ const AGENT_CLOUD_KIT_PACKAGE = "agent-cloud-kit";
  * @param say - Where a message for Claude goes.
  * @param t - The messages.
  */
-function cloudSession(root: string, say: (text: string) => void, t: Messages): void {
+function cloudSession(
+  root: string,
+  say: (text: string) => void,
+  t: Messages,
+): void {
   const bin = process.env.AGENT_CLOUD_KIT_BIN ?? AGENT_CLOUD_KIT_BIN;
   if (!existsSync(bin)) {
     say(t.session.noCloudKit(bin, AGENT_CLOUD_KIT_PACKAGE));
+
     return;
   }
-  if (spawnSync(bin, ["session"], { cwd: root, stdio: ["ignore", 2, 2] }).status !== 0)
+
+  if (
+    spawnSync(bin, ["session"], { cwd: root, stdio: ["ignore", 2, 2] })
+      .status !== 0
+  ) {
     say(t.session.cloudFailed(bin, root));
+  }
 }
 
 /**
@@ -55,6 +64,7 @@ function cloudSession(root: string, say: (text: string) => void, t: Messages): v
 function unstartedIssue(root: string): number | null {
   const branch = currentBranch(root);
   if (branch === null || onOrigin(root, branch)) return null;
+
   return issueOfBranch(branch);
 }
 
@@ -67,14 +77,33 @@ function unstartedIssue(root: string): number | null {
  * @param say - Where a message for Claude goes.
  * @param t - The messages.
  */
-function direnvExport(root: string, say: (text: string) => void, t: Messages): void {
+function direnvExport(
+  root: string,
+  say: (text: string) => void,
+  t: Messages,
+): void {
   const file = process.env.CLAUDE_ENV_FILE;
-  if (file === undefined || file === "" || !existsSync(join(root, ".envrc")) || !inPath("direnv")) return;
-  const result = spawnSync("direnv", ["export", "bash"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  if (result.status !== 0) {
-    say(t.session.direnvFailed);
+  if (
+    file === undefined ||
+    file === "" ||
+    !existsSync(join(root, ".envrc")) ||
+    !inPath("direnv")
+  ) {
     return;
   }
+
+  const result = spawnSync("direnv", ["export", "bash"], {
+    cwd: root,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+
+  if (result.status !== 0) {
+    say(t.session.direnvFailed);
+
+    return;
+  }
+
   appendFileSync(file, `${result.stdout}\n`);
 }
 
@@ -85,8 +114,13 @@ function direnvExport(root: string, say: (text: string) => void, t: Messages): v
  * @returns Always 0.
  * @example await session({ config, cwd }, out)
  */
-export async function session(options: { config: FlowConfig; cwd: string }, out: Output): Promise<number> {
-  const say = (text: string): void => out.stdout(`issue-flow session: ${text}\n`);
+export async function session(
+  options: { config: FlowConfig; cwd: string },
+  out: Output,
+): Promise<number> {
+  const say = (text: string): void =>
+    out.stdout(`issue-flow session: ${text}\n`);
+
   const toClaude: Output = { ...out, stderr: (text) => out.stdout(text) };
   let place;
   try {
@@ -94,14 +128,18 @@ export async function session(options: { config: FlowConfig; cwd: string }, out:
   } catch {
     return 0;
   }
+
   const { root, mainRoot, remote } = place;
   if (remote) cloudSession(root, say, out.t);
   if (root !== mainRoot || remote) await runSetup(place, null, true);
   const unstarted = !remote && root !== mainRoot ? unstartedIssue(root) : null;
-  if (unstarted !== null)
-    say(out.t.session.unstarted(unstarted));
+  if (unstarted !== null) say(out.t.session.unstarted(unstarted));
   const docker = dockerCleanup(options.config.worktrees.dockerProjects, null);
-  if (docker.failed.length > 0) say(out.t.session.dockerFailed(docker.failed.join(", ")));
+  if (docker.failed.length > 0) {
+    say(out.t.session.dockerFailed(docker.failed.join(", ")));
+  }
+
   direnvExport(root, say, out.t);
+
   return 0;
 }

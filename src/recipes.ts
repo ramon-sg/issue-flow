@@ -13,7 +13,11 @@ import type { Messages } from "./messages/index.js";
 import { SetupError } from "./setup-files.js";
 
 /** Where the recipes are, next to `dist`. */
-const RECIPES_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "recipes");
+const RECIPES_DIR = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "recipes",
+);
 
 /** What a recipe's strings say instead of the repo's Docker project prefix. */
 const PROJECT_PLACEHOLDER = "{project}";
@@ -36,12 +40,30 @@ export interface Recipe {
  * @example loadRecipes().map((recipe) => recipe.name) // ["bun", "direnv", …]
  */
 export function loadRecipes(): Recipe[] {
-  return readdirSync(RECIPES_DIR).filter((file) => file.endsWith(".json")).sort().map((file) => {
-    const raw: unknown = JSON.parse(readFileSync(join(RECIPES_DIR, file), "utf8"));
-    if (!isObject(raw) || typeof raw.description !== "string" || !Array.isArray(raw.detect) || !isObject(raw.config))
-      throw new SetupError(`recipe ${file} is broken.`);
-    return { name: basename(file, ".json"), description: raw.description, detect: raw.detect.map(String), config: raw.config };
-  });
+  return readdirSync(RECIPES_DIR)
+    .filter((file) => file.endsWith(".json"))
+    .sort()
+    .map((file) => {
+      const raw: unknown = JSON.parse(
+        readFileSync(join(RECIPES_DIR, file), "utf8"),
+      );
+
+      if (
+        !isObject(raw) ||
+        typeof raw.description !== "string" ||
+        !Array.isArray(raw.detect) ||
+        !isObject(raw.config)
+      ) {
+        throw new SetupError(`recipe ${file} is broken.`);
+      }
+
+      return {
+        name: basename(file, ".json"),
+        description: raw.description,
+        detect: raw.detect.map(String),
+        config: raw.config,
+      };
+    });
 }
 
 /**
@@ -52,7 +74,11 @@ export function loadRecipes(): Recipe[] {
  * @example detectedRecipes(root, loadRecipes()) // ["pnpm", "docker-compose"]
  */
 export function detectedRecipes(root: string, recipes: Recipe[]): string[] {
-  return recipes.filter((recipe) => recipe.detect.some((file) => existsSync(join(root, file)))).map((recipe) => recipe.name);
+  return recipes
+    .filter((recipe) =>
+      recipe.detect.some((file) => existsSync(join(root, file))),
+    )
+    .map((recipe) => recipe.name);
 }
 
 /**
@@ -63,7 +89,11 @@ export function detectedRecipes(root: string, recipes: Recipe[]): string[] {
  * @example projectPrefix("/code/Acme Shop") // "acme-shop"
  */
 export function projectPrefix(root: string): string {
-  const slug = basename(root).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const slug = basename(root)
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-+|-+$/g, "");
+
   return slug === "" ? "app" : slug;
 }
 
@@ -73,13 +103,23 @@ export function projectPrefix(root: string): string {
  * @param added - The recipe's steps.
  * @returns The list, the names added and the names it already had.
  */
-function mergeSteps(current: unknown, added: unknown): { steps: unknown[]; names: string[]; taken: string[] } {
+function mergeSteps(
+  current: unknown,
+  added: unknown,
+): { steps: unknown[]; names: string[]; taken: string[] } {
   const steps = Array.isArray(current) ? [...current] : [];
   const names = new Set(steps.filter(isObject).map((step) => step.name));
   const recipeSteps = (Array.isArray(added) ? added : []).filter(isObject);
   const fresh = recipeSteps.filter((step) => !names.has(step.name));
-  const taken = recipeSteps.filter((step) => names.has(step.name)).map((step) => String(step.name));
-  return { steps: [...steps, ...fresh], names: fresh.map((step) => String(step.name)), taken };
+  const taken = recipeSteps
+    .filter((step) => names.has(step.name))
+    .map((step) => String(step.name));
+
+  return {
+    steps: [...steps, ...fresh],
+    names: fresh.map((step) => String(step.name)),
+    taken,
+  };
 }
 
 /**
@@ -90,7 +130,12 @@ function mergeSteps(current: unknown, added: unknown): { steps: unknown[]; names
  * @param t - The messages.
  * @returns The merged `worktrees`.
  */
-function mergeWorktrees(current: unknown, added: Record<string, unknown>, notes: { changes: string[]; kept: string[] }, t: Messages): Record<string, unknown> {
+function mergeWorktrees(
+  current: unknown,
+  added: Record<string, unknown>,
+  notes: { changes: string[]; kept: string[] },
+  t: Messages,
+): Record<string, unknown> {
   const { changes, kept } = notes;
   const merged = isObject(current) ? { ...current } : {};
   for (const [key, value] of Object.entries(added)) {
@@ -100,14 +145,27 @@ function mergeWorktrees(current: unknown, added: Record<string, unknown>, notes:
       for (const name of names) changes.push(t.apply.addedStep(key, name));
       for (const name of taken) kept.push(t.apply.keptStep(name, key));
     } else if (key === "dockerProjects") {
-      const projects = [...new Set([...(Array.isArray(merged[key]) ? merged[key] : []), ...(Array.isArray(value) ? value : [])])];
-      if (projects.length !== (Array.isArray(merged[key]) ? merged[key].length : 0)) changes.push(`worktrees.dockerProjects: ${projects.join(", ")}`);
+      const projects = [
+        ...new Set([
+          ...(Array.isArray(merged[key]) ? merged[key] : []),
+          ...(Array.isArray(value) ? value : []),
+        ]),
+      ];
+
+      if (
+        projects.length !==
+        (Array.isArray(merged[key]) ? merged[key].length : 0)
+      ) {
+        changes.push(`worktrees.dockerProjects: ${projects.join(", ")}`);
+      }
+
       merged[key] = projects;
     } else if (merged[key] === undefined) {
       merged[key] = value;
       changes.push(`worktrees.${key}: ${JSON.stringify(value)}`);
     }
   }
+
   return merged;
 }
 
@@ -127,16 +185,30 @@ export function applyRecipe(
   prefix: string,
   t: Messages,
 ): { raw: Record<string, unknown>; changes: string[]; kept: string[] } {
-  const config = JSON.parse(JSON.stringify(recipe.config).split(PROJECT_PLACEHOLDER).join(prefix)) as Record<string, unknown>;
+  const config = JSON.parse(
+    JSON.stringify(recipe.config).split(PROJECT_PLACEHOLDER).join(prefix),
+  ) as Record<string, unknown>;
+
   const next = { ...raw };
   const changes: string[] = [];
   const kept: string[] = [];
   for (const [key, value] of Object.entries(config)) {
-    if (key === "worktrees" && isObject(value)) next.worktrees = mergeWorktrees(next.worktrees, value, { changes, kept }, t);
-    else if (next[key] === undefined) {
+    if (key === "worktrees" && isObject(value)) {
+      next.worktrees = mergeWorktrees(
+        next.worktrees,
+        value,
+        { changes, kept },
+        t,
+      );
+    } else if (next[key] === undefined) {
       next[key] = value;
       changes.push(`${key}: ${JSON.stringify(value)}`);
-    } else if (JSON.stringify(next[key]) !== JSON.stringify(value)) kept.push(t.apply.keptKey(key, JSON.stringify(next[key]), JSON.stringify(value)));
+    } else if (JSON.stringify(next[key]) !== JSON.stringify(value)) {
+      kept.push(
+        t.apply.keptKey(key, JSON.stringify(next[key]), JSON.stringify(value)),
+      );
+    }
   }
+
   return { raw: next, changes, kept };
 }

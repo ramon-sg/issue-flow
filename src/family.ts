@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 const PAGE_SIZE = 100;
 
 /** What `gh api` prints when the route has nothing (`gh: Not Found (HTTP 404)`). */
-const NOT_FOUND = /HTTP 404/;
+const NOT_FOUND = "HTTP 404";
 
 /** The mother issue, with what is needed to name the family's worktree. */
 export interface Mother {
@@ -37,10 +37,21 @@ export interface Family {
  * @param cwd - Where to run gh.
  * @param path - The path, without a leading `/`.
  * @returns The data; `missing` on a 404; neither if GitHub could not be read.
+ * @example read("/repo", "user")
  */
-function read(cwd: string, path: string): { data: unknown } | { missing: boolean } {
-  const run = spawnSync("gh", ["api", "--method", "GET", path], { cwd, encoding: "utf8" });
-  if (run.status !== 0) return { missing: NOT_FOUND.test(run.stderr ?? "") };
+export function read(
+  cwd: string,
+  path: string,
+): { data: unknown } | { missing: boolean } {
+  const run = spawnSync("gh", ["api", "--method", "GET", path], {
+    cwd,
+    encoding: "utf8",
+  });
+
+  if (run.status !== 0) {
+    return { missing: (run.stderr ?? "").includes(NOT_FOUND) };
+  }
+
   try {
     return { data: JSON.parse(run.stdout) as unknown };
   } catch {
@@ -55,15 +66,26 @@ function read(cwd: string, path: string): { data: unknown } | { missing: boolean
  */
 function toMother(raw: unknown): Mother | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const issue = raw as { number?: unknown; title?: unknown; body?: unknown; labels?: unknown };
+  const issue = raw as {
+    number?: unknown;
+    title?: unknown;
+    body?: unknown;
+    labels?: unknown;
+  };
+
   if (typeof issue.number !== "number") return null;
   const labels = Array.isArray(issue.labels) ? issue.labels : [];
+
   return {
     number: issue.number,
     title: typeof issue.title === "string" ? issue.title : "",
     body: typeof issue.body === "string" ? issue.body : "",
     labels: labels.flatMap((label: unknown) => {
-      const name = typeof label === "string" ? label : (label as { name?: unknown } | null)?.name;
+      const name =
+        typeof label === "string"
+          ? label
+          : (label as { name?: unknown } | null)?.name;
+
       return typeof name === "string" ? [name] : [];
     }),
   };
@@ -78,20 +100,38 @@ function toMother(raw: unknown): Mother | null {
  * @returns The family, or null if GitHub could not be read.
  * @example readFamily("acme/widgets", 71, root) // { head: 70, mother: {…}, numbers: [70, 71, 72], open: [72] }
  */
-export function readFamily(repo: string, number: number, cwd: string): Family | null {
+export function readFamily(
+  repo: string,
+  number: number,
+  cwd: string,
+): Family | null {
   const parent = read(cwd, `repos/${repo}/issues/${number}/parent`);
   if ("missing" in parent && !parent.missing) return null;
   const mother = "data" in parent ? toMother(parent.data) : null;
   const head = mother?.number ?? number;
-  const subs = read(cwd, `repos/${repo}/issues/${head}/sub_issues?per_page=${PAGE_SIZE}`);
+  const subs = read(
+    cwd,
+    `repos/${repo}/issues/${head}/sub_issues?per_page=${PAGE_SIZE}`,
+  );
+
   if ("missing" in subs && !subs.missing) return null;
-  const list = "data" in subs && Array.isArray(subs.data) ? (subs.data as { number?: unknown; state?: unknown }[]) : [];
-  const members = list.filter((sub): sub is { number: number; state?: unknown } => typeof sub?.number === "number");
+  const list =
+    "data" in subs && Array.isArray(subs.data)
+      ? (subs.data as Array<{ number?: unknown; state?: unknown }>)
+      : [];
+
+  const members = list.filter(
+    (sub): sub is { number: number; state?: unknown } =>
+      typeof sub?.number === "number",
+  );
+
   return {
     head,
     mother,
     numbers: [head, ...members.map((sub) => sub.number)],
-    open: members.filter((sub) => sub.state === "open").map((sub) => sub.number),
+    open: members
+      .filter((sub) => sub.state === "open")
+      .map((sub) => sub.number),
   };
 }
 

@@ -2,9 +2,7 @@
  * @file The ways of `issue start` that do not open Claude in a worktree of their own:
  * `--adopt` (a worktree another tool made, like Orca or Paseo), `--here` (the checkout of a
  * cloud session), `--cloud` (opens a cloud session that starts the issue with `--here`)
- * and the cloud session noted in the PR, which `--teleport` brings back. Ported from
- * `choose_adopted`, `adopt_place`, `place_here`, `place_cloud`, `prepare_branch_here`,
- * `note_session_in_pr` and `launch_cloud_session` in Abastio's `scripts/start-issue.sh`.
+ * and the cloud session noted in the PR, which `--teleport` brings back.
  */
 import { spawnSync } from "node:child_process";
 import { getPr, updatePr } from "@ramon-sg/github-rest";
@@ -12,12 +10,34 @@ import { forgetTypedAhead } from "./ask.js";
 import { show } from "./banner.js";
 import type { FlowConfig } from "./config.js";
 import { fromOrigin } from "./credentials.js";
-import { checkedOutAt, currentBranch, git, type GitResult, hasLocal, isClean, onOrigin, ownCommits } from "./git.js";
-import { cloudSessionOf, fill, issueOfBranch, sameCloudSession, type StartMode, withCloudSession } from "./issue-text.js";
+import {
+  checkedOutAt,
+  currentBranch,
+  git,
+  type GitResult,
+  hasLocal,
+  isClean,
+  onOrigin,
+  ownCommits,
+} from "./git.js";
+import {
+  cloudSessionOf,
+  fill,
+  issueOfBranch,
+  sameCloudSession,
+  type StartMode,
+  withCloudSession,
+} from "./issue-text.js";
 import { inPath } from "./launch.js";
 import type { Messages } from "./messages/index.js";
 import { type Output, warn } from "./output.js";
-import { type Adopted, again, StartError, type StartOptions, type StartState } from "./start-state.js";
+import {
+  type Adopted,
+  again,
+  StartError,
+  type StartOptions,
+  type StartState,
+} from "./start-state.js";
 import type { WorkState } from "./work-state.js";
 
 /** A branch name safe to put in the cloud session's prompt, which a skill may run. */
@@ -36,8 +56,19 @@ const ALL_HEADS = "+refs/heads/*:refs/remotes/origin/*";
  * @returns The fetch's result.
  * @example (await fetchOrigin(root, false, out, config)).ok
  */
-export function fetchOrigin(mainRoot: string, here: boolean, out: Output, config: FlowConfig): Promise<GitResult> {
-  return fromOrigin(out, config, mainRoot, ["fetch", "-q", "--prune", "origin", ...(here ? [ALL_HEADS] : [])]);
+export function fetchOrigin(
+  mainRoot: string,
+  here: boolean,
+  out: Output,
+  config: FlowConfig,
+): Promise<GitResult> {
+  return fromOrigin(out, config, mainRoot, [
+    "fetch",
+    "-q",
+    "--prune",
+    "origin",
+    ...(here ? [ALL_HEADS] : []),
+  ]);
 }
 
 /**
@@ -51,11 +82,23 @@ export function fetchOrigin(mainRoot: string, here: boolean, out: Output, config
  * @throws StartError in the main checkout or on a detached HEAD.
  * @example readAdopted(wt, root, "main", messages("en")) // { current: "ramon/x", fresh: true }
  */
-export function readAdopted(startRoot: string, mainRoot: string, base: string, t: Messages): Adopted {
+export function readAdopted(
+  startRoot: string,
+  mainRoot: string,
+  base: string,
+  t: Messages,
+): Adopted {
   if (startRoot === mainRoot) throw new StartError(t.start.error.adoptInMain);
   const current = currentBranch(startRoot);
-  if (current === null) throw new StartError(t.start.error.adoptDetached(startRoot));
-  return { current, fresh: !onOrigin(mainRoot, current) && ownCommits(mainRoot, current, base) === 0 };
+  if (current === null) {
+    throw new StartError(t.start.error.adoptDetached(startRoot));
+  }
+
+  return {
+    current,
+    fresh:
+      !onOrigin(mainRoot, current) && ownCommits(mainRoot, current, base) === 0,
+  };
 }
 
 /**
@@ -69,7 +112,12 @@ export function readAdopted(startRoot: string, mainRoot: string, base: string, t
 export function withoutFresh(work: WorkState, adopted: Adopted): WorkState {
   if (!adopted.fresh) return work;
   const other = (name: string): boolean => name !== adopted.current;
-  return { ...work, known: work.known.filter(other), candidates: work.candidates.filter(other) };
+
+  return {
+    ...work,
+    known: work.known.filter(other),
+    candidates: work.candidates.filter(other),
+  };
 }
 
 /**
@@ -95,14 +143,31 @@ export function chooseAdopted(
   t: Messages,
 ): { found: string | null; named: string | null } {
   const { candidates } = work;
-  if (candidates.includes(adopted.current)) return { found: adopted.current, named: null };
-  if (adopted.fresh && issueOfBranch(adopted.current) === options.number) return { found: null, named: adopted.current };
+  if (candidates.includes(adopted.current)) {
+    return { found: adopted.current, named: null };
+  }
+
+  if (adopted.fresh && issueOfBranch(adopted.current) === options.number) {
+    return { found: null, named: adopted.current };
+  }
+
   const [only] = candidates;
   if (only === undefined) return { found: null, named: null };
   const error = t.start.error;
-  if (candidates.length > 1) throw new StartError(error.adoptMany(candidates.length, candidates.join(", "), again(options)));
+  if (candidates.length > 1) {
+    throw new StartError(
+      error.adoptMany(candidates.length, candidates.join(", "), again(options)),
+    );
+  }
+
   const at = checkedOutAt(mainRoot, only);
-  const where = at !== null ? error.adoptAt(at) : hasLocal(mainRoot, only) ? error.adoptLocal : error.adoptOrigin;
+  const where =
+    at === null
+      ? hasLocal(mainRoot, only)
+        ? error.adoptLocal
+        : error.adoptOrigin
+      : error.adoptAt(at);
+
   throw new StartError(error.adoptOne(only, where, again(options)));
 }
 
@@ -116,15 +181,23 @@ export function chooseAdopted(
  * @throws StartError if the worktree is not fresh.
  * @example placeAdopted({ branch, startRoot, adopted })
  */
-export function placeAdopted(
-  state: { branch: string; startRoot: string; adopted: Adopted; t: Messages },
-): { mode: StartMode; workDir: string } {
+export function placeAdopted(state: {
+  branch: string;
+  startRoot: string;
+  adopted: Adopted;
+  t: Messages;
+}): { mode: StartMode; workDir: string } {
   const { branch, startRoot, adopted, t } = state;
   const place = { mode: "worktree" as const, workDir: startRoot };
   if (branch === adopted.current) return place;
-  if (!adopted.fresh)
+  if (!adopted.fresh) {
     throw new StartError(t.start.error.adoptNotFresh(adopted.current));
-  if (!isClean(startRoot, false)) throw new StartError(t.start.error.adoptDirty(startRoot));
+  }
+
+  if (!isClean(startRoot, false)) {
+    throw new StartError(t.start.error.adoptDirty(startRoot));
+  }
+
   return place;
 }
 
@@ -139,8 +212,11 @@ export function placeAdopted(
 export function renameAdopted(state: StartState): void {
   const current = state.adopted?.current;
   if (current === undefined) return;
-  if (!git(state.startRoot, ["branch", "-m", state.branch]).ok)
-    throw new StartError(state.out.t.start.error.renameFailed(current, state.branch));
+  if (!git(state.startRoot, ["branch", "-m", state.branch]).ok) {
+    throw new StartError(
+      state.out.t.start.error.renameFailed(current, state.branch),
+    );
+  }
 }
 
 /**
@@ -164,8 +240,12 @@ export function placeHere(
   t: Messages,
 ): { mode: StartMode; workDir: string } {
   const at = checkedOutAt(mainRoot, branch);
-  if (at !== null && at !== startRoot) throw new StartError(t.start.error.hereTaken(branch, at, again(options)));
+  if (at !== null && at !== startRoot) {
+    throw new StartError(t.start.error.hereTaken(branch, at, again(options)));
+  }
+
   if (!isClean(startRoot, false)) throw new StartError(t.start.error.hereDirty);
+
   return { mode: "here", workDir: startRoot };
 }
 
@@ -190,8 +270,14 @@ export function placeCloud(
   t: Messages,
 ): { mode: StartMode; workDir: string } {
   const at = checkedOutAt(mainRoot, branch);
-  if (at !== null) throw new StartError(t.start.error.cloudTaken(branch, at, again(options)));
-  if (found !== null && !onOrigin(mainRoot, branch)) throw new StartError(t.start.error.cloudLocal(branch));
+  if (at !== null) {
+    throw new StartError(t.start.error.cloudTaken(branch, at, again(options)));
+  }
+
+  if (found !== null && !onOrigin(mainRoot, branch)) {
+    throw new StartError(t.start.error.cloudLocal(branch));
+  }
+
   return { mode: "cloud", workDir: mainRoot };
 }
 
@@ -208,13 +294,29 @@ export function prepareHere(state: StartState): void {
   const { workDir, branch, base, mainRoot } = state;
   const error = state.out.t.start.error;
   const checkout = (args: string[]): void => {
-    if (!git(workDir, ["checkout", "-q", ...args]).ok) throw new StartError(error.hereCheckout(branch));
+    if (!git(workDir, ["checkout", "-q", ...args]).ok) {
+      throw new StartError(error.hereCheckout(branch));
+    }
   };
-  if (state.found === null) return checkout(["--no-track", "-B", branch, `origin/${base}`]);
-  if (!onOrigin(mainRoot, branch))
+
+  if (state.found === null) {
+    checkout(["--no-track", "-B", branch, `origin/${base}`]);
+
+    return;
+  }
+
+  if (!onOrigin(mainRoot, branch)) {
     throw new StartError(error.hereLocalOnly(branch));
-  if (hasLocal(mainRoot, branch) && git(mainRoot, ["rev-list", "--count", branch, "--not", `origin/${branch}`]).out !== "0")
+  }
+
+  if (
+    hasLocal(mainRoot, branch) &&
+    git(mainRoot, ["rev-list", "--count", branch, "--not", `origin/${branch}`])
+      .out !== "0"
+  ) {
     throw new StartError(error.hereAhead(branch));
+  }
+
   // NOTE: --no-track: publish sets the upstream when it can (see trackOrigin).
   checkout(["--no-track", "-B", branch, `origin/${branch}`]);
 }
@@ -227,10 +329,16 @@ export function prepareHere(state: StartState): void {
  * @returns The id and the title.
  * @example await readResumedPr("acme/widgets", 7) // { cloudSession: null, title: "Avisar" }
  */
-export async function readResumedPr(repo: string, pr: number | null): Promise<{ cloudSession: string | null; title: string | null }> {
+export async function readResumedPr(
+  repo: string,
+  pr: number | null,
+): Promise<{ cloudSession: string | null; title: string | null }> {
   if (pr === null) return { cloudSession: null, title: null };
   const found = await getPr(repo, pr).catch(() => null);
-  return found === null ? { cloudSession: null, title: null } : { cloudSession: cloudSessionOf(found.body), title: found.title };
+
+  return found === null
+    ? { cloudSession: null, title: null }
+    : { cloudSession: cloudSessionOf(found.body), title: found.title };
 }
 
 /**
@@ -240,12 +348,24 @@ export async function readResumedPr(repo: string, pr: number | null): Promise<{ 
  * @param pr - The PR number, if known.
  * @example readyHere(state, "docs/plans/open.md", 900)
  */
-export function readyHere(state: Pick<StartState, "out" | "options" | "branch">, plan: string | null, pr: number | null = null): void {
+export function readyHere(
+  state: Pick<StartState, "out" | "options" | "branch">,
+  plan: string | null,
+  pr: number | null = null,
+): void {
   const { out, options, branch } = state;
   const say = out.t.start.say;
-  const rows: [string, string][] = [[say.branchLabel, branch], [say.prLabel, pr === null ? say.prDraft : say.prDraftOf(pr)]];
+  const rows: Array<[string, string]> = [
+    [say.branchLabel, branch],
+    [say.prLabel, pr === null ? say.prDraft : say.prDraftOf(pr)],
+  ];
+
   if (plan !== null) rows.push([say.planLabel, plan]);
-  show(out, { mood: "ok", title: say.ready(options.number), rows }, options.config);
+  show(
+    out,
+    { mood: "ok", title: say.ready(options.number), rows },
+    options.config,
+  );
 }
 
 /**
@@ -257,18 +377,25 @@ export function readyHere(state: Pick<StartState, "out" | "options" | "branch">,
  * @param prompt - What the session goes on with.
  * @example await finishHere(state, 900, prompt)
  */
-export async function finishHere(state: StartState, pr: number, prompt: string): Promise<void> {
+export async function finishHere(
+  state: StartState,
+  pr: number,
+  prompt: string,
+): Promise<void> {
   const { out, options } = state;
   const id = options.remoteSession;
   if (id !== null && !sameCloudSession(state.cloudSession, id)) {
     try {
       const found = await getPr(options.repo, pr);
       if (found === null) throw new Error(`PR #${pr} is gone`);
-      await updatePr(options.repo, pr, { body: withCloudSession(found.body, id) });
+      await updatePr(options.repo, pr, {
+        body: withCloudSession(found.body, id),
+      });
     } catch {
       warn(out, out.t.start.warn.noteSession(pr));
     }
   }
+
   readyHere(state, null, pr);
   out.stdout(`Prompt: ${prompt}\n`);
 }
@@ -288,8 +415,12 @@ export function cloudFlags(state: StartState): string {
   const { found, work } = state;
   if (found === null && work.candidates.length > 0) return " --new";
   if (work.candidates.length <= 1 || found === null) return "";
-  if (!PLAIN_BRANCH.test(found))
-    throw new StartError(state.out.t.start.error.cloudBranchChars(JSON.stringify(found)));
+  if (!PLAIN_BRANCH.test(found)) {
+    throw new StartError(
+      state.out.t.start.error.cloudBranchChars(JSON.stringify(found)),
+    );
+  }
+
   return ` --resume ${found}`;
 }
 
@@ -307,14 +438,47 @@ export function launchCloud(state: StartState, out: Output): number {
   const { options, mainRoot, base } = state;
   const say = out.t.start.say;
   if (!options.launch || !inPath("claude")) {
-    show(out, { mood: "ok", title: say.ready(options.number), next: { label: say.openCloud, command: again(options, "--cloud") } }, options.config);
+    show(
+      out,
+      {
+        mood: "ok",
+        title: say.ready(options.number),
+        next: { label: say.openCloud, command: again(options, "--cloud") },
+      },
+      options.config,
+    );
+
     return 0;
   }
-  if (currentBranch(mainRoot) !== base) warn(out, out.t.start.warn.cloudBase(base));
-  const prompt = fill(options.config.start.cloudPrompt, { number: String(options.number), flags: cloudFlags(state) });
+
+  if (currentBranch(mainRoot) !== base) {
+    warn(out, out.t.start.warn.cloudBase(base));
+  }
+
+  const prompt = fill(options.config.start.cloudPrompt, {
+    number: String(options.number),
+    flags: cloudFlags(state),
+  });
+
   forgetTypedAhead();
-  if (spawnSync("claude", ["--cloud", prompt], { cwd: mainRoot, stdio: "inherit" }).status !== 0)
+  if (
+    spawnSync("claude", ["--cloud", prompt], {
+      cwd: mainRoot,
+      stdio: "inherit",
+    }).status !== 0
+  ) {
     throw new StartError(out.t.start.error.cloudOpenFailed);
-  show(out, { mood: "ok", title: say.cloudOpen(options.number), next: { label: say.bringHere, command: again(options, "--teleport") } }, options.config);
+  }
+
+  show(
+    out,
+    {
+      mood: "ok",
+      title: say.cloudOpen(options.number),
+      next: { label: say.bringHere, command: again(options, "--teleport") },
+    },
+    options.config,
+  );
+
   return 0;
 }

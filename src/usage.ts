@@ -12,5 +12,7 @@ import type { Messages } from "./messages/index.js";
  * @example usageOf(["issue", "start"], messages("en")) === messages("en").usage.start
  */
 export function usageOf(words: string[], t: Messages): string {
-  return words.slice(0, 2).join(" ") === "issue start" ? t.usage.start : t.usage.main;
+  return words.slice(0, 2).join(" ") === "issue start"
+    ? t.usage.start
+    : t.usage.main;
 }

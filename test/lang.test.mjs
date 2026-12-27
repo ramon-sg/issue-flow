@@ -26,13 +26,18 @@ test("the language value is trimmed and case-insensitive", () => {
 
 test("an unknown language is a usage error that names the two", () => {
   assert.throws(() => resolveLang("fr", {}), /es or en/);
-  assert.throws(() => resolveLang(undefined, { ISSUE_FLOW_LANG: "fr" }), /ISSUE_FLOW_LANG expects es or en: fr/);
+  assert.throws(
+    () => resolveLang(undefined, { ISSUE_FLOW_LANG: "fr" }),
+    /ISSUE_FLOW_LANG expects es or en: fr/,
+  );
 });
 
 // Every path of a catalog with the typeof of its leaf.
 function shape(value, path = "") {
   if (typeof value === "object" && value !== null)
-    return Object.entries(value).flatMap(([key, item]) => shape(item, `${path}.${key}`));
+    return Object.entries(value).flatMap(([key, item]) =>
+      shape(item, `${path}.${key}`),
+    );
   return [`${path}: ${typeof value}`];
 }
 
@@ -64,7 +69,9 @@ test("--help is in Spanish by default, and issue start --help keeps the npm exam
   const s = startSandbox();
 
   const r = s.cli(["--help"], { env: { ISSUE_FLOW_LANG: undefined } });
-  const start = s.cli(["issue", "start", "--help"], { env: { ISSUE_FLOW_LANG: undefined } });
+  const start = s.cli(["issue", "start", "--help"], {
+    env: { ISSUE_FLOW_LANG: undefined },
+  });
 
   assert.equal(r.status, 0);
   assert.match(r.out, /^Uso:/);
@@ -86,7 +93,9 @@ test("--help with ISSUE_FLOW_LANG=en is the English text, and both mention --lan
 test("issue start --help in Spanish names --free, --no-repo-deny and the npm note", () => {
   const s = startSandbox();
 
-  const r = s.cli(["issue", "start", "--help"], { env: { ISSUE_FLOW_LANG: "es" } });
+  const r = s.cli(["issue", "start", "--help"], {
+    env: { ISSUE_FLOW_LANG: "es" },
+  });
 
   assert.match(r.out, /^Uso: issue-flow issue start <n> \[flags\]/);
   assert.match(r.out, /--free/);
@@ -98,25 +107,42 @@ test("every flag of issue start has its own line in both languages of its help",
   const { COMMAND_FLAGS } = await import("../dist/cli-flags.js");
   for (const lang of ["es", "en"])
     for (const flag of COMMAND_FLAGS.start)
-      assert.match(messages(lang).usage.start, new RegExp(`^ {2}(-\\w, )?--${flag}\\b`, "m"), `--${flag} in ${lang}`);
+      assert.match(
+        messages(lang).usage.start,
+        new RegExp(`^ {2}(-\\w, )?--${flag}\\b`, "m"),
+        `--${flag} in ${lang}`,
+      );
 });
 
 test("every flag of the CLI is in the main help, in both languages", async () => {
   const { OPTIONS } = await import("../dist/cli-flags.js");
   for (const lang of ["es", "en"])
     for (const [flag, { short }] of Object.entries(OPTIONS))
-      if (flag !== "help") assert.match(messages(lang).usage.main, new RegExp(`--${flag}\\b|-${short}\\b`), `--${flag} in ${lang}`);
+      if (flag !== "help")
+        assert.match(
+          messages(lang).usage.main,
+          new RegExp(`--${flag}\\b|-${short}\\b`),
+          `--${flag} in ${lang}`,
+        );
 });
 
 test("a usage error is in the language of the terminal, with its help", () => {
   const s = startSandbox();
 
-  const es = s.cli(["issue", "start", "--free", "--ask-permissions", "42"], { env: { ISSUE_FLOW_LANG: "es" } });
+  const es = s.cli(["issue", "start", "--free", "--ask-permissions", "42"], {
+    env: { ISSUE_FLOW_LANG: "es" },
+  });
   const en = s.cli(["issue", "start", "--free", "--ask-permissions", "42"]);
 
   assert.equal(es.status, 2);
-  assert.match(es.err, /usa --ask-permissions o --free, no los dos\.\nUso: issue-flow issue start/);
-  assert.match(en.err, /use --ask-permissions or --free, not both\.\nUsage: issue-flow issue start/);
+  assert.match(
+    es.err,
+    /usa --ask-permissions o --free, no los dos\.\nUso: issue-flow issue start/,
+  );
+  assert.match(
+    en.err,
+    /use --ask-permissions or --free, not both\.\nUsage: issue-flow issue start/,
+  );
 });
 
 // The rest of the commands: each one prints in Spanish by default and keeps the English text
@@ -149,16 +175,27 @@ test("apply --dry-run --json is the same in both languages, and a bad config sho
   const s = withNpx(startSandbox());
   writeFileSync(join(s.main, "pnpm-lock.yaml"), "");
   mkdirSync(join(s.main, ".agents"), { recursive: true });
-  const es = s.cli(["apply", "--dry-run", "--json", "--recipe", "pnpm"], { env: npxEnv(s, { ISSUE_FLOW_LANG: "es" }) });
-  const en = s.cli(["apply", "--dry-run", "--json", "--recipe", "pnpm"], { env: npxEnv(s, { ISSUE_FLOW_LANG: "en" }) });
+  const es = s.cli(["apply", "--dry-run", "--json", "--recipe", "pnpm"], {
+    env: npxEnv(s, { ISSUE_FLOW_LANG: "es" }),
+  });
+  const en = s.cli(["apply", "--dry-run", "--json", "--recipe", "pnpm"], {
+    env: npxEnv(s, { ISSUE_FLOW_LANG: "en" }),
+  });
 
   assert.equal(es.out, en.out);
   assert.equal(es.err, en.err);
 
-  writeFileSync(join(s.main, ".agents", "flow.json"), JSON.stringify({ art: "no" }));
+  writeFileSync(
+    join(s.main, ".agents", "flow.json"),
+    JSON.stringify({ art: "no" }),
+  );
   const bad = s.cli(["doctor"], { env: npxEnv(s, { ISSUE_FLOW_LANG: "es" }) });
-  const badEn = s.cli(["doctor"], { env: npxEnv(s, { ISSUE_FLOW_LANG: "en" }) });
-  const badJson = s.cli(["doctor", "--json"], { env: npxEnv(s, { ISSUE_FLOW_LANG: "es" }) });
+  const badEn = s.cli(["doctor"], {
+    env: npxEnv(s, { ISSUE_FLOW_LANG: "en" }),
+  });
+  const badJson = s.cli(["doctor", "--json"], {
+    env: npxEnv(s, { ISSUE_FLOW_LANG: "es" }),
+  });
 
   assert.match(bad.out, /"art" debe ser true o false/);
   assert.match(badEn.out, /"art" must be true or false/);

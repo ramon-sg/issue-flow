@@ -1,6 +1,6 @@
 {
   "name": "@ramon-sg/issue-flow",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Issue-to-PR workflow for any repo: names each issue's branch, creates its worktree, opens the draft PR and launches Claude Code, locally and in Claude's cloud.",
   "license": "MIT",
   "type": "module",
@@ -27,14 +27,21 @@
     "build": "tsc",
     "bundle": "esbuild src/cli.ts --bundle --platform=node --format=esm --target=node20 --outfile=bundle/cli.js",
     "test": "tsc && npm run bundle && node --test test/*.test.mjs",
-    "prepublishOnly": "npm test"
+    "prepublishOnly": "npm test",
+    "lint": "oxlint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "@ramon-sg/github-rest": "0.6.0",
+    "@ramon-sg/eslint-plugin": "0.1.0",
+    "@ramon-sg/github-rest": "0.9.0",
     "@ramon-sg/runner": "1.0.1",
     "@ramon-sg/skills-manager": "1.2.0",
     "@types/node": "^24.0.0",
     "esbuild": "0.28.2",
+    "oxlint": "1.90.0",
+    "oxlint-tsgolint": "7.0.2005",
+    "prettier": "3.9.10",
     "typescript": "^5.9.3"
   }
 }

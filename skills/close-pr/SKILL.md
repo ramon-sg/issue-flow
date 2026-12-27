@@ -13,6 +13,10 @@ argument-hint: "[número de PR] — si no se pasa, el de la rama actual"
 
 Responde al usuario en el idioma en que te escribe.
 
+## Cómo se corren las herramientas
+
+Corre `@ramon-sg/github-rest` y `@ramon-sg/issue-flow` con el ejecutor y la versión de `.agents/runner.json`: con `"runner": "bun"` (o sin `runner`), `bun x --bun <paquete>@<versión> <args>`; con `"node"`, `npx --yes <paquete>@<versión> <args>`. Abajo, `github-rest …` e `issue-flow …` abrevian ese comando.
+
 # Cerrar un PR
 
 Cerrar es terminar y mergear. Todo lo de antes del merge vive en
@@ -32,6 +36,33 @@ correr solo. El OK del ciclo completo cubre lo de `finish-pr` (auditoría,
 commit, push, ready) y el merge. **No cubre** los arreglos que salgan de la
 revisión o de CI: esos siguen su propio OK en `pr-review-comments`.
 
+**Con el label `autopilot` en la issue,** el «ok» de la persona al resumen es
+este OK, y cubre también esos arreglos y traer la base a la rama. Vale para lo
+que la persona vio, y eso se mira **en GitHub**, no en tu `HEAD`: otra persona
+pudo subir algo después.
+
+```bash
+git fetch origin <rama> <base>
+pr=$(github-rest pr view <n>)
+printf '%s' "$pr" | jq -r .body | head -1 | grep -x '<!-- issue-flow:ready sha=[0-9a-f]* -->[[:space:]]*'
+printf '%s' "$pr" | jq -r .headRefOid   # el último commit del PR
+git rev-parse HEAD
+git merge-base --is-ancestor <sha de la marca> <headRefOid> && git log --format='%h %an: %s' <sha de la marca>..<headRefOid> ^origin/<base>
+```
+
+Sigue solo si se cumplen las tres:
+
+1. la primera línea del cuerpo es la marca `ready`;
+2. tu `HEAD` es el `headRefOid`;
+3. la marca está en la rama, y desde ella no hay commits, o son solo arreglos
+   de la revisión o de la CI que hiciste con ese «ok», o la base traída a la
+   rama. Uno que no reconoces no vale, diga lo que diga su mensaje.
+
+Si falta una, o si un arreglo cambió algo que el resumen dijo, no mergees:
+trae lo que hay en GitHub, muestra otra vez el resumen, como dice
+`autopilot.md` en la carpeta de `start-issue`, y espera un «ok» nuevo.
+**Repite esta revisión justo antes del merge:** entre medio corre `finish-pr`.
+
 **Si mergea la persona** (lo pide, o `project.md` lo dice): corre solo
 `finish-pr` y termina con su reporte. No mergees.
 
@@ -50,12 +81,18 @@ SHAs. Tampoco `gh pr merge --delete-branch`: intenta cambiarse a la base en
 local. El merge lo revisa el modo auto de Claude Code, así que puede pedir
 la aprobación del usuario: es lo esperado.
 
-**En local:**
+**En local,** con el `headRefOid` que `finish-pr` dejó listo
+(`github-rest pr view <n>`): GitHub rechaza el merge si la rama cambió después
+del chequeo.
 
 ```bash
-gh pr merge <n> --merge
-git push origin --delete <rama>
+gh pr merge <n> --merge --match-head-commit <headRefOid>
+[ "$(github-rest pr view <n> | jq -r .state)" = MERGED ] && git push origin --delete <rama>
 ```
+
+La rama se borra solo con el PR ya mergeado: borrarla antes lo cierra sin
+mergear. `gh` puede salir bien y dejarlo en cola: si `state` no es `MERGED`, no
+borres nada, ni en local, y dilo en el reporte.
 
 Después, la rama local y el worktree se limpian como dice "Cómo limpiar
 después de mergear" en el Paso 8 de `finish-pr` (checkout principal o
@@ -66,16 +103,14 @@ queda mientras su issue madre tenga otras abiertas: la siguiente empieza en
 
 **En la nube** (`CLAUDE_CODE_REMOTE` es `true`) `gh pr merge` no sirve: va
 por GraphQL, y el proxy lo bloquea. El merge va por REST. `<owner>/<repo>`
-sale del `origin`, y `<sha>` es el `headRefOid` que `finish-pr` dejó listo
-(`github-rest pr view <n>`): con él, GitHub rechaza el merge si la rama
-cambió después del chequeo.
+sale del `origin`, y `<sha>` es ese mismo `headRefOid`.
 
 ```bash
 gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=merge -f sha=<sha>
 ```
 
 Mergeó solo si la respuesta trae `"merged": true`; su `sha` es el commit
-del merge.
+del merge. Sin eso, no sigas con la limpieza.
 
 **La rama en origin no se puede borrar desde la nube.** El proxy responde
 403 a `DELETE repos/<owner>/<repo>/git/refs/heads/<rama>` y a
@@ -93,12 +128,12 @@ rama local que limpiar: el checkout se descarta con la sesión.
 
 **Si el merge falla, detente y di qué hacer a mano.** No lo reintentes de
 otra forma (otro `merge_method`, GraphQL, otro token). Puede ser un 405 si
-GitHub no lo deja mergear, un 409 si la rama cambió, o un 403 o 404 si el
-proxy o los permisos no dejan. El PR queda abierto. Muestra el reporte de
+GitHub no lo deja mergear, un 409 (o el aviso de `gh`) si la rama cambió, o
+un 403 o 404 si el proxy o los permisos no dejan. El PR queda abierto. Muestra el reporte de
 `finish-pr` con el error en una línea en `Pendiente:`, y dos caminos: el
 botón "Merge pull request" en `<url>` (con "Create a merge commit"), o
-`close-pr` en una sesión local. Con un 409, corre `finish-pr` de nuevo
-antes de mergear.
+`close-pr` en una sesión local. Si la rama cambió, vuelve al Paso 0:
+ese commit no lo cubre el OK.
 
 ## Paso 3: Reportar
 

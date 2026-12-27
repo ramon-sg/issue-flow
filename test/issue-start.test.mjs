@@ -1,15 +1,31 @@
-// Tests of `issue-flow issue start`, with the cases of Abastio's scripts/start-issue.test.sh
-// that do not need the cloud: a real bare origin, the GitHub of fake-github.mjs and the fake
-// claude.
+// Tests of the cases of `issue-flow issue start` that do not need the cloud: a real bare
+// origin, the GitHub of fake-github.mjs and the fake claude.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { BRANCH, originWithoutCredentials, startSandbox, WT } from "./start-helpers.mjs";
+import {
+  BRANCH,
+  originWithoutCredentials,
+  startSandbox,
+  WT,
+} from "./start-helpers.mjs";
 
-const AUTO = ["--settings", ".claude/repo-guard.auto-mode.json", "--permission-mode", "auto"];
+const AUTO = [
+  "--settings",
+  ".claude/repo-guard.auto-mode.json",
+  "--permission-mode",
+  "auto",
+];
 
-const sessions = (s) => s.claudeCalls().filter((call) => !call.args.includes("-p"));
+const sessions = (s) =>
+  s.claudeCalls().filter((call) => !call.args.includes("-p"));
 
 test("usage errors exit with 2 before calling GitHub", () => {
   const s = startSandbox();
@@ -39,7 +55,10 @@ test("issue start --help explains its own flags and how to pass them from npm; -
 
   assert.equal(own.status, 0, own.err);
   assert.match(own.out, /^Usage: issue-flow issue start <n> \[flags\]/);
-  assert.match(own.out, /\n {2}--free +no sandbox and no questions, as claude:free\n/);
+  assert.match(
+    own.out,
+    /\n {2}--free +no sandbox and no questions, as claude:free\n/,
+  );
   assert.match(own.out, /\n {2}--ask-permissions +your settings/);
   assert.match(own.out, /npm run issue:start:free 42 /);
   assert.match(own.out, /npm run issue:start -- 42 --free /);
@@ -58,21 +77,40 @@ test("a -- that pnpm passes on is dropped: issue start -- 214 --dry-run works as
   const r = s.cli(["issue", "start", "--free", "--", "214", "--dry-run"]);
 
   assert.equal(r.status, 0, r.err);
-  assert.match(r.out, /Permissions: +none: no sandbox and no questions; deny rules still apply \(--free\)/);
+  assert.match(
+    r.out,
+    /Permissions: +none: no sandbox and no questions; deny rules still apply \(--free\)/,
+  );
   assert.deepEqual(s.writes(), []);
 });
 
 test("issue start --help names every flag issue start takes, and a usage error of issue start shows it", async () => {
   const { COMMAND_FLAGS } = await import("../dist/cli-flags.js");
-  const START_USAGE = (await import("../dist/messages/index.js")).messages("en").usage.start;
+  const START_USAGE = (await import("../dist/messages/index.js")).messages("en")
+    .usage.start;
   const s = startSandbox();
 
-  const bad = s.cli(["-R", "acme/widgets", "issue", "start", "42", "--free", "--ask-permissions"]);
+  const bad = s.cli([
+    "-R",
+    "acme/widgets",
+    "issue",
+    "start",
+    "42",
+    "--free",
+    "--ask-permissions",
+  ]);
 
   for (const flag of COMMAND_FLAGS.start)
-    assert.match(START_USAGE, new RegExp(`^ {2}(-\\w, )?--${flag}\\b`, "m"), `--${flag} has no line of its own in issue start --help`);
+    assert.match(
+      START_USAGE,
+      new RegExp(`^ {2}(-\\w, )?--${flag}\\b`, "m"),
+      `--${flag} has no line of its own in issue start --help`,
+    );
   assert.equal(bad.status, 2);
-  assert.match(bad.err, /use --ask-permissions or --free, not both\.\nUsage: issue-flow issue start <n> \[flags\]/);
+  assert.match(
+    bad.err,
+    /use --ask-permissions or --free, not both\.\nUsage: issue-flow issue start <n> \[flags\]/,
+  );
 });
 
 test("a closed issue, or one that does not exist, stops with 1", () => {
@@ -171,17 +209,36 @@ test("yes creates the worktree, the start commit, the push, the draft PR and the
   assert.equal(r.status, 0, r.err);
   const wt = join(s.main, WT);
   assert.equal(s.git(wt, "rev-parse", "--abbrev-ref", "HEAD"), BRANCH);
-  assert.equal(s.git(wt, "log", "-1", "--format=%s"), "chore: empieza el trabajo en la issue #214 [skip ci]");
+  assert.equal(
+    s.git(wt, "log", "-1", "--format=%s"),
+    "chore: empieza el trabajo en la issue #214 [skip ci]",
+  );
   assert.equal(s.git(wt, "diff", "--stat", "HEAD~1", "HEAD"), "");
-  assert.equal(s.git(s.origin, "rev-parse", BRANCH), s.git(wt, "rev-parse", "HEAD"));
-  assert.equal(s.git(wt, "rev-parse", "--abbrev-ref", "@{u}"), `origin/${BRANCH}`);
+  assert.equal(
+    s.git(s.origin, "rev-parse", BRANCH),
+    s.git(wt, "rev-parse", "HEAD"),
+  );
+  assert.equal(
+    s.git(wt, "rev-parse", "--abbrev-ref", "@{u}"),
+    `origin/${BRANCH}`,
+  );
   assert.deepEqual(s.writes(), [
     {
       method: "POST",
       path: "repos/acme/widgets/pulls",
-      body: { head: BRANCH, base: "main", title: "Avisar devoluciones a Odoo", body: "Closes #214\n\nIssue: https://github.com/acme/widgets/issues/214\n\nEn progreso.", draft: true },
+      body: {
+        head: BRANCH,
+        base: "main",
+        title: "Avisar devoluciones a Odoo",
+        body: "Closes #214\n\nIssue: https://github.com/acme/widgets/issues/214\n\nEn progreso.",
+        draft: true,
+      },
     },
-    { method: "POST", path: "repos/acme/widgets/issues/214/assignees", body: { assignees: ["me"] } },
+    {
+      method: "POST",
+      path: "repos/acme/widgets/issues/214/assignees",
+      body: { assignees: ["me"] },
+    },
   ]);
   assert.match(r.out, /https:\/\/github.com\/acme\/widgets\/pull\/900\n/);
 });
@@ -194,7 +251,10 @@ test("the new worktree gets the ignored files of .worktreeinclude, with their mo
 
   assert.equal(r.status, 0, r.err);
   const wt = join(s.main, WT);
-  assert.equal(readFileSync(join(wt, ".local", "credentials"), "utf8"), "ID=x\n");
+  assert.equal(
+    readFileSync(join(wt, ".local", "credentials"), "utf8"),
+    "ID=x\n",
+  );
   assert.equal(statSync(join(wt, ".local", "credentials")).mode & 0o777, 0o600);
   assert.ok(existsSync(join(wt, ".local", "keys", "a.pem")));
   assert.equal(existsSync(join(wt, "notes.txt")), false);
@@ -215,8 +275,22 @@ test("Claude opens in the worktree with a color, the prompt and the lock, which 
   assert.match(session.args[2], /^Issue #214\. .*sigue la skill start-issue/);
   assert.equal(session.cwd, wt);
   assert.match(session.lock, /^claude session issue-flow \d+$/);
-  assert.doesNotMatch(s.git(s.main, "worktree", "list", "--porcelain"), /locked/);
-  assert.equal(readFileSync(join(s.main, ".git", "issue-flow-sessions", "feat+214-odoo-refund-notice"), "utf8"), `${id}\n`);
+  assert.doesNotMatch(
+    s.git(s.main, "worktree", "list", "--porcelain"),
+    /locked/,
+  );
+  assert.equal(
+    readFileSync(
+      join(
+        s.main,
+        ".git",
+        "issue-flow-sessions",
+        "feat+214-odoo-refund-notice",
+      ),
+      "utf8",
+    ),
+    `${id}\n`,
+  );
   assert.match(r.out, /^ {2}\[ok\] The session is saved - issue #214$/m);
   assert.match(r.out, /^ {2}To resume it:\n {4}issue-flow issue start 214$/m);
 });
@@ -237,12 +311,19 @@ test("with claude-repo-guard, auto mode by default; --ask-permissions and --free
   const freed = sessions(s)[0].args;
 
   assert.equal(first.status, 0, first.err);
-  assert.match(first.out, /Permissions: {2}auto mode, with claude-repo-guard's context/);
+  assert.match(
+    first.out,
+    /Permissions: {2}auto mode, with claude-repo-guard's context/,
+  );
   assert.deepEqual(auto.slice(0, 4), AUTO);
   assert.equal(ask.status, 0, ask.err);
   assert.equal(asked[0], "--resume");
   assert.equal(free.status, 0, free.err);
-  assert.deepEqual(freed.slice(0, 3), ["--settings", '{"sandbox":{"enabled":false}}', "--dangerously-skip-permissions"]);
+  assert.deepEqual(freed.slice(0, 3), [
+    "--settings",
+    '{"sandbox":{"enabled":false}}',
+    "--dangerously-skip-permissions",
+  ]);
   assert.equal(freed[3], "--resume");
 });
 
@@ -264,13 +345,22 @@ test("starting it again resumes the worktree, its PR and its session", () => {
   const r = s.run(["214"], { input: "y\n" });
 
   assert.equal(r.status, 0, r.err);
-  assert.match(r.out, /Found: {8}branch feat\/214-odoo-refund-notice \(local and in origin, 1 own commits\)\n {14}PR #900, OPEN\n {14}worktree at /);
+  assert.match(
+    r.out,
+    /Found: {8}branch feat\/214-odoo-refund-notice \(local and in origin, 1 own commits\)\n {14}PR #900, OPEN\n {14}worktree at /,
+  );
   assert.match(r.out, /Planned: {6}no/);
-  assert.match(r.out, /Session: {6}w-feat\/214-odoo-refund-notice \(exists, resumed\)/);
+  assert.match(
+    r.out,
+    /Session: {6}w-feat\/214-odoo-refund-notice \(exists, resumed\)/,
+  );
   assert.match(r.out, /Actions: {6}none: only open the session/);
   assert.match(r.err, /Continue with this work\?/);
   assert.deepEqual(s.writes(), []);
-  assert.deepEqual(s.claudeCalls().map((call) => call.args.slice(0, 2)), [["--resume", id]]);
+  assert.deepEqual(
+    s.claudeCalls().map((call) => call.args.slice(0, 2)),
+    [["--resume", id]],
+  );
 });
 
 test("starting it from the worktree finds the main checkout", () => {
@@ -292,14 +382,23 @@ test("a branch with a plan resumes from it", () => {
 
   assert.equal(r.status, 0, r.err);
   assert.match(r.out, /Planned: {6}docs\/plans\/2026-10-24-odoo\.md/);
-  assert.match(sessions(s)[0].args.at(-1), /retoma el trabajo según docs\/plans\/2026-10-24-odoo\.md/);
+  assert.match(
+    sessions(s)[0].args.at(-1),
+    /retoma el trabajo con la skill start-issue y según docs\/plans\/2026-10-24-odoo\.md/,
+  );
 });
 
 test("a plan in main whose prs: names the PR counts, and another repo's #N does not", () => {
   const s = startSandbox();
   mkdirSync(join(s.main, "docs", "plans"), { recursive: true });
-  writeFileSync(join(s.main, "docs", "plans", "a.md"), '---\nprs: ["acme/other#210"]\n---\n');
-  writeFileSync(join(s.main, "docs", "plans", "b.md"), '---\nprs: ["acme/widgets#210"]\n---\n');
+  writeFileSync(
+    join(s.main, "docs", "plans", "a.md"),
+    '---\nprs: ["acme/other#210"]\n---\n',
+  );
+  writeFileSync(
+    join(s.main, "docs", "plans", "b.md"),
+    '---\nprs: ["acme/widgets#210"]\n---\n',
+  );
   s.git(s.main, "add", "docs");
   s.git(s.main, "commit", "-q", "-m", "plans");
   s.git(s.main, "push", "-q", "origin", "main");
@@ -322,11 +421,21 @@ test("a branch only in origin with a closed PR: worktree that tracks it, and the
   assert.equal(r.status, 0, r.err);
   assert.match(r.out, /only in origin/);
   assert.match(r.out, /reopen PR #210/);
-  assert.equal(s.git(join(s.main, WT), "rev-parse", "--abbrev-ref", "@{u}"), `origin/${BRANCH}`);
-  assert.deepEqual(s.writes().map((call) => [call.method, call.path, call.body]), [
-    ["PATCH", "repos/acme/widgets/pulls/210", { state: "open" }],
-    ["POST", "repos/acme/widgets/issues/214/assignees", { assignees: ["me"] }],
-  ]);
+  assert.equal(
+    s.git(join(s.main, WT), "rev-parse", "--abbrev-ref", "@{u}"),
+    `origin/${BRANCH}`,
+  );
+  assert.deepEqual(
+    s.writes().map((call) => [call.method, call.path, call.body]),
+    [
+      ["PATCH", "repos/acme/widgets/pulls/210", { state: "open" }],
+      [
+        "POST",
+        "repos/acme/widgets/issues/214/assignees",
+        { assignees: ["me"] },
+      ],
+    ],
+  );
 });
 
 test("an open PR whose branch is gone stops before asking, and says how to recreate it", () => {
@@ -336,7 +445,10 @@ test("an open PR whose branch is gone stops before asking, and says how to recre
   const r = s.run(["214"], { input: "y\n" });
 
   assert.equal(r.status, 1);
-  assert.match(r.err, /git fetch origin pull\/210\/head:feat\/214-odoo-refund-notice/);
+  assert.match(
+    r.err,
+    /git fetch origin pull\/210\/head:feat\/214-odoo-refund-notice/,
+  );
   assert.doesNotMatch(r.err, /\[y\/N\]/);
 });
 
@@ -344,13 +456,22 @@ test("a merged PR and the issue still open: a new round with -2, after asking", 
   const s = startSandbox();
   const head = s.pushBranch(BRANCH, { commit: true });
   s.git(s.origin, "branch", "-D", BRANCH);
-  s.pull({ number: 200, branch: BRANCH, state: "merged", body: "Closes #214", sha: head });
+  s.pull({
+    number: 200,
+    branch: BRANCH,
+    state: "merged",
+    body: "Closes #214",
+    sha: head,
+  });
 
   const no = s.run(["214"], { input: "n\n" });
   const yes = s.run(["214", "--no-launch"], { input: "y\n" });
 
   assert.equal(no.status, 1);
-  assert.match(no.err, /The issue already has merged PR #200\. Start a new round\?/);
+  assert.match(
+    no.err,
+    /The issue already has merged PR #200\. Start a new round\?/,
+  );
   assert.match(no.err, /If the issue is done, close it/);
   assert.match(no.out, /Round: {8}2 \(already merged: PR #200\)/);
   assert.match(no.out, /Branch: {7}feat\/214-odoo-refund-notice-2/);
@@ -370,13 +491,19 @@ test("several live branches: --dry-run proposes another, --yes asks to choose, t
   const wrong = s.run(["214"], { input: "7\n" });
 
   assert.equal(dry.status, 0, dry.err);
-  assert.match(dry.out, /Branches: {5}feat\/214-odoo-refund-notice \(only in origin, 0 own commits\)\n {14}fix\/214-old \(only in origin, 0 own commits\), PR #150, OPEN/);
+  assert.match(
+    dry.out,
+    /Branches: {5}feat\/214-odoo-refund-notice \(only in origin, 0 own commits\)\n {14}fix\/214-old \(only in origin, 0 own commits\), PR #150, OPEN/,
+  );
   assert.match(dry.out, /New branch: {3}feat\/214-odoo-refund-notice-2/);
   assert.match(dry.err, /--resume <branch>/);
   assert.equal(yes.status, 1);
   assert.match(yes.err, /choose with --resume <branch> or --new/);
   assert.equal(picked.status, 0, picked.err);
-  assert.match(picked.err, / {2}2\) fix\/214-old[\s\S]* {2}n\) another new branch: feat\/214-odoo-refund-notice-2/);
+  assert.match(
+    picked.err,
+    / {2}2\) fix\/214-old[\s\S]* {2}n\) another new branch: feat\/214-odoo-refund-notice-2/,
+  );
   assert.match(picked.out, /Found: {8}branch fix\/214-old/);
   assert.equal(wrong.status, 1);
   assert.match(wrong.err, /did nothing/);
@@ -398,7 +525,11 @@ test("--resume takes one of the issue's branches, and refuses another's", () => 
 test("--new with another open branch: the new PR is Part of, and the open one that closed it too", () => {
   const s = startSandbox();
   s.pushBranch("fix/214-old");
-  s.pull({ number: 150, branch: "fix/214-old", body: "Closes #214\n\nEn progreso." });
+  s.pull({
+    number: 150,
+    branch: "fix/214-old",
+    body: "Closes #214\n\nEn progreso.",
+  });
   s.pushBranch("fix/214-other");
   s.pull({ number: 151, branch: "fix/214-other", body: "Issue: #214" });
 
@@ -407,9 +538,21 @@ test("--new with another open branch: the new PR is Part of, and the open one th
 
   assert.match(dry.out, /Part of #214 in the open PRs \(#150, #151\)/);
   assert.equal(r.status, 0, r.err);
-  assert.equal(s.world.pulls.find((pull) => pull.number === 900).body, "Part of #214\n\nIssue: https://github.com/acme/widgets/issues/214\n\nEn progreso.");
-  assert.equal(s.world.pulls.find((pull) => pull.number === 150).body, "Part of #214\n\nEn progreso.");
-  assert.deepEqual(s.writes().filter((call) => call.method === "PATCH").map((call) => call.path), ["repos/acme/widgets/pulls/150"]);
+  assert.equal(
+    s.world.pulls.find((pull) => pull.number === 900).body,
+    "Part of #214\n\nIssue: https://github.com/acme/widgets/issues/214\n\nEn progreso.",
+  );
+  assert.equal(
+    s.world.pulls.find((pull) => pull.number === 150).body,
+    "Part of #214\n\nEn progreso.",
+  );
+  assert.deepEqual(
+    s
+      .writes()
+      .filter((call) => call.method === "PATCH")
+      .map((call) => call.path),
+    ["repos/acme/widgets/pulls/150"],
+  );
 });
 
 test("resuming one of several branches leaves the other PRs alone", () => {
@@ -422,7 +565,10 @@ test("resuming one of several branches leaves the other PRs alone", () => {
   const r = s.run(["214", "--yes", "--no-launch", "--resume", "fix/214-old"]);
 
   assert.equal(r.status, 0, r.err);
-  assert.deepEqual(s.writes().filter((call) => call.method === "PATCH"), []);
+  assert.deepEqual(
+    s.writes().filter((call) => call.method === "PATCH"),
+    [],
+  );
 });
 
 test("other issues whose number starts the same do not count", () => {
@@ -472,7 +618,15 @@ test("--branch: a dirty main checkout stops it; a clean one goes on the branch, 
   assert.equal(r.status, 0, r.err);
   assert.equal(s.git(s.main, "rev-parse", "--abbrev-ref", "HEAD"), BRANCH);
   assert.match(r.out, /Mode: {9}branch in the main checkout/);
-  assert.deepEqual(s.claudeCalls().map((call) => call.args.slice(3, 5)), [[BRANCH, "Issue #214. Lee la issue con `@ramon-sg/github-rest issue view 214`, resúmela en lenguaje llano y sigue la skill start-issue para elegir el flujo. (Corre @ramon-sg/github-rest con el ejecutor y la versión de .agents/runner.json.)"]]);
+  assert.deepEqual(
+    s.claudeCalls().map((call) => call.args.slice(3, 5)),
+    [
+      [
+        BRANCH,
+        "Issue #214. Lee la issue con `@ramon-sg/github-rest issue view 214`, resúmela en lenguaje llano y sigue la skill start-issue para elegir el flujo. (Corre @ramon-sg/github-rest con el ejecutor y la versión de .agents/runner.json.)",
+      ],
+    ],
+  );
   assert.equal(s.claudeCalls()[0].cwd, s.main);
   assert.equal(existsSync(join(s.main, ".claude", "worktrees")), false);
 });
@@ -498,7 +652,10 @@ test("--no-launch, or no claude in the PATH, leaves everything ready and says ho
   assert.equal(flag.status, 0, flag.err);
   assert.deepEqual(fromFlag, []);
   assert.match(flag.out, /^ {2}\[ok\] Ready - issue #214$/m);
-  assert.match(flag.out, /^ {2}To open the Claude session:\n {4}issue-flow issue start 214$/m);
+  assert.match(
+    flag.out,
+    /^ {2}To open the Claude session:\n {4}issue-flow issue start 214$/m,
+  );
   assert.match(missing.out, /To open the Claude session:/);
 });
 
@@ -509,7 +666,10 @@ test("without GitHub credentials, the fetch does not ask for a password: it says
     const r = s.run(["214", "--yes", "--no-launch"]);
 
     assert.equal(r.status, 1);
-    assert.match(r.err, /\[!\] git has no GitHub credentials\n[\s\S]*gh auth setup-git\n/);
+    assert.match(
+      r.err,
+      /\[!\] git has no GitHub credentials\n[\s\S]*gh auth setup-git\n/,
+    );
     assert.match(r.err, /\[!\] Could not fetch origin\n/);
   } finally {
     origin.stop();
@@ -519,7 +679,12 @@ test("without GitHub credentials, the fetch does not ask for a password: it says
 test("a failed fetch stops it before reading the work", () => {
   const s = startSandbox();
   s.git(s.main, "config", "--unset", `url.${s.origin}.insteadOf`);
-  s.git(s.main, "config", `url.${join(s.tmp, "nope.git")}.insteadOf`, "https://github.com/acme/widgets.git");
+  s.git(
+    s.main,
+    "config",
+    `url.${join(s.tmp, "nope.git")}.insteadOf`,
+    "https://github.com/acme/widgets.git",
+  );
 
   const r = s.run(["214", "--yes", "--no-launch"]);
 
@@ -538,11 +703,16 @@ test("--plan: one line of JSON with the branch and the prompt, and nothing writt
   assert.deepEqual(JSON.parse(r.out), {
     action: "new",
     branch: BRANCH,
-    prompt: "Issue #214. Lee la issue con `@ramon-sg/github-rest issue view 214` y resúmela en lenguaje llano. No empieces a trabajar ni a planificar: espera mi pedido. (Corre @ramon-sg/github-rest con el ejecutor y la versión de .agents/runner.json.)",
+    prompt:
+      "Issue #214. Lee la issue con `@ramon-sg/github-rest issue view 214` y resúmela en lenguaje llano. No empieces a trabajar ni a planificar: espera mi pedido, y ahí sigue la skill start-issue. (Corre @ramon-sg/github-rest con el ejecutor y la versión de .agents/runner.json.)",
     url: "https://github.com/acme/widgets/issues/214",
     title: "Avisar devoluciones a Odoo",
     warnings: [],
-    claudeArgs: ["--settings", '{"sandbox":{"enabled":false}}', "--dangerously-skip-permissions"],
+    claudeArgs: [
+      "--settings",
+      '{"sandbox":{"enabled":false}}',
+      "--dangerously-skip-permissions",
+    ],
   });
   assert.deepEqual(s.writes(), []);
   assert.equal(s.git(s.main, "branch", "--list", "feat/*"), "");
@@ -562,7 +732,10 @@ test("--plan: resume for a branch in origin, new for an empty local one, and 1 i
   assert.deepEqual([empty.action, empty.branch], ["new", BRANCH]);
   assert.deepEqual([resume.action, resume.branch], ["resume", BRANCH]);
   assert.equal(taken.status, 1);
-  assert.match(taken.err, /already has branch feat\/214-odoo-refund-notice \(at .*feat\+214-odoo-refund-notice\)/);
+  assert.match(
+    taken.err,
+    /already has branch feat\/214-odoo-refund-notice \(at .*feat\+214-odoo-refund-notice\)/,
+  );
 });
 
 test("after the session: a merged PR, a clean worktree and a yes delete the worktree and the branch", () => {
@@ -570,12 +743,18 @@ test("after the session: a merged PR, a clean worktree and a yes delete the work
   s.run(["214", "--yes", "--no-launch"]);
   const merged = s.advanceMain();
 
-  const r = s.run(["214", "--yes"], { input: "y\n", env: { FAKE_CLAUDE_MERGE: "900" } });
+  const r = s.run(["214", "--yes"], {
+    input: "y\n",
+    env: { FAKE_CLAUDE_MERGE: "900" },
+  });
 
   assert.equal(r.status, 0, r.err);
   assert.equal(s.git(s.main, "rev-parse", "main"), merged);
   assert.match(r.out, /^ {2}\[\?\] The PR was merged - issue #214$/m);
-  assert.match(r.out, /^ {2}Worktree {2}\.claude\/worktrees\/feat\+214-odoo-refund-notice$/m);
+  assert.match(
+    r.out,
+    /^ {2}Worktree {2}\.claude\/worktrees\/feat\+214-odoo-refund-notice$/m,
+  );
   assert.match(r.out, /^ {2}Branch {4}feat\/214-odoo-refund-notice$/m);
   assert.match(r.err, /Delete the worktree and the local branch\?/);
   assert.equal(existsSync(join(s.main, WT)), false);
@@ -589,30 +768,46 @@ test("in Spanish the question is [s/N] and an s, si or sí answers yes", () => {
     s.run(["214", "--yes", "--no-launch"]);
     s.advanceMain();
 
-    const r = s.run(["214", "--yes"], { input: `${answer}\n`, env: { ISSUE_FLOW_LANG: "es", FAKE_CLAUDE_MERGE: "900" } });
+    const r = s.run(["214", "--yes"], {
+      input: `${answer}\n`,
+      env: { ISSUE_FLOW_LANG: "es", FAKE_CLAUDE_MERGE: "900" },
+    });
 
     assert.equal(r.status, 0, r.err);
     assert.match(r.out, /\[\?\] El PR se integró - issue #214/, answer);
-    assert.match(r.err, /¿Borrar el worktree y la rama local\?.*\[s\/N\] /, answer);
+    assert.match(
+      r.err,
+      /¿Borrar el worktree y la rama local\?.*\[s\/N\] /,
+      answer,
+    );
     assert.equal(existsSync(join(s.main, WT)), false, answer);
   }
   const s = startSandbox();
   s.run(["214", "--yes", "--no-launch"]);
   s.advanceMain();
 
-  const no = s.run(["214", "--yes"], { input: "n\n", env: { ISSUE_FLOW_LANG: "es", FAKE_CLAUDE_MERGE: "900" } });
+  const no = s.run(["214", "--yes"], {
+    input: "n\n",
+    env: { ISSUE_FLOW_LANG: "es", FAKE_CLAUDE_MERGE: "900" },
+  });
 
   assert.equal(no.status, 0, no.err);
   assert.equal(existsSync(join(s.main, WT)), true);
 });
 
 test("confirm takes the same answers in both languages: s in en and y in es are a yes", () => {
-  for (const [lang, answer, mark] of [["en", "s", "[y/N]"], ["es", "y", "[s/N]"]]) {
+  for (const [lang, answer, mark] of [
+    ["en", "s", "[y/N]"],
+    ["es", "y", "[s/N]"],
+  ]) {
     const s = startSandbox();
     s.run(["214", "--yes", "--no-launch"]);
     s.advanceMain();
 
-    const r = s.run(["214", "--yes"], { input: `${answer}\n`, env: { ISSUE_FLOW_LANG: lang, FAKE_CLAUDE_MERGE: "900" } });
+    const r = s.run(["214", "--yes"], {
+      input: `${answer}\n`,
+      env: { ISSUE_FLOW_LANG: lang, FAKE_CLAUDE_MERGE: "900" },
+    });
 
     assert.equal(r.status, 0, r.err);
     assert.ok(r.err.includes(mark), `${lang}: ${r.err}`);
@@ -623,15 +818,29 @@ test("confirm takes the same answers in both languages: s in en and y in es are 
 test("after the session: a merged PR with a commit not pushed, or changes, deletes nothing", () => {
   const unpushed = startSandbox();
   unpushed.run(["214", "--yes", "--no-launch"]);
-  unpushed.git(join(unpushed.main, WT), "commit", "-q", "--allow-empty", "-m", "local");
+  unpushed.git(
+    join(unpushed.main, WT),
+    "commit",
+    "-q",
+    "--allow-empty",
+    "-m",
+    "local",
+  );
   const dirty = startSandbox();
   dirty.run(["214", "--yes", "--no-launch"]);
   writeFileSync(join(dirty.main, WT, "dirty.txt"), "x\n");
 
-  const notPushed = unpushed.run(["214", "--yes"], { env: { FAKE_CLAUDE_MERGE: "900" } });
-  const changed = dirty.run(["214", "--yes"], { env: { FAKE_CLAUDE_MERGE: "900" } });
+  const notPushed = unpushed.run(["214", "--yes"], {
+    env: { FAKE_CLAUDE_MERGE: "900" },
+  });
+  const changed = dirty.run(["214", "--yes"], {
+    env: { FAKE_CLAUDE_MERGE: "900" },
+  });
 
-  assert.match(notPushed.out, /has commits that are not in origin: deleting nothing/);
+  assert.match(
+    notPushed.out,
+    /has commits that are not in origin: deleting nothing/,
+  );
   assert.match(changed.out, /has uncommitted changes: deleting nothing/);
   assert.ok(existsSync(join(unpushed.main, WT)));
   assert.ok(existsSync(join(dirty.main, WT)));
@@ -645,19 +854,28 @@ test("after the session: a main checkout on main with changes keeps main where i
   s.advanceMain();
   writeFileSync(join(s.main, ".worktreeinclude"), "edited\n");
 
-  const r = s.run(["214", "--yes"], { input: "y\n", env: { FAKE_CLAUDE_MERGE: "900" } });
+  const r = s.run(["214", "--yes"], {
+    input: "y\n",
+    env: { FAKE_CLAUDE_MERGE: "900" },
+  });
 
   assert.equal(r.status, 0, r.err);
   assert.equal(existsSync(join(s.main, WT)), false);
   assert.equal(s.git(s.main, "rev-parse", "main"), before);
-  assert.match(r.err, /main is checked out in .* with changes; it was not updated/);
+  assert.match(
+    r.err,
+    /main is checked out in .* with changes; it was not updated/,
+  );
 });
 
 test("--branch, after the session: a merged PR goes back to main and deletes the branch", () => {
   const s = startSandbox();
   const merged = s.advanceMain();
 
-  const r = s.run(["214", "--branch", "--yes"], { input: "y\n", env: { FAKE_CLAUDE_MERGE: "900" } });
+  const r = s.run(["214", "--branch", "--yes"], {
+    input: "y\n",
+    env: { FAKE_CLAUDE_MERGE: "900" },
+  });
 
   assert.equal(r.status, 0, r.err);
   assert.equal(s.git(s.main, "rev-parse", "main"), merged);
@@ -675,23 +893,42 @@ test("a lock of another live session is left alone and nothing offers to delete 
 
   assert.equal(r.status, 0, r.err);
   assert.match(r.err, /the worktree is already locked/);
-  assert.match(r.out, /Another session uses the worktree: not offering to delete it/);
-  assert.match(s.git(s.main, "worktree", "list", "--porcelain"), /locked claude session agent-1/);
+  assert.match(
+    r.out,
+    /Another session uses the worktree: not offering to delete it/,
+  );
+  assert.match(
+    s.git(s.main, "worktree", "list", "--porcelain"),
+    /locked claude session agent-1/,
+  );
 });
 
 test("a lock left by a dead issue-flow is taken over", () => {
   const s = startSandbox();
   s.run(["214", "--yes", "--no-launch"]);
   const wt = join(s.main, WT);
-  s.git(s.main, "worktree", "lock", "--reason", "claude session issue-flow 99999999", wt);
+  s.git(
+    s.main,
+    "worktree",
+    "lock",
+    "--reason",
+    "claude session issue-flow 99999999",
+    wt,
+  );
 
   const r = s.run(["214", "--yes"]);
 
   assert.equal(r.status, 0, r.err);
   assert.match(r.err, /Taking over the lock of a session that is gone/);
   assert.doesNotMatch(r.err, /already locked/);
-  assert.match(sessions(s)[0].lock, /^claude session issue-flow (?!99999999)\d+$/);
-  assert.doesNotMatch(s.git(s.main, "worktree", "list", "--porcelain"), /locked/);
+  assert.match(
+    sessions(s)[0].lock,
+    /^claude session issue-flow (?!99999999)\d+$/,
+  );
+  assert.doesNotMatch(
+    s.git(s.main, "worktree", "list", "--porcelain"),
+    /locked/,
+  );
 });
 
 test("several live branches: n in the terminal creates another one", () => {
@@ -718,7 +955,10 @@ test("--branch stops if the branch is in a worktree, or the main checkout is dir
   assert.equal(dirty.status, 1);
   assert.match(dirty.err, /the main checkout has uncommitted changes/i);
   assert.equal(inWorktree.status, 1);
-  assert.match(inWorktree.err, /is already in the worktree .*; run without --branch/);
+  assert.match(
+    inWorktree.err,
+    /is already in the worktree .*; run without --branch/,
+  );
 });
 
 test("a worktree's own copy of an included file is never overwritten", () => {
@@ -742,13 +982,22 @@ test("a local branch in origin without tracking ends up tracking origin", () => 
   const r = s.run(["214", "--yes", "--no-launch"]);
 
   assert.equal(r.status, 0, r.err);
-  assert.equal(s.git(join(s.main, WT), "rev-parse", "--abbrev-ref", "@{u}"), `origin/${BRANCH}`);
+  assert.equal(
+    s.git(join(s.main, WT), "rev-parse", "--abbrev-ref", "@{u}"),
+    `origin/${BRANCH}`,
+  );
 });
 
 test("a merged branch still in origin: a new round, warning only of commits after the merge", () => {
   const s = startSandbox();
   const head = s.pushBranch(BRANCH, { commit: true });
-  s.pull({ number: 200, branch: BRANCH, state: "merged", body: "Closes #214", sha: head });
+  s.pull({
+    number: 200,
+    branch: BRANCH,
+    state: "merged",
+    body: "Closes #214",
+    sha: head,
+  });
   const squashed = s.run(["214", "--dry-run"]);
   const clone = join(s.tmp, "later");
   s.git(s.tmp, "clone", "-q", "-b", BRANCH, s.origin, clone);
@@ -759,7 +1008,10 @@ test("a merged branch still in origin: a new round, warning only of commits afte
 
   assert.match(squashed.out, /Round: {8}2/);
   assert.doesNotMatch(squashed.out, /Note:/);
-  assert.match(later.out, /Note: {9}feat\/214-odoo-refund-notice has 1 commits that are not in main/);
+  assert.match(
+    later.out,
+    /Note: {9}feat\/214-odoo-refund-notice has 1 commits that are not in main/,
+  );
   assert.match(later.out, /Branch: {7}feat\/214-odoo-refund-notice-2/);
 });
 
@@ -767,14 +1019,26 @@ test("a new round picks up the plan an earlier round left open, not one in appli
   const s = startSandbox();
   const head = s.pushBranch(BRANCH, { commit: true });
   s.git(s.origin, "branch", "-D", BRANCH);
-  s.pull({ number: 200, branch: BRANCH, state: "merged", body: "Closes #214", sha: head });
+  s.pull({
+    number: 200,
+    branch: BRANCH,
+    state: "merged",
+    body: "Closes #214",
+    sha: head,
+  });
   mkdirSync(join(s.main, "docs", "plans", "applied"), { recursive: true });
-  writeFileSync(join(s.main, "docs", "plans", "applied", "old.md"), "---\nprs: [200]\n---\n");
+  writeFileSync(
+    join(s.main, "docs", "plans", "applied", "old.md"),
+    "---\nprs: [200]\n---\n",
+  );
   s.git(s.main, "add", "docs");
   s.git(s.main, "commit", "-q", "-m", "applied plan");
   s.git(s.main, "push", "-q", "origin", "main");
   const closed = s.run(["214", "--dry-run"]);
-  writeFileSync(join(s.main, "docs", "plans", "open.md"), "---\nprs: [200]\n---\n");
+  writeFileSync(
+    join(s.main, "docs", "plans", "open.md"),
+    "---\nprs: [200]\n---\n",
+  );
   s.git(s.main, "add", "docs");
   s.git(s.main, "commit", "-q", "-m", "open plan");
   s.git(s.main, "push", "-q", "origin", "main");
@@ -792,7 +1056,10 @@ test("a repo other than the checkout's origin stops it before reading the issue"
   const env = s.run(["214", "--dry-run"], { env: { GH_REPO: "acme/other" } });
 
   assert.equal(r.status, 1);
-  assert.match(r.err, /this checkout's origin is acme\/widgets, not acme\/other/i);
+  assert.match(
+    r.err,
+    /this checkout's origin is acme\/widgets, not acme\/other/i,
+  );
   assert.deepEqual(s.ghCalls(), []);
   assert.equal(env.status, 1);
   assert.equal(s.git(s.origin, "branch", "--list", "feat/*"), "");
@@ -826,7 +1093,10 @@ test("the start commit takes nothing staged in a resumed worktree", () => {
 test("typed-ahead answers never reach the question after the session", () => {
   const s = startSandbox();
 
-  const r = s.run(["214"], { input: "y\ny\n", env: { FAKE_CLAUDE_MERGE: "900" } });
+  const r = s.run(["214"], {
+    input: "y\ny\n",
+    env: { FAKE_CLAUDE_MERGE: "900" },
+  });
 
   assert.equal(r.status, 0, r.err);
   assert.match(r.err, /Delete the worktree/);
@@ -835,7 +1105,10 @@ test("typed-ahead answers never reach the question after the session", () => {
 
 test("a bad pattern in .worktreeinclude is skipped with a warning", () => {
   const s = startSandbox();
-  writeFileSync(join(s.main, ".worktreeinclude"), ".local/[oops\n.local/credentials\n");
+  writeFileSync(
+    join(s.main, ".worktreeinclude"),
+    ".local/[oops\n.local/credentials\n",
+  );
 
   const r = s.run(["214", "--yes", "--no-launch"]);
 
@@ -849,7 +1122,10 @@ test("the question before deleting a worktree names its ignored files", () => {
   s.run(["214", "--yes", "--no-launch"]);
   writeFileSync(join(s.main, WT, ".local", "notes.db"), "x\n");
 
-  const r = s.run(["214", "--yes"], { input: "n\n", env: { FAKE_CLAUDE_MERGE: "900" } });
+  const r = s.run(["214", "--yes"], {
+    input: "n\n",
+    env: { FAKE_CLAUDE_MERGE: "900" },
+  });
 
   assert.match(r.out, /Its ignored files go too: \.local\//);
 });
@@ -865,9 +1141,15 @@ test("with .git/config locked, as in Claude Code's sandbox, it still makes the w
   assert.equal(r.status, 0, r.err);
   const wt = join(s.main, WT);
   assert.equal(s.git(wt, "rev-parse", "--abbrev-ref", "HEAD"), BRANCH);
-  assert.equal(s.git(s.origin, "rev-parse", BRANCH), s.git(wt, "rev-parse", "HEAD"));
+  assert.equal(
+    s.git(s.origin, "rev-parse", BRANCH),
+    s.git(wt, "rev-parse", "HEAD"),
+  );
   assert.equal(s.writes()[0].path, "repos/acme/widgets/pulls");
-  assert.match(r.err, /could not make .* track origin\/.*; push with 'git push origin HEAD'/);
+  assert.match(
+    r.err,
+    /could not make .* track origin\/.*; push with 'git push origin HEAD'/,
+  );
 });
 
 test("--branch with .git/config locked still makes the branch, the push and the PR", () => {
@@ -878,7 +1160,10 @@ test("--branch with .git/config locked still makes the branch, the push and the 
 
   assert.equal(r.status, 0, r.err);
   assert.equal(s.git(s.main, "rev-parse", "--abbrev-ref", "HEAD"), BRANCH);
-  assert.equal(s.git(s.origin, "rev-parse", BRANCH), s.git(s.main, "rev-parse", "HEAD"));
+  assert.equal(
+    s.git(s.origin, "rev-parse", BRANCH),
+    s.git(s.main, "rev-parse", "HEAD"),
+  );
   assert.equal(s.writes()[0].path, "repos/acme/widgets/pulls");
 });
 
@@ -889,13 +1174,17 @@ test("with .git/config locked, a branch only in origin is resumed, in a worktree
   const b = startSandbox();
   b.pushBranch(BRANCH, { commit: true });
   b.pull({ number: 210, branch: BRANCH, body: "Closes #214" });
-  for (const box of [s, b]) writeFileSync(join(box.main, ".git", "config.lock"), "");
+  for (const box of [s, b])
+    writeFileSync(join(box.main, ".git", "config.lock"), "");
 
   const r = s.run(["214", "--yes", "--no-launch"]);
   const onBranch = b.run(["214", "--yes", "--no-launch", "--branch"]);
 
   assert.equal(r.status, 0, r.err);
-  assert.equal(s.git(join(s.main, WT), "rev-parse", "HEAD"), s.git(s.origin, "rev-parse", BRANCH));
+  assert.equal(
+    s.git(join(s.main, WT), "rev-parse", "HEAD"),
+    s.git(s.origin, "rev-parse", BRANCH),
+  );
   assert.equal(onBranch.status, 0, onBranch.err);
   assert.equal(b.git(b.main, "rev-parse", "--abbrev-ref", "HEAD"), BRANCH);
 });
@@ -907,7 +1196,10 @@ test("a local branch that tracks origin's base ends up tracking its own branch i
   const r = s.run(["214", "--yes", "--no-launch", "--branch"]);
 
   assert.equal(r.status, 0, r.err);
-  assert.equal(s.git(s.main, "rev-parse", "--abbrev-ref", `${BRANCH}@{u}`), `origin/${BRANCH}`);
+  assert.equal(
+    s.git(s.main, "rev-parse", "--abbrev-ref", `${BRANCH}@{u}`),
+    `origin/${BRANCH}`,
+  );
 });
 
 test("in Spanish the final message is a block too", () => {
@@ -948,7 +1240,10 @@ test("an issue start that fails in GitHub writes the error block on stderr and s
   const r = s.run(["999", "--dry-run"]);
 
   assert.equal(r.status, 1);
-  assert.match(r.err, /^ {2}\[!\] .*Issue #999 does not exist in acme\/widgets/m);
+  assert.match(
+    r.err,
+    /^ {2}\[!\] .*Issue #999 does not exist in acme\/widgets/m,
+  );
   assert.doesNotMatch(r.err, /^issue-flow:/m);
   assert.equal(r.out, "");
 });
@@ -966,7 +1261,10 @@ test("--plan keeps the JSON warnings in English under ISSUE_FLOW_LANG=es", () =>
 });
 
 test("the session-saved block carries the branch and the PR number, in both languages", () => {
-  for (const [lang, saved, draft] of [["en", /The session is saved/, /PR +#\d+ \(draft\)/], ["es", /Sesión guardada/, /PR +#\d+ \(en borrador\)/]]) {
+  for (const [lang, saved, draft] of [
+    ["en", /The session is saved/, /PR +#\d+ \(draft\)/],
+    ["es", /Sesión guardada/, /PR +#\d+ \(en borrador\)/],
+  ]) {
     const s = startSandbox();
     const r = s.run(["214", "--yes"], { env: { ISSUE_FLOW_LANG: lang } });
     assert.equal(r.status, 0, r.err);
@@ -980,7 +1278,9 @@ test("declining in Spanish is a plain line, not an error block, and the error ti
   const s = startSandbox();
 
   const no = s.run(["214"], { input: "n\n", env: { ISSUE_FLOW_LANG: "es" } });
-  const missing = s.run(["999", "--dry-run"], { env: { ISSUE_FLOW_LANG: "es" } });
+  const missing = s.run(["999", "--dry-run"], {
+    env: { ISSUE_FLOW_LANG: "es" },
+  });
 
   assert.equal(no.status, 1);
   assert.doesNotMatch(no.err, /\[!\]/);
@@ -991,7 +1291,10 @@ test("declining in Spanish is a plain line, not an error block, and the error ti
 test("with start.prLanguage the draft PR does not copy the issue's title and the prompt asks for one", () => {
   const s = startSandbox();
   mkdirSync(join(s.main, ".agents"), { recursive: true });
-  writeFileSync(join(s.main, ".agents", "flow.json"), '{ "start": { "prLanguage": "English" } }\n');
+  writeFileSync(
+    join(s.main, ".agents", "flow.json"),
+    '{ "start": { "prLanguage": "English" } }\n',
+  );
 
   const plan = JSON.parse(s.run(["214", "--plan"]).out);
   const r = s.run(["214", "--yes"]);
@@ -1007,7 +1310,10 @@ test("with start.prLanguage the draft PR does not copy the issue's title and the
 test("start.prTitle is the draft PR's template", () => {
   const s = startSandbox();
   mkdirSync(join(s.main, ".agents"), { recursive: true });
-  writeFileSync(join(s.main, ".agents", "flow.json"), '{ "start": { "prTitle": "[#{number}] {title}" } }\n');
+  writeFileSync(
+    join(s.main, ".agents", "flow.json"),
+    '{ "start": { "prTitle": "[#{number}] {title}" } }\n',
+  );
 
   const r = s.run(["214", "--yes", "--no-launch"]);
 
@@ -1018,28 +1324,52 @@ test("start.prTitle is the draft PR's template", () => {
 test("resuming a PR whose title is not the issue's shows both and, with a yes, updates it", () => {
   const s = startSandbox();
   s.pushBranch(BRANCH, { commit: true });
-  s.pull({ number: 210, branch: BRANCH, title: "Abrir sesiones de Claude", body: "Closes #214" });
+  s.pull({
+    number: 210,
+    branch: BRANCH,
+    title: "Abrir sesiones de Claude",
+    body: "Closes #214",
+  });
 
   const dry = s.run(["214", "--dry-run"]);
   const no = s.run(["214", "--no-launch"], { input: "n\n" });
   const yes = s.run(["214", "--yes", "--no-launch"]);
 
   assert.equal(dry.status, 0, dry.err);
-  assert.match(dry.out, /PR #210, OPEN\n {14}PR title "Abrir sesiones de Claude"; expected "Avisar devoluciones a Odoo"/);
+  assert.match(
+    dry.out,
+    /PR #210, OPEN\n {14}PR title "Abrir sesiones de Claude"; expected "Avisar devoluciones a Odoo"/,
+  );
   assert.match(dry.out, /update the title of PR #210/);
   assert.equal(no.status, 1);
   assert.equal(yes.status, 0, yes.err);
-  assert.deepEqual(s.writes().map((call) => [call.method, call.path, call.body]), [
-    ["PATCH", "repos/acme/widgets/pulls/210", { title: "Avisar devoluciones a Odoo" }],
-    ["POST", "repos/acme/widgets/issues/214/assignees", { assignees: ["me"] }],
-  ]);
+  assert.deepEqual(
+    s.writes().map((call) => [call.method, call.path, call.body]),
+    [
+      [
+        "PATCH",
+        "repos/acme/widgets/pulls/210",
+        { title: "Avisar devoluciones a Odoo" },
+      ],
+      [
+        "POST",
+        "repos/acme/widgets/issues/214/assignees",
+        { assignees: ["me"] },
+      ],
+    ],
+  );
   assert.equal(s.load().pulls[0].title, "Avisar devoluciones a Odoo");
 });
 
 test("the expected PR title follows start.prTitle, and with only start.prLanguage it is not compared", () => {
   const s = startSandbox();
   s.pushBranch(BRANCH, { commit: true });
-  s.pull({ number: 210, branch: BRANCH, title: "Notify Odoo of refunds", body: "Closes #214" });
+  s.pull({
+    number: 210,
+    branch: BRANCH,
+    title: "Notify Odoo of refunds",
+    body: "Closes #214",
+  });
   mkdirSync(join(s.main, ".agents"), { recursive: true });
   const flow = join(s.main, ".agents", "flow.json");
 
@@ -1050,7 +1380,10 @@ test("the expected PR title follows start.prTitle, and with only start.prLanguag
 
   assert.equal(language.status, 0, language.err);
   assert.doesNotMatch(language.out, /PR title|update the title/);
-  assert.match(template.out, /PR title "Notify Odoo of refunds"; expected "\[#214\] Avisar devoluciones a Odoo"/);
+  assert.match(
+    template.out,
+    /PR title "Notify Odoo of refunds"; expected "\[#214\] Avisar devoluciones a Odoo"/,
+  );
 });
 
 test("a PR title GitHub refuses to change only warns", () => {
@@ -1062,20 +1395,29 @@ test("a PR title GitHub refuses to change only warns", () => {
   const r = s.run(["214", "--yes", "--no-launch"]);
 
   assert.equal(r.status, 0, r.err);
-  assert.match(r.err, /could not update the title of PR #210; edit it by hand\./);
+  assert.match(
+    r.err,
+    /could not update the title of PR #210; edit it by hand\./,
+  );
 });
 
 test("the prompt runs github-rest with the runner and version of runner.json", () => {
   const s = startSandbox();
   mkdirSync(join(s.main, ".agents"), { recursive: true });
-  writeFileSync(join(s.main, ".agents", "runner.json"), '{"runner":"node","tools":{"@ramon-sg/github-rest":"0.6.0"}}\n');
+  writeFileSync(
+    join(s.main, ".agents", "runner.json"),
+    '{"runner":"node","tools":{"@ramon-sg/github-rest":"0.6.0"}}\n',
+  );
 
   const plan = JSON.parse(s.run(["214", "--plan"]).out);
   const r = s.run(["214", "--yes"]);
 
   assert.equal(r.status, 0, r.err);
   for (const prompt of [plan.prompt, sessions(s)[0].args.at(-1)]) {
-    assert.match(prompt, /`npx --yes @ramon-sg\/github-rest@0\.6\.0 issue view 214`/);
+    assert.match(
+      prompt,
+      /`npx --yes @ramon-sg\/github-rest@0\.6\.0 issue view 214`/,
+    );
   }
 });
 
@@ -1090,17 +1432,88 @@ test("without runner.json, an entry or a valid file, the prompt points at .agent
     const r = s.run(["214", "--plan"]);
 
     assert.equal(r.status, 0, r.err);
-    assert.match(JSON.parse(r.out).prompt, /`@ramon-sg\/github-rest issue view 214`.*\(Corre @ramon-sg\/github-rest con el ejecutor y la versión de \.agents\/runner\.json\.\)/);
+    assert.match(
+      JSON.parse(r.out).prompt,
+      /`@ramon-sg\/github-rest issue view 214`.*\(Corre @ramon-sg\/github-rest con el ejecutor y la versión de \.agents\/runner\.json\.\)/,
+    );
   }
 });
 
 test("with start.prLanguage and runner.json, the title request runs pr edit with the runner", () => {
   const s = startSandbox();
   mkdirSync(join(s.main, ".agents"), { recursive: true });
-  writeFileSync(join(s.main, ".agents", "flow.json"), '{ "start": { "prLanguage": "English" } }\n');
-  writeFileSync(join(s.main, ".agents", "runner.json"), '{"tools":{"@ramon-sg/github-rest":"0.6.0"}}\n');
+  writeFileSync(
+    join(s.main, ".agents", "flow.json"),
+    '{ "start": { "prLanguage": "English" } }\n',
+  );
+  writeFileSync(
+    join(s.main, ".agents", "runner.json"),
+    '{"tools":{"@ramon-sg/github-rest":"0.6.0"}}\n',
+  );
 
   const plan = JSON.parse(s.run(["214", "--plan"]).out);
 
-  assert.match(plan.prompt, /`bun x --bun @ramon-sg\/github-rest@0\.6\.0 pr edit <pr> --title "…"`/);
+  assert.match(
+    plan.prompt,
+    /`bun x --bun @ramon-sg\/github-rest@0\.6\.0 pr edit <pr> --title "…"`/,
+  );
 });
+
+const TOPIC_BODY =
+  "Text.\n\n**Slug de rama**\n`odoo-refund-notice`\n\nTema: `connect-mac`";
+
+test("an issue of a topic opens with Remote Control, new and resumed, not in the -p call", () => {
+  const s = startSandbox();
+  s.issue(214, {
+    body: TOPIC_BODY,
+    labels: [{ name: "Topic" }, { name: "P1: urgent" }],
+  });
+
+  const first = s.run(["214", "--yes"]);
+  const [opened] = sessions(s);
+  const color = s.claudeCalls().find((call) => call.args.includes("-p"));
+  const second = s.run(["214", "--yes"]);
+  const [resumed] = sessions(s);
+
+  assert.equal(first.status, 0, first.all);
+  assert.deepEqual(opened.args.slice(0, 2), [
+    "--remote-control",
+    "connect-mac",
+  ]);
+  assert.ok(!color.args.includes("--remote-control"), color.args.join(" "));
+  assert.equal(second.status, 0, second.all);
+  assert.ok(resumed.args.includes("--resume"));
+  assert.deepEqual(resumed.args.slice(0, 2), [
+    "--remote-control",
+    "connect-mac",
+  ]);
+});
+
+for (const [why, extra] of [
+  ["without the topic label", { body: TOPIC_BODY }],
+  ["without a topic line", { labels: [{ name: "topic" }] }],
+  [
+    "with an id that is not a slug",
+    {
+      labels: [{ name: "topic" }],
+      body: TOPIC_BODY.replace("`connect-mac`", "`--dangerously`"),
+    },
+  ],
+  [
+    "with a topic of another repo",
+    {
+      labels: [{ name: "topic" }],
+      body: TOPIC_BODY.replace("`connect-mac`", "`acme/server:connect-mac`"),
+    },
+  ],
+]) {
+  test(`${why} there is no Remote Control`, () => {
+    const s = startSandbox();
+    s.issue(214, extra);
+
+    const r = s.run(["214", "--yes"]);
+
+    assert.equal(r.status, 0, r.all);
+    assert.ok(!sessions(s)[0].args.includes("--remote-control"));
+  });
+}

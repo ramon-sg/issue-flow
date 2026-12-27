@@ -14,7 +14,7 @@ export interface Block {
   mood: Mood;
   title: string;
   /** Label and value pairs, aligned in a column. */
-  rows?: [label: string, value: string][];
+  rows?: Array<[label: string, value: string]>;
   /** The command to copy, under its own label. */
   next?: { label: string; command: string };
   /** Free lines after the rows. */
@@ -34,7 +34,12 @@ const TEXT_COLUMN = 26;
 /** Indent of the text without Kuro. */
 const INDENT = 2;
 
-const MARKS: Record<Mood, string> = { ok: "[ok]", error: "[!]", question: "[?]" };
+const MARKS: Record<Mood, string> = {
+  ok: "[ok]",
+  error: "[!]",
+  question: "[?]",
+};
+
 const MOOD_COLOR: Record<Mood, number> = { ok: 32, error: 31, question: 33 };
 
 /**
@@ -56,15 +61,32 @@ function paint(text: string, code: number, on: boolean): string {
  * @returns The text, with a blank line before and after.
  * @example banner({ mood: "ok", title: "Done" }, { art: false, color: false }) // "\n  [ok] Done\n\n"
  */
-export function banner(block: Block, opts: { art: boolean; color: boolean }): string {
-  const text: string[] = [`${paint(MARKS[block.mood], MOOD_COLOR[block.mood], opts.color)} ${paint(block.title, MOOD_COLOR[block.mood], opts.color)}`];
+export function banner(
+  block: Block,
+  opts: { art: boolean; color: boolean },
+): string {
+  const text: string[] = [
+    `${paint(MARKS[block.mood], MOOD_COLOR[block.mood], opts.color)} ${paint(block.title, MOOD_COLOR[block.mood], opts.color)}`,
+  ];
+
   if (block.rows?.length) {
-    const width = Math.max(...block.rows.map(([label]) => [...label].length)) + 2;
+    const width =
+      Math.max(...block.rows.map(([label]) => Array.from(label).length)) + 2;
+
     text.push("");
-    for (const [label, value] of block.rows) text.push(label + " ".repeat(width - [...label].length) + value);
+    for (const [label, value] of block.rows) {
+      text.push(label + " ".repeat(width - Array.from(label).length) + value);
+    }
   }
+
   if (block.lines?.length) text.push("", ...block.lines);
-  if (block.next) text.push("", block.next.label, `  ${paint(block.next.command, 1, opts.color)}`);
+  if (block.next) {
+    text.push(
+      "",
+      block.next.label,
+      `  ${paint(block.next.command, 1, opts.color)}`,
+    );
+  }
 
   const out: string[] = [];
   if (opts.art) {
@@ -73,11 +95,18 @@ export function banner(block: Block, opts: { art: boolean; color: boolean }): st
     for (let row = 0; row < total; row++) {
       const left = KURO[row] ?? "";
       const right = text[row - 1];
-      out.push(right === undefined ? left : left + " ".repeat(TEXT_COLUMN - [...left].length) + right);
+      out.push(
+        right === undefined
+          ? left
+          : left + " ".repeat(TEXT_COLUMN - Array.from(left).length) + right,
+      );
     }
   } else {
-    for (const line of text) out.push(line === "" ? "" : " ".repeat(INDENT) + line);
+    for (const line of text) {
+      out.push(line === "" ? "" : " ".repeat(INDENT) + line);
+    }
   }
+
   return `\n${out.map((line) => line.trimEnd()).join("\n")}\n\n`;
 }
 
@@ -89,7 +118,12 @@ export function banner(block: Block, opts: { art: boolean; color: boolean }): st
  * @param stream - The stream, stdout by default.
  * @example show(out, { mood: "ok", title: "Done" }, config)
  */
-export function show(out: Output, block: Block, config: FlowConfig | null, stream: "stdout" | "stderr" = "stdout"): void {
+export function show(
+  out: Output,
+  block: Block,
+  config: FlowConfig | null,
+  stream: "stdout" | "stderr" = "stdout",
+): void {
   out[stream](banner(block, blockOpts(out, stream, config)));
 }
 
@@ -101,7 +135,15 @@ export function show(out: Output, block: Block, config: FlowConfig | null, strea
  * @returns Whether to draw Kuro and whether to color.
  * @example blockOpts(out, "stdout", null) // { art: true, color: true } on a terminal
  */
-export function blockOpts(out: Output, stream: "stdout" | "stderr", config: FlowConfig | null): { art: boolean; color: boolean } {
+export function blockOpts(
+  out: Output,
+  stream: "stdout" | "stderr",
+  config: FlowConfig | null,
+): { art: boolean; color: boolean } {
   const terminal = out.terminal[stream];
-  return { art: terminal && config?.art !== false, color: terminal && !process.env.NO_COLOR };
+
+  return {
+    art: terminal && config?.art !== false,
+    color: terminal && !process.env.NO_COLOR,
+  };
 }

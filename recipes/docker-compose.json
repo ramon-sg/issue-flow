@@ -22,9 +22,7 @@
         }
       ],
       "ports": true,
-      "dockerProjects": [
-        "{project}"
-      ]
+      "dockerProjects": ["{project}"]
     }
   }
 }

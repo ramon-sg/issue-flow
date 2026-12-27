@@ -8,7 +8,12 @@ import { spawnSync } from "node:child_process";
 import { confirm } from "./ask.js";
 import { show } from "./banner.js";
 import type { FlowConfig } from "./config.js";
-import { git, type GitResult, lacksCredentials } from "./git.js";
+import {
+  git,
+  type GitResult,
+  lacksCredentials,
+  whileRefLocked,
+} from "./git.js";
 import type { Output } from "./output.js";
 
 /** The command that gives git gh's session. */
@@ -21,20 +26,52 @@ export const SETUP_GIT = "gh auth setup-git";
  * @param config - The repo's config, or null without one.
  * @returns True if it ran and worked, so the git command can be tried again.
  */
-async function offerSetup(out: Output, config: FlowConfig | null): Promise<boolean> {
+async function offerSetup(
+  out: Output,
+  config: FlowConfig | null,
+): Promise<boolean> {
   const t = out.t.credentials;
-  show(out, { mood: "error", title: t.title, lines: t.why, next: { label: t.fixLabel, command: SETUP_GIT } }, config, "stderr");
+  show(
+    out,
+    {
+      mood: "error",
+      title: t.title,
+      lines: t.why,
+      next: { label: t.fixLabel, command: SETUP_GIT },
+    },
+    config,
+    "stderr",
+  );
   if (!out.interactive || !(await confirm(out, t.runNow))) return false;
   const run = spawnSync("gh", ["auth", "setup-git"], { stdio: "inherit" });
   if (run.error !== undefined) {
-    show(out, { mood: "error", title: t.noGh, lines: [t.installGh] }, config, "stderr");
+    show(
+      out,
+      { mood: "error", title: t.noGh, lines: [t.installGh] },
+      config,
+      "stderr",
+    );
+
     return false;
   }
+
   if (run.status !== 0) {
-    show(out, { mood: "error", title: t.failed, next: { label: t.loginLabel, command: "gh auth login" } }, config, "stderr");
+    show(
+      out,
+      {
+        mood: "error",
+        title: t.failed,
+        next: { label: t.loginLabel, command: "gh auth login" },
+      },
+      config,
+      "stderr",
+    );
+
     return false;
   }
+
   show(out, { mood: "ok", title: t.done }, config, "stderr");
+
   return true;
 }
 
@@ -42,6 +79,7 @@ async function offerSetup(out: Output, config: FlowConfig | null): Promise<boole
  * Runs a git command that talks to origin. If it fails for lack of credentials, it explains
  * why with Kuro, offers to set them up and, if that worked, runs it once more. A failure
  * already explained comes back with an empty `err`, so the caller does not say it again.
+ * While another process holds the lock of a ref, it is repeated (see `whileRefLocked`).
  * @param out - Where to write and ask.
  * @param config - The repo's config, or null without one.
  * @param cwd - Where to run git.
@@ -49,9 +87,20 @@ async function offerSetup(out: Output, config: FlowConfig | null): Promise<boole
  * @returns The result.
  * @example await fromOrigin(out, config, root, ["fetch", "-q", "origin"])
  */
-export async function fromOrigin(out: Output, config: FlowConfig | null, cwd: string, args: string[]): Promise<GitResult> {
-  const result = git(cwd, args);
+export async function fromOrigin(
+  out: Output,
+  config: FlowConfig | null,
+  cwd: string,
+  args: string[],
+): Promise<GitResult> {
+  /**
+   * Runs the command once.
+   * @returns What it gave.
+   */
+  const run = (): GitResult => git(cwd, args);
+  const result = await whileRefLocked(run);
   if (result.ok || !lacksCredentials(result)) return result;
-  if (await offerSetup(out, config)) return git(cwd, args);
+  if (await offerSetup(out, config)) return whileRefLocked(run);
+
   return { ...result, err: "" };
 }

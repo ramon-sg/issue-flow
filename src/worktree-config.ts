@@ -33,9 +33,14 @@ export interface WorktreesConfig {
 
 /**
  * The ports with `"ports": true`: 1000 blocks of 10 from 20000, far from the usual ones
- * (3000, 9000), from Docker's ephemeral ones (from 32768) and the same as Abastio's.
+ * (3000, 9000), from Docker's ephemeral ones (from 32768) and the same as older
+ * repos already use.
  */
-export const DEFAULT_PORTS: PortsConfig = { start: 20000, blockSize: 10, blocks: 1000 };
+export const DEFAULT_PORTS: PortsConfig = {
+  start: 20000,
+  blockSize: 10,
+  blocks: 1000,
+};
 
 /** The first port a block can use: below it, ports need root. */
 const MIN_PORT = 1024;
@@ -59,7 +64,10 @@ const PROJECT = /^[a-z0-9][a-z0-9_-]*$/;
  */
 function flag(value: unknown, where: string, t: Messages): boolean {
   if (value === undefined) return false;
-  if (typeof value !== "boolean") throw configError(t.config.mustBeBoolean(where));
+  if (typeof value !== "boolean") {
+    throw configError(t.config.mustBeBoolean(where));
+  }
+
   return value;
 }
 
@@ -73,22 +81,41 @@ function flag(value: unknown, where: string, t: Messages): boolean {
  * @returns The steps.
  * @throws ConfigError if a step is invalid or two share a name.
  */
-function steps(value: unknown, where: string, teardown: boolean, t: Messages): Step[] {
+function steps(
+  value: unknown,
+  where: string,
+  teardown: boolean,
+  t: Messages,
+): Step[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw configError(t.config.stepsList(where));
   const names = new Set<string>();
+
   return value.map((raw: unknown, index) => {
     const at = `${where}[${index}]`;
     if (!isObject(raw)) throw configError(t.config.stepObject(at));
-    onlyKeys(raw, teardown ? ["name", "run"] : ["name", "run", "trusted", "once"], at, t);
+    onlyKeys(
+      raw,
+      teardown ? ["name", "run"] : ["name", "run", "trusted", "once"],
+      at,
+      t,
+    );
     const name = text(raw.name, `${at}.name`, null, t);
-    if (name === null || !STEP_NAME.test(name))
+    if (name === null || !STEP_NAME.test(name)) {
       throw configError(t.config.stepName(at));
+    }
+
     if (names.has(name)) throw configError(t.config.stepTwice(where, name));
     names.add(name);
     const run = text(raw.run, `${at}.run`, null, t);
     if (run === null) throw configError(t.config.nonEmptyString(`${at}.run`));
-    return { name, run, trusted: flag(raw.trusted, `${at}.trusted`, t), once: flag(raw.once, `${at}.once`, t) };
+
+    return {
+      name,
+      run,
+      trusted: flag(raw.trusted, `${at}.trusted`, t),
+      once: flag(raw.once, `${at}.once`, t),
+    };
   });
 }
 
@@ -102,8 +129,10 @@ function steps(value: unknown, where: string, teardown: boolean, t: Messages): S
  */
 function count(value: unknown, key: keyof PortsConfig, t: Messages): number {
   if (value === undefined) return DEFAULT_PORTS[key];
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1)
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
     throw configError(t.config.portCount(key));
+  }
+
   return value;
 }
 
@@ -120,10 +149,20 @@ function ports(value: unknown, t: Messages): PortsConfig | null {
   if (value === true) return DEFAULT_PORTS;
   if (!isObject(value)) throw configError(t.config.portsShape);
   onlyKeys(value, ["start", "blockSize", "blocks"], "worktrees.ports", t);
-  const range = { start: count(value.start, "start", t), blockSize: count(value.blockSize, "blockSize", t), blocks: count(value.blocks, "blocks", t) };
+  const range = {
+    start: count(value.start, "start", t),
+    blockSize: count(value.blockSize, "blockSize", t),
+    blocks: count(value.blocks, "blocks", t),
+  };
+
   if (range.blocks % 2 !== 0) throw configError(t.config.portsEven);
-  if (range.start < MIN_PORT || range.start + range.blockSize * range.blocks > PORT_LIMIT)
+  if (
+    range.start < MIN_PORT ||
+    range.start + range.blockSize * range.blocks > PORT_LIMIT
+  ) {
     throw configError(t.config.portsRange(MIN_PORT, PORT_LIMIT - 1));
+  }
+
   return range;
 }
 
@@ -137,9 +176,12 @@ function ports(value: unknown, t: Messages): PortsConfig | null {
  */
 function dockerProjects(value: unknown, t: Messages): string[] {
   if (value === undefined) return [];
-  const valid = Array.isArray(value) && value.every((item) => typeof item === "string" && PROJECT.test(item));
-  if (!valid)
-    throw configError(t.config.dockerProjects);
+  const valid =
+    Array.isArray(value) &&
+    value.every((item) => typeof item === "string" && PROJECT.test(item));
+
+  if (!valid) throw configError(t.config.dockerProjects);
+
   return value as string[];
 }
 
@@ -152,10 +194,20 @@ function dockerProjects(value: unknown, t: Messages): string[] {
  * @throws ConfigError if something is invalid.
  * @example worktreesSection({ ports: true }, defaults).ports // { start: 20000, blockSize: 10, blocks: 1000 }
  */
-export function worktreesSection(value: unknown, fallback: WorktreesConfig, t: Messages = messages("en")): WorktreesConfig {
+export function worktreesSection(
+  value: unknown,
+  fallback: WorktreesConfig,
+  t: Messages = messages("en"),
+): WorktreesConfig {
   if (value === undefined) return fallback;
   if (!isObject(value)) throw configError(t.config.mustBeObject("worktrees"));
-  onlyKeys(value, ["dir", "setup", "teardown", "ports", "dockerProjects"], "worktrees", t);
+  onlyKeys(
+    value,
+    ["dir", "setup", "teardown", "ports", "dockerProjects"],
+    "worktrees",
+    t,
+  );
+
   return {
     dir: text(value.dir, "worktrees.dir", fallback.dir, t),
     setup: steps(value.setup, "worktrees.setup", false, t),

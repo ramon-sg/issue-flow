@@ -46,8 +46,14 @@ export function onlyKeys(
 ): void {
   for (const key of Object.keys(value)) {
     if (key === "$schema" && where === "") continue;
-    if (!known.includes(key))
-      throw configError(t.config.unknownKey(where === "" ? key : `${where}.${key}`, known.join(", ")));
+    if (!known.includes(key)) {
+      throw configError(
+        t.config.unknownKey(
+          where === "" ? key : `${where}.${key}`,
+          known.join(", "),
+        ),
+      );
+    }
   }
 }
 
@@ -67,7 +73,9 @@ export function text<T extends string | null>(
   t: Messages,
 ): string | T {
   if (value === undefined) return fallback;
-  if (typeof value !== "string" || value.trim() === "")
+  if (typeof value !== "string" || value.trim() === "") {
     throw configError(t.config.nonEmptyString(where));
+  }
+
   return value;
 }

@@ -35,19 +35,31 @@ export function issue(number, extra = {}) {
 }
 
 function wrapper(dir, name, script) {
-  writeFileSync(join(dir, name), `#!/bin/sh\nexec node "${join(HERE, script)}" "$@"\n`);
+  writeFileSync(
+    join(dir, name),
+    `#!/bin/sh\nexec node "${join(HERE, script)}" "$@"\n`,
+  );
   chmodSync(join(dir, name), 0o755);
 }
 
 function which(command) {
-  return execFileSync("sh", ["-c", `command -v ${command}`], { encoding: "utf8" }).trim();
+  return execFileSync("sh", ["-c", `command -v ${command}`], {
+    encoding: "utf8",
+  }).trim();
 }
 
 export function sandbox() {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), "issue-flow-")));
   const repo = join(tmp, "repo");
   execFileSync("git", ["init", "-q", "-b", "main", repo]);
-  execFileSync("git", ["-C", repo, "remote", "add", "origin", "https://github.com/acme/widgets.git"]);
+  execFileSync("git", [
+    "-C",
+    repo,
+    "remote",
+    "add",
+    "origin",
+    "https://github.com/acme/widgets.git",
+  ]);
   const bin = join(tmp, "bin");
   const noClaude = join(tmp, "bin-no-claude");
   for (const dir of [bin, noClaude]) {
@@ -65,7 +77,10 @@ export function sandbox() {
   };
   const lines = (file) =>
     existsSync(file)
-      ? readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line))
+      ? readFileSync(file, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line))
       : [];
   return {
     tmp,
@@ -94,7 +109,9 @@ export function sandbox() {
         FAKE_GH_LOG: files.gh,
         FAKE_CLAUDE_LOG: files.claude,
         ...(claude === undefined ? {} : { FAKE_CLAUDE_OUTPUT: claude }),
-        ...(claudeExit === undefined ? {} : { FAKE_CLAUDE_EXIT: String(claudeExit) }),
+        ...(claudeExit === undefined
+          ? {}
+          : { FAKE_CLAUDE_EXIT: String(claudeExit) }),
         ...env,
       };
     },
@@ -103,14 +120,22 @@ export function sandbox() {
     // drops what was typed before the question.
     runTty(args, answer, options = {}) {
       const mark = options.mark ?? "[y/N]";
-      const env = { ...this.env(options), PATH: `${options.withoutClaude ? noClaude : bin}:/usr/bin:/bin` };
+      const env = {
+        ...this.env(options),
+        PATH: `${options.withoutClaude ? noClaude : bin}:/usr/bin:/bin`,
+      };
       // NOTE: `script` needs a real pipe as stdin (Node gives a socket), hence `cat |`.
-      const run = process.platform === "darwin"
-        ? 'cat | exec script -q /dev/null "$@"'
-        : 'cat | exec script -qec "$(printf "%q " "$@")" /dev/null';
+      const run =
+        process.platform === "darwin"
+          ? 'cat | exec script -q /dev/null "$@"'
+          : 'cat | exec script -qec "$(printf "%q " "$@")" /dev/null';
       const shell = process.platform === "darwin" ? "sh" : "bash";
       return new Promise((resolve, reject) => {
-        const child = spawn(shell, ["-c", run, shell, process.execPath, CLI, ...args], { cwd: repo, env });
+        const child = spawn(
+          shell,
+          ["-c", run, shell, process.execPath, CLI, ...args],
+          { cwd: repo, env },
+        );
         let out = "";
         let typed = false;
         const timer = setTimeout(() => child.kill(), 20_000);

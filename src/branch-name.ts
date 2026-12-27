@@ -2,7 +2,7 @@
  * @file Branch names of issues, with no git, GitHub nor Claude: read the "Slug de rama"
  * block (or the older "Rama sugerida" one, with the whole branch), check that a name fits
  * the issue, find the issue's type, make a slug from the title and render the repo's
- * template. Ported from Abastio's `scripts/lib/issue.sh` and `scripts/lib/project.sh`.
+ * template.
  */
 import type { TypeRules } from "./config.js";
 
@@ -18,8 +18,8 @@ export const SLUG_HEADING = "**Slug de rama";
 export const SLUG_BLOCK_TITLE = "**Slug de rama**";
 
 /**
- * Start of the older block, with the whole branch (`fix/42-cart`), that Abastio and Clean
- * Queen issues still have. It is read, never written.
+ * Start of the older block, with the whole branch (`fix/42-cart`), that issues in the older
+ * format still have. It is read, never written.
  */
 export const BRANCH_HEADING = "**Rama sugerida";
 
@@ -55,12 +55,13 @@ export const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
  * @returns The text, or null if the heading is missing or has no backticks.
  */
 function blockValue(body: string, heading: string): string | null {
-  const lines = body.replace(/\r/g, "").split("\n");
+  const lines = body.replaceAll("\r", "").split("\n");
   const start = lines.findIndex((line) => line.startsWith(heading));
   if (start === -1) return null;
-  const sameLine = BACKTICKS.exec(lines[start] as string);
-  if (sameLine) return sameLine[1] as string;
+  const sameLine = BACKTICKS.exec(lines[start]);
+  if (sameLine) return sameLine[1];
   const next = lines.slice(start + 1).find((line) => line.trim() !== "");
+
   return next === undefined ? null : (BACKTICKS.exec(next)?.[1] ?? null);
 }
 
@@ -102,7 +103,9 @@ export function hasBranchBlock(body: string): boolean {
  * @example isSlug("cart-total") // true
  */
 export function isSlug(value: unknown): value is string {
-  return typeof value === "string" && value.length <= SLUG_MAX && SLUG.test(value);
+  return (
+    typeof value === "string" && value.length <= SLUG_MAX && SLUG.test(value)
+  );
 }
 
 /**
@@ -114,9 +117,15 @@ export function isSlug(value: unknown): value is string {
  * @returns The reason, or null if it fits.
  * @example branchProblem("feat/21-x", 214) // "the suggested branch \"feat/21-x\" is not <prefix>/214-<slug>"
  */
-export function branchProblem(branch: string | null, number: number): string | null {
+export function branchProblem(
+  branch: string | null,
+  number: number,
+): string | null {
   if (branch === null) return 'the issue has no "Rama sugerida" block';
-  const fits = new RegExp(`^([a-z0-9][a-z0-9._-]*/)*${number}-[a-z0-9][a-z0-9._-]*$`);
+  const fits = new RegExp(
+    `^([a-z0-9][a-z0-9._-]*/)*${number}-[a-z0-9][a-z0-9._-]*$`,
+  );
+
   return fits.test(branch) && !branch.includes("..")
     ? null
     : `the suggested branch "${branch}" is not <prefix>/${number}-<slug>`;
@@ -136,11 +145,15 @@ export function branchType(
   labels: string[],
   title: string,
 ): string | null {
-  for (const [label, type] of Object.entries(types.labels))
+  for (const [label, type] of Object.entries(types.labels)) {
     if (labels.includes(label)) return type;
+  }
+
   const lower = title.toLowerCase();
-  for (const [prefix, type] of Object.entries(types.titlePrefixes))
+  for (const [prefix, type] of Object.entries(types.titlePrefixes)) {
     if (lower.startsWith(prefix.toLowerCase())) return type;
+  }
+
   return null;
 }
 
@@ -171,6 +184,7 @@ function cutSlug(words: string[]): string {
     if (next.length > SLUG_MAX) break;
     out = next;
   }
+
   return out === "" ? (words[0] ?? "").slice(0, SLUG_MAX) : out;
 }
 
@@ -186,16 +200,19 @@ function cutSlug(words: string[]): string {
 export function titleSlug(title: string, prefixes: string[] = []): string {
   let text = title
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replaceAll(/[̀-ͯ]/g, "")
     .toLowerCase()
     .replace(PHASE_TAG, "")
     .trim();
+
   for (const prefix of [...prefixes, ...COMMON_PREFIXES]) {
     if (!text.startsWith(prefix.toLowerCase())) continue;
     text = text.slice(prefix.length).trim();
     break;
   }
+
   const words = text.split(/[^a-z0-9]+/).filter((word) => word !== "");
+
   return cutSlug(words) || "issue";
 }
 
@@ -219,11 +236,13 @@ export function renderBranch(
     .replaceAll("{type}", type ?? "")
     .replaceAll("{number}", String(number))
     .replaceAll("{slug}", slug);
+
   if (type !== null) return out;
+
   return out
-    .replace(/\/+/g, "/")
-    .replace(/-+/g, "-")
-    .replace(/(\/-|-\/)/g, "/")
+    .replaceAll(/\/+/g, "/")
+    .replaceAll(/-+/g, "-")
+    .replaceAll(/(\/-|-\/)/g, "/")
     .replace(/^[/-]+/, "")
     .replace(/[/-]+$/, "");
 }
@@ -248,5 +267,6 @@ export function withSlugBlock(body: string, slug: string): string {
   const header = blank === null ? body : body.slice(0, blank.index);
   if (header.includes("```")) return `${block}\n\n${body}`;
   if (blank === null) return `${body.trimEnd()}\n\n${block}`;
+
   return `${header}\n\n${block}${body.slice(blank.index)}`;
 }
