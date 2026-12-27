@@ -255,6 +255,10 @@ test("a package the repo's code uses stays, for doctor and for apply", () => {
   for (const [file, code] of [
     ["a.ts", 'import { getPr } from "@ramon-sg/github-rest";\n'],
     ["a.mjs", 'join(root, "node_modules", "@ramon-sg", "github-rest", "x");\n'],
+    [
+      "b.mjs",
+      'join(\n  "node_modules",\n  "@ramon-sg",\n  "github-rest",\n);\n',
+    ],
   ]) {
     const s = setUp();
     const pkg = readRepoJson(s, "package.json");
