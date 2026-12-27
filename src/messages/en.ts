@@ -854,7 +854,13 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       noHook: (path: string): string =>
         `there is no pre-push hook (${path}) and none is created: \`pr mark ready\` and CI still check.`,
       keptLeaves: (path: string, line: string): string =>
-        `${path}: ends with exit or exec, left as it is: add this line before it: "${line}".`,
+        `${path}: may leave before its end (exit or exec), left as it is: wherever it leaves, add this line before it: "${line}".`,
+      keptUnfinished: (path: string, line: string): string =>
+        `${path}: ends in the middle of a command (a "\\" or an unclosed heredoc), left as it is: add this line before that command: "${line}".`,
+      keptCrlf: (path: string): string =>
+        `${path}: has Windows line endings (CRLF), left as it is: convert it to LF and run topics setup again.`,
+      notExecutable: (path: string): string =>
+        `${path}: not executable, so git ignores it: make it so (chmod +x).`,
       keptShell: (path: string, line: string): string =>
         `${path}: not a sh script, left as it is: make it run "${line}" and fail when that does.`,
       noRunner: (apply: string): string =>

@@ -948,7 +948,13 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       noHook: (path: string): string =>
         `no hay un hook pre-push (${path}) y no se crea ninguno: quedan \`pr mark ready\` y la CI.`,
       keptLeaves: (path: string, line: string): string =>
-        `${path}: termina con exit o exec y no se toca: agrega antes la línea «${line}».`,
+        `${path}: puede salir antes de su final (exit o exec) y no se toca: donde salga, agrega antes la línea «${line}».`,
+      keptUnfinished: (path: string, line: string): string =>
+        `${path}: termina a la mitad de un comando (una «\\» o un heredoc sin cerrar) y no se toca: agrega antes de ese comando la línea «${line}».`,
+      keptCrlf: (path: string): string =>
+        `${path}: tiene finales de línea de Windows (CRLF) y no se toca: pásalo a LF y corre topics setup otra vez.`,
+      notExecutable: (path: string): string =>
+        `${path}: no es ejecutable y git lo ignora: dale el permiso (chmod +x).`,
       keptShell: (path: string, line: string): string =>
         `${path}: no es un script de sh y no se toca: haz que corra «${line}» y falle si ella falla.`,
       noRunner: (apply: string): string =>

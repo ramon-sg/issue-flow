@@ -237,7 +237,7 @@ Con el ejecutor y la versión de `.agents/runner.json` (sin él, corre antes `ap
 | `.github/workflows/topics.yml` | El paso de «En la CI»; con Node usa `setup-node` y `npx --yes`                       | Se deja, y lo dice si no corre el chequeo |
 | El `pre-push` del repo         | Una línea al final, que revisa la rama actual con `topics check --committed`         | Se agrega una sola vez                    |
 
-El `pre-push` es el de `core.hooksPath` si está dentro del repo; si no, `.husky/pre-push` (también con husky 9, que apunta git a `.husky/_`). No crea ningún hook: sin él quedan `pr mark ready` y la CI. Un hook que termina con `exit` o `exec`, o que no es de `sh`, no se toca y se dice qué línea agregar. La línea empieza con `[ $? -eq 0 ] || exit 1;` para que el fallo del último comando siga frenando el push. No sobrescribe nada, rechaza enlaces simbólicos y sale con 1 si no puede. `--json` da `{ changes, kept, written }`, en inglés.
+El `pre-push` es el de `core.hooksPath` si está dentro del repo; si no, `.husky/pre-push` (también con husky 9, que apunta git a `.husky/_`). No crea ningún hook: sin él quedan `pr mark ready` y la CI. Un hook que puede salir antes de su final (un `exec` que corre un comando, o un `exit` cuyo estado no es un número de 1 a 255), que termina a la mitad de un comando, que no es de `sh` o que tiene finales de línea CRLF no se toca, y se dice qué hacer. También avisa si git va a ignorar el hook porque no es ejecutable. La línea empieza con `[ $? -eq 0 ] || exit 1;` para que el fallo del último comando siga frenando el push. No sobrescribe nada, rechaza enlaces simbólicos y sale con 1 si no puede. `--json` da `{ changes, kept, written }`, en inglés.
 
 ### Un grupo de ejemplo
 

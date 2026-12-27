@@ -12,14 +12,16 @@ import { emitJson, type Output, warn } from "../output.js";
 import { applyCommand, readRunnerFile } from "../runner-file.js";
 import { ownVersions, PACKAGE, SetupError } from "../setup-files.js";
 import {
+  adviceLine,
   hookCommand,
   hookLine,
   hookObstacle,
-  hookPath,
+  isIgnored,
   linkIn,
   OUR_LINE,
   readOptional,
   README_PATH,
+  repoHook,
   topicsReadme,
   WORKFLOW_PATH,
   workflowText,
@@ -107,8 +109,12 @@ function planHook(
   const obstacle = hookObstacle(text);
   if (obstacle === "shell") {
     plan.kept.push(setup.keptShell(path, command));
+  } else if (obstacle === "crlf") {
+    plan.kept.push(setup.keptCrlf(path));
   } else if (obstacle === "leaves") {
-    plan.kept.push(setup.keptLeaves(path, `${command} || exit 1`));
+    plan.kept.push(setup.keptLeaves(path, adviceLine(command)));
+  } else if (obstacle === "unfinished") {
+    plan.kept.push(setup.keptUnfinished(path, adviceLine(command)));
   } else {
     const start = text === "" || text.endsWith("\n") ? "" : "\n";
     plan.changes.push(setup.appended(path));
@@ -127,10 +133,10 @@ function planHook(
  */
 function planSetup(root: string, t: Messages): Plan {
   const { runner, version } = pinned(root, t);
-  const hook = hookPath(root);
+  const hook = repoHook(root);
   const { setup } = t.topics;
 
-  for (const path of [README_PATH, WORKFLOW_PATH, hook]) {
+  for (const path of [README_PATH, WORKFLOW_PATH, hook.path]) {
     const link = linkIn(root, path);
     if (link !== null) throw new SetupError(setup.link(link));
   }
@@ -155,9 +161,11 @@ function planSetup(root: string, t: Messages): Plan {
   planHook(
     plan,
     root,
-    { path: hook, command: hookCommand(runner, version) },
+    { path: hook.path, command: hookCommand(runner, version) },
     t,
   );
+
+  if (isIgnored(root, hook)) plan.kept.push(setup.notExecutable(hook.path));
 
   return plan;
 }

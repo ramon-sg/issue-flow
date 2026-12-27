@@ -19,7 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { topicsPinned } from "../dist/topics/setup-files.js";
+import { hookObstacle, topicsPinned } from "../dist/topics/setup-files.js";
 import { startSandbox } from "./start-helpers.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -28,6 +28,7 @@ const VERSION = "0.7.0";
 const BUN = `bun x --bun @ramon-sg/issue-flow@${VERSION} topics check --committed`;
 const NPX = `npx --yes @ramon-sg/issue-flow@${VERSION} topics check --committed`;
 const LINE = `[ $? -eq 0 ] || exit 1; ${BUN}`;
+const ADVICE = `s=$?; ${BUN} || exit 1; (exit $s)`;
 const README = "docs/topics/README.md";
 const WORKFLOW = ".github/workflows/topics.yml";
 const HUSKY = ".husky/pre-push";
@@ -123,6 +124,17 @@ function sandbox(context, { runner = "bun", tools } = {}) {
           encoding: "utf8",
         },
       );
+      return { status: r.status, ran: readFileSync(log, "utf8") };
+    },
+    // Runs a hook with sh, giving what it ran of the fakes.
+    sh(path = HUSKY, extra = {}, flags = []) {
+      writeFileSync(log, "");
+      const r = spawnSync("sh", [...flags, path], {
+        cwd: repo,
+        env: { ...env, ...extra },
+        input: "",
+        encoding: "utf8",
+      });
       return { status: r.status, ran: readFileSync(log, "utf8") };
     },
     status: () => git("status", "--porcelain", "--untracked-files=all"),
@@ -311,7 +323,7 @@ describe("what it leaves as it is", () => {
       const { kept } = s.run(["--json"]).json();
 
       assert.equal(read(s.repo, HUSKY), text);
-      assert.ok(kept.join("\n").includes(`${BUN} || exit 1`), kept.join("\n"));
+      assert.ok(kept.join("\n").includes(ADVICE), kept.join("\n"));
     });
   }
 
@@ -332,6 +344,157 @@ describe("what it leaves as it is", () => {
     assert.equal(read(s.repo, HUSKY), text);
     assert.ok(kept.join("\n").includes(BUN));
   });
+});
+
+const LFS = `#!/bin/sh
+command -v git-lfs >/dev/null 2>&1 || { printf >&2 "\\n%s\\n\\n" "This repository needs Git LFS but it was not found on your path."; exit 2; }
+git lfs pre-push "$@"
+`;
+
+// Hooks whose end is reached: they get the line.
+const REACHED = {
+  "a command that exits 1 on failure": "true || exit 1\n",
+  "an exit 1 inside an if": "if false; then\n  exit 1\nfi\n",
+  "a one-line if with exit 1": "if false; then exit 1; fi\n",
+  "the hook of git-lfs": LFS,
+  "exit 255": "false && exit 255\ntrue\n",
+  "an exec that only redirects": "exec 1>&2\necho hi\n",
+  "an exec that reads from a file": "exec < /dev/null\necho hi\n",
+  "an exec with two redirections": 'exec >"out.log" 2>&1; echo hi\n',
+  "exit and exec in comments": "# exit 0\n  # exec other\necho hi\n",
+  "a comment that ends in a backslash": "# one \\\necho hi\n",
+  "an option with exit in its name": "git diff --exit-code\n",
+  "a closed heredoc": "cat <<EOF >/dev/null\ntext\nEOF\necho hi\n",
+  "a closed indented heredoc": "cat <<-'END' >/dev/null\n\ttext\n\tEND\n",
+};
+
+// Hooks that may leave before their end, or whose end is inside another command.
+const LEFT = {
+  leaves: {
+    "a one-line if with exit 0": "if true; then exit 0; else exit 1; fi\n",
+    "exit 0 inside an if": "if true; then\n  exit 0\nfi\n",
+    "exit 0 inside braces": "{ echo hi; exit 0; }\n",
+    "exit 0 after &&": "echo hi && exit 0\n",
+    "exit 0 inside a case": 'case "x" in x) exit 0;; esac\n',
+    "exit 0 with code after it": "exit 0\necho never\n",
+    "exit 0 after a comment with a backslash": "# one \\\nexit 0\n",
+    "a bare exit": "false || exit\n",
+    "exit with a variable": "exit $x\n",
+    "exit with the last status": 'exit "$?"\n',
+    "exit 256, which is 0": "exit 256\n",
+    "an exit that only redirects": "exit 1>&2\n",
+    "a trap that exits 0": "trap 'exit 0' INT\necho hi\n",
+    "an exit split in two lines": "ex\\\nit 0\n",
+    exec: 'exec other "$@"\n',
+    "exec after &&": "true && exec other\n",
+    "exec after a redirection": "exec 2>&1 other\n",
+    "a redirection, then exec": "exec 1>&2\nexec other\n",
+  },
+  unfinished: {
+    "an unclosed heredoc": "cat <<EOF\ntext\n",
+    "a last line that goes on": "echo hi \\\n",
+  },
+  crlf: {
+    "Windows line endings": "#!/bin/sh\r\necho hi\r\n",
+    "Windows line endings and exit 0": "exit 0\r\n",
+  },
+};
+
+describe("whether the end of a hook is reached", () => {
+  for (const [name, text] of Object.entries(REACHED)) {
+    test(`${name}: it gets the line, and the line runs`, (context) => {
+      const s = sandbox(context);
+      write(s.repo, HUSKY, text);
+      write(s.tmp, "bin/git-lfs", "#!/bin/sh\nexit 0\n", 0o755);
+      assert.equal(hookObstacle(text), null);
+      s.run();
+
+      assert.equal(read(s.repo, HUSKY), `${text}${LINE}\n`);
+      assert.match(s.sh().ran, /topics check --committed\n$/);
+    });
+  }
+
+  for (const [reason, hooks] of Object.entries(LEFT)) {
+    for (const [name, text] of Object.entries(hooks)) {
+      test(`${name}: left alone as ${reason}`, () => {
+        assert.equal(hookObstacle(text), reason);
+      });
+    }
+  }
+
+  test("a redirection from the terminal is not a command", () => {
+    assert.equal(hookObstacle("exec < /dev/tty\n"), null);
+  });
+
+  test("kept says why each one is left, and the hook stays", (context) => {
+    for (const [reason, said] of [
+      ["leaves", /may leave before its end/],
+      ["unfinished", /ends in the middle of a command/],
+      ["crlf", /CRLF/],
+    ]) {
+      const s = sandbox(context);
+      const [text] = Object.values(LEFT[reason]);
+      write(s.repo, HUSKY, text);
+      const { kept } = s.run(["--json"]).json();
+
+      assert.equal(read(s.repo, HUSKY), text);
+      assert.match(kept.join("\n"), said);
+    }
+  });
+
+  test("the advice keeps the status of an `exit $?` and runs the check", (context) => {
+    const s = sandbox(context);
+    write(s.repo, HUSKY, 'test "$PREV" = 0\nexit $?\n');
+    const { kept } = s.run(["--json"]).json();
+    const [, line] = /add this line before it: "(.*)"\.$/m.exec(
+      kept.join("\n"),
+    );
+    write(s.repo, HUSKY, `test "$PREV" = 0\n${line}\nexit $?\n`);
+    const run = (PREV, FAILS) => s.sh(HUSKY, { PREV, FAILS });
+
+    assert.notEqual(run("1", "0").status, 0);
+    assert.notEqual(run("0", "1").status, 0);
+    assert.equal(run("0", "0").status, 0);
+    assert.match(run("0", "0").ran, /topics check --committed\n$/);
+    assert.equal(s.sh(HUSKY, { PREV: "0" }, ["-e"]).status, 0);
+    assert.deepEqual(s.run(["--json"]).json().kept, []);
+  });
+});
+
+describe("a hook git would ignore", () => {
+  for (const path of ["hooks/pre-push", HUSKY]) {
+    test(`${path} of core.hooksPath without the executable bit is said in kept`, (context) => {
+      const s = sandbox(context);
+      write(s.repo, path, HOOK, 0o644);
+      s.git("config", "core.hooksPath", dirname(path));
+      const first = s.run(["--json"]).json().kept;
+      const again = s.run(["--json"]).json().kept;
+
+      assert.match(first.join("\n"), /not executable/);
+      assert.deepEqual(again, first);
+    });
+  }
+
+  test("husky 9 runs its hook without the bit: nothing is said", (context) => {
+    for (const hooksPath of [".husky/_", null]) {
+      const s = sandbox(context);
+      write(s.repo, HUSKY, HOOK, 0o644);
+      if (hooksPath !== null) s.git("config", "core.hooksPath", hooksPath);
+
+      assert.deepEqual(s.run(["--json"]).json().kept, []);
+    }
+  });
+});
+
+test("a husky inside a folder: its hook, not the generated one", (context) => {
+  const s = sandbox(context);
+  write(s.repo, "frontend/.husky/pre-push", HOOK);
+  write(s.repo, "frontend/.husky/_/pre-push", HOOK, 0o755);
+  s.git("config", "core.hooksPath", "frontend/.husky/_");
+  s.run();
+
+  assert.equal(read(s.repo, "frontend/.husky/pre-push"), `${HOOK}${LINE}\n`);
+  assert.equal(read(s.repo, "frontend/.husky/_/pre-push"), HOOK);
 });
 
 describe("how it runs", () => {
@@ -374,13 +537,50 @@ describe("how it runs", () => {
     );
   });
 
+  test("a version that is not exact in runner.json writes nothing", (context) => {
+    const s = sandbox(context, {
+      tools: { "@ramon-sg/issue-flow": "^0.7.0; rm -rf ." },
+    });
+    const result = s.run();
+
+    assert.equal(result.status, 1);
+    assert.match(result.err, /runner\.json/);
+    assert.ok(!existsSync(join(s.repo, "docs")));
+  });
+
+  test("a second run after the version changed leaves what is there", (context) => {
+    const s = sandbox(context);
+    write(s.repo, HUSKY, HOOK);
+    s.run();
+    const files = [README, WORKFLOW, HUSKY];
+    const before = files.map((file) => read(s.repo, file));
+    write(
+      s.repo,
+      ".agents/runner.json",
+      JSON.stringify({
+        runner: "bun",
+        tools: { "@ramon-sg/issue-flow": "0.8.0" },
+      }),
+    );
+
+    assert.deepEqual(s.run(["--json"]).json(), {
+      changes: [],
+      kept: [],
+      written: false,
+    });
+    assert.deepEqual(
+      files.map((file) => read(s.repo, file)),
+      before,
+    );
+  });
+
   test("outside a checkout it fails", (context) => {
     const s = sandbox(context);
 
     assert.equal(s.run([], s.tmp).status, 1);
   });
 
-  test("topics list takes no arguments here", (context) => {
+  test("topics setup takes no arguments", (context) => {
     const s = sandbox(context);
 
     assert.equal(s.run(["extra"]).status, 2);

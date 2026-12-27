@@ -2,8 +2,22 @@
  * @file What `topics setup` puts in a repo: the README of the topics, the CI workflow and
  * the line of the `pre-push` hook. What makes a line ours is told only here.
  */
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { toolCommandText, type Runner } from "@ramon-sg/runner";
 import { git } from "../git.js";
 import { ownText, PACKAGE } from "../setup-files.js";
@@ -27,11 +41,25 @@ export const OUR_LINE = new RegExp(
   "mu",
 );
 
+/** The executable bits of a mode. */
+const EXECUTABLE = 0o111;
+
 /** The shells whose hooks can take our line. */
 const SHELLS = new Set(["sh", "bash", "zsh", "dash"]);
 
-/** A statement that leaves the script, so nothing after it runs. */
-const LEAVES = /^(?:exit|exec)(?:\s|$)/u;
+/**
+ * An `exit` that may let the push through: any but one with a literal status from 1 to 255.
+ * With such a status the push is blocked, so skipping what comes after it is harmless.
+ */
+const MAY_PASS =
+  /(?<![\w$.-])exit(?![\w=.-])(?![ \t]+(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]\d?)(?=$|[\s;&|)}'"`#]))/mu;
+
+/** An `exec` that runs a command: any but one followed only by redirections. */
+const RUNS_INSTEAD =
+  /(?<![\w$.-])exec(?![\w=.-])(?!(?:[ \t]*\d*(?:>>|>&|<&|<>|>\||>|<)[ \t]*(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|<>()]+))+[ \t]*(?=$|[;&|)}#]))/mu;
+
+/** The start of a heredoc; the second group is the word that closes it. */
+const HEREDOC = /(?<!<)<<(?!<)(-?)[ \t]*\\?["']?([^\s'";&|<>()\\]+)/gu;
 
 /**
  * The README of the topics: what one is, the commands and the rules of the skill.
@@ -127,37 +155,62 @@ export function hookLine(command: string): string {
 }
 
 /**
- * Why a hook cannot take a line at its end.
+ * The line to add by hand in a hook left alone, before where it leaves. It keeps the status
+ * the hook had, for an `exit $?` after it, and blocks if the check fails.
+ * @param command - What `hookCommand` gave.
+ * @returns The line, without its newline.
+ */
+export function adviceLine(command: string): string {
+  return `s=$?; ${command} || exit 1; (exit $s)`;
+}
+
+/** Why a hook cannot take a line at its end. */
+export type HookObstacle = "shell" | "crlf" | "leaves" | "unfinished";
+
+/**
+ * Tells whether a heredoc of the script is never closed.
+ * @param code - The script, without its comment lines.
+ * @returns True if one is.
+ */
+function hasOpenHeredoc(code: string): boolean {
+  return [...code.matchAll(HEREDOC)].some((match) => {
+    const [, dash, word] = match;
+
+    return !code
+      .slice(match.index)
+      .split("\n")
+      .slice(1)
+      .some((line) => (dash ? line.replace(/^\t+/u, "") : line) === word);
+  });
+}
+
+/**
+ * Why a line added at the end of a hook might never run. It is no shell parser: it leaves
+ * alone more than it must (an `exit` in a message counts), never less.
  * @param text - The content of the pre-push.
- * @returns `shell` if it is not a sh script, `leaves` if it ends with `exit` or `exec` (or
- * with an unfinished line), else null.
+ * @returns `shell` if it is not a sh script, `crlf` with Windows line endings, `leaves` if it
+ * has an `exec` or an `exit` that may not block, `unfinished` if it ends inside a command,
+ * else null.
  * @example hookObstacle("npm test\nexit 0\n") // "leaves"
  */
-export function hookObstacle(text: string): "shell" | "leaves" | null {
+export function hookObstacle(text: string): HookObstacle | null {
   const [, interpreter = "", argument = ""] =
     /^#![ \t]*(\S+)(?:[ \t]+(?:-\S+[ \t]+)*(\S+))?/u.exec(text) ?? [];
 
   const path = interpreter.endsWith("/env") ? argument : interpreter;
   if (path !== "" && !SHELLS.has(path.split("/").at(-1) ?? "")) return "shell";
   if (text.includes("\0")) return "shell";
-  if (text.endsWith("\\\n") || text.endsWith("\\")) return "leaves";
+  if (text.includes("\r")) return "crlf";
 
-  const last =
-    text
-      .replaceAll("\\\n", " ")
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line !== "" && !line.startsWith("#"))
-      .at(-1) ?? "";
+  // NOTE: comments go before the continuations are joined: one ending in `\` does not
+  // swallow the next line.
+  const code = text.replaceAll(/^[ \t]*#.*$/gmu, "").replaceAll("\\\n", "");
 
-  // NOTE: what follows `&&` or `||` only runs sometimes, so only `;` starts a statement.
-  const statement =
-    last
-      .split(";")
-      .filter((part) => part.trim() !== "")
-      .at(-1) ?? "";
+  if (MAY_PASS.test(code) || RUNS_INSTEAD.test(code)) return "leaves";
 
-  return LEAVES.test(statement.trim()) ? "leaves" : null;
+  return text.endsWith("\\\n") || text.endsWith("\\") || hasOpenHeredoc(code)
+    ? "unfinished"
+    : null;
 }
 
 /**
@@ -169,14 +222,23 @@ function isOutside(path: string): boolean {
   return path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path);
 }
 
+/** The repo's `pre-push`. */
+export interface RepoHook {
+  /** From the root. */
+  path: string;
+  /** Whether git itself runs that file, and so ignores it without the executable bit. */
+  needsBit: boolean;
+}
+
 /**
  * The repo's `pre-push`, whether it exists or not: the one of `core.hooksPath` if that is
  * inside the checkout, else husky's.
  * @param root - The checkout.
- * @returns The path from the root.
- * @example hookPath("/repo") // ".husky/pre-push"
+ * @returns Where it is and how it is run.
+ * @example repoHook("/repo").path // ".husky/pre-push"
  */
-export function hookPath(root: string): string {
+export function repoHook(root: string): RepoHook {
+  const husky = { path: HUSKY_HOOK, needsBit: false };
   const configured = git(root, [
     "config",
     "--type=path",
@@ -184,19 +246,34 @@ export function hookPath(root: string): string {
     "core.hooksPath",
   ]);
 
-  if (!configured.ok || configured.out === "") return HUSKY_HOOK;
+  if (!configured.ok || configured.out === "") return husky;
   let folder = resolve(root, configured.out);
   if (isOutside(relative(root, folder)) && existsSync(folder)) {
     folder = realpathSync(folder);
   }
 
   const inside = relative(root, folder);
+  if (isOutside(inside)) return husky;
 
   // NOTE: husky 9 points git at `.husky/_`, generated scripts that leave before their end
-  // and run the hook of `.husky`.
-  return isOutside(inside) || inside === join(".husky", "_")
-    ? HUSKY_HOOK
-    : join(inside, "pre-push");
+  // and run, with sh, the hook of the folder above.
+  return basename(inside) === "_" && basename(dirname(inside)) === ".husky"
+    ? { path: join(dirname(inside), "pre-push"), needsBit: false }
+    : { path: join(inside, "pre-push"), needsBit: true };
+}
+
+/**
+ * Tells whether git would ignore a hook it runs itself.
+ * @param root - The checkout.
+ * @param hook - The repo's hook.
+ * @returns True if it exists, git runs it and it is not executable.
+ */
+export function isIgnored(root: string, hook: RepoHook): boolean {
+  const stats = statSync(join(root, hook.path), { throwIfNoEntry: false });
+
+  return (
+    hook.needsBit && stats !== undefined && (stats.mode & EXECUTABLE) === 0
+  );
 }
 
 /**
@@ -238,7 +315,7 @@ export function readOptional(root: string, path: string): string | null {
 export function topicsPinned(
   root: string,
 ): Array<{ path: string; text: string }> {
-  return [README_PATH, WORKFLOW_PATH, hookPath(root)].flatMap((path) => {
+  return [README_PATH, WORKFLOW_PATH, repoHook(root).path].flatMap((path) => {
     const text = linkIn(root, path) === null ? readOptional(root, path) : null;
 
     return text !== null && OUR_LINE.test(text) ? [{ path, text }] : [];
