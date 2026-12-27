@@ -17,6 +17,7 @@ import {
   shortcutProblems,
   unnamedChanges,
 } from "../dist/topics/diff-rules.js";
+import { diffLines } from "../dist/topics/diff.js";
 import { parseConfig } from "../dist/config.js";
 import { messages } from "../dist/messages/index.js";
 import { startSandbox } from "./start-helpers.mjs";
@@ -760,4 +761,119 @@ test("a check-ignore that fails is an error of git, not a file that is there", (
   const env = { PATH: `${bin}:${join(s.tmp, "bin")}` };
   const r = s.cli(["topics", "check", "--committed", "--strict"], { env });
   fails(r, /check-ignore/, /boom/);
+});
+
+// Fix round 3.
+
+const split = (head, title, note = "", body = "a();") =>
+  `${head}(\n  "${title}",${note}\n  async () => {\n    ${body}\n  },\n);\n`;
+const skipping = (title, note, body) => split(SKIP, title, note, body);
+const running = (title, note, body) => split("test", title, note, body);
+const AT = "t/a.test.js";
+
+// A branch that turns `before` into `after` in one test file.
+function turned(before, after) {
+  const s = sandbox({ [AT]: before });
+  commit(s, { [AT]: after });
+  return s;
+}
+
+test("a split skip is read from the whole file: one is turned on and another off", () => {
+  const before = `${skipping("alpha", " // #42")}\n${running("beta", "", "b();")}`;
+  const after = `${running("alpha", " // #42")}\n${skipping("beta", "", "b();")}`;
+  const s = turned(before, after);
+  fails(check(s), /^t\/a\.test\.js:8: /m);
+  fails(check(s, []), /^t\/a\.test\.js:8: /m);
+  // The other way around, the one skipped is the explained one.
+  fine(check(turned(after, before)));
+});
+
+test("a skip over an unchanged title with its issue is explained, in a moved file too", () => {
+  fine(check(turned(running("a", " // #42"), skipping("a", " // #42"))));
+
+  const s = sandbox({ [AT]: running("a", " // #42") + "one();\ntwo();\n" });
+  s.git(s.main, "mv", AT, "t/b.test.js");
+  commit(s, { "t/b.test.js": skipping("a", " // #42") + "one();\ntwo();\n" });
+  fine(check(s));
+});
+
+test("an old bare skip that moves, is reindented or edited stays quiet", () => {
+  const old = skipping("old one");
+  const other = [0, 1, 2].map((n) => running(`n${n}`, "", `c${n}();`)).join("");
+  const wrapped = `describe("d", () => {\n${old.replaceAll(/^(?=.)/gmu, "  ")}});\n`;
+
+  for (const [before, after] of [
+    [old + other, other + old],
+    [other + old, old + other],
+    [old, wrapped],
+    [old, skipping("another title")],
+    [old, skipping("old one", "", "changed();")],
+  ])
+    fine(check(turned(before, after)));
+});
+
+test("outside strings, a backslash takes the next character with it", () => {
+  const bare = (...body) => [
+    `${SKIP}(`,
+    '  "t",',
+    "  async () => {",
+    ...body,
+    "  },",
+    ");",
+  ];
+  const after = 'const c = "#333333";';
+  assert.equal(
+    skips([...bare('    u.replace(/\\/*$/, "");'), after]),
+    1,
+    "slashes",
+  );
+  assert.equal(skips([...bare("    m(/\\(/);"), after]), 1, "paren");
+  assert.equal(
+    skips([`${SKIP}(`, "  /\\(/.test(x),", '  "needs x",', ");"]),
+    0,
+  );
+  assert.equal(
+    skips([`${SKIP}(`, "  /^https?:\\/\\//.test(u),", '  "needs http",', ");"]),
+    0,
+  );
+});
+
+test("many openings and huge lines are read in little time", () => {
+  const many = (count, line) =>
+    block(...Array.from({ length: count }, () => line));
+  const cases = {
+    added: [many(5000, `}${SKIP}(`), []],
+    removed: [[at(`// ${TODO}: x`)], many(5000, `}${SKIP}(`)],
+    long: [
+      many(400, `}${"x".repeat(9900)}.${SKIP}(`),
+      many(400, `}${"y".repeat(9900)}.${SKIP}(`),
+    ],
+    huge: [
+      [at(`// ${TODO}: x`)],
+      [at(`${"\\\"'`/*".repeat(1_000_000)}.sk${"ip("}`)],
+    ],
+  };
+
+  for (const [name, [added, removed]] of Object.entries(cases)) {
+    // NOTE: the time of this process, not of the clock: the suite runs in parallel.
+    const start = process.cpuUsage();
+    shortcutProblems(added, t, removed);
+    const { user, system } = process.cpuUsage(start);
+    const spent = (user + system) / 1000;
+    assert.ok(spent < 2000, `${name}: ${spent} ms`);
+  }
+});
+
+test("removed lines are left out like the added ones", () => {
+  const files = ["a.md", "package-lock.json", "x.min.js", "gen/a.js", "a.js"];
+  const s = sandbox({
+    ".gitattributes": "gen/** linguist-generated\n",
+    ...Object.fromEntries(files.map((file) => [file, "one\ntwo\n"])),
+  });
+  commit(s, Object.fromEntries(files.map((file) => [file, "one\nthree\n"])));
+  const { removed } = diffLines(s.main, "main", true, messages("es"));
+  assert.deepEqual(
+    removed.map(({ path }) => path).filter((path) => !path.startsWith("docs/")),
+    ["a.js"],
+  );
 });

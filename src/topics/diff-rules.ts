@@ -7,7 +7,7 @@ import { type Shortcut, shortcutOf } from "@ramon-sg/eslint-plugin/shortcuts";
 import type { Messages } from "../messages/index.js";
 import { decisionsPath } from "./decisions.js";
 import type { AddedLine } from "./diff.js";
-import { callAt, explainedBelow, opensSkip } from "./skip-call.js";
+import { opensSkip, type SkipFile, skipFile } from "./skip-call.js";
 import { splitFrontmatter, withoutFences } from "./fields.js";
 import { DECISIONS_DIR, type Problem } from "./parse.js";
 
@@ -64,20 +64,60 @@ const FILE_NAME =
 const KNOWN_NAME =
   /^(?:(?:package|package-lock|composer|deno|biome|turbo|vercel)\.json|(?:ts|js)config(?:\.[\w-]+)?\.json|\.[\w-]+rc\.(?:json|js|cjs))$/u;
 
+/** The lines of a file, by the path it has now. */
+export type FileLines = (path: string) => string[];
+
+/** The files the lines are of: as they are and as they were. */
+export interface Versions {
+  now?: FileLines;
+  before?: FileLines;
+}
+
+/**
+ * Puts the lines of a diff where they were, for who has not the files.
+ * @param lines - The lines of the diff.
+ * @returns Each file with only those, and holes between them.
+ */
+function sparse(lines: AddedLine[]): FileLines {
+  const files = new Map<string, string[]>();
+
+  for (const { path, line, text } of lines) {
+    const file = files.get(path) ?? [];
+
+    files.set(path, file);
+    file[line - 1] = text;
+  }
+
+  return (path) => files.get(path) ?? [];
+}
+
+/**
+ * Reads the skips of each file, once.
+ * @param lines - Gives the lines of a file.
+ * @returns The skips of the file of a path.
+ */
+function skips(lines: FileLines): (path: string) => SkipFile {
+  const read = new Map<string, SkipFile>();
+
+  return (path) => {
+    const file = read.get(path) ?? skipFile(lines(path));
+
+    read.set(path, file);
+
+    return file;
+  };
+}
+
 /**
  * What tells a line from another, to know whether the diff only moved it. A split skip is
  * its whole call, so an explained one that goes does not pay for one without a reason.
- * @param lines - The lines of the diff.
- * @param index - The line.
+ * @param added - The line.
+ * @param of - The skips of each file it may be of.
  * @returns Its file and its text, without indentation.
  */
-function moveKey(lines: AddedLine[], index: number): string {
-  const { path, text } = lines[index] ?? { path: "", text: "" };
-  const said = opensSkip(text)
-    ? callAt(lines, index)
-        .lines.map((line) => line.text)
-        .join("\n")
-    : text.trim();
+function moveKey(added: AddedLine, of: (path: string) => SkipFile): string {
+  const { path, line, text } = added;
+  const said = opensSkip(text) ? of(path).said(line - 1) : text.trim();
 
   return `${path}\0${said}`;
 }
@@ -89,13 +129,17 @@ function moveKey(lines: AddedLine[], index: number): string {
  * @param lines - What the branch adds.
  * @param t - The messages of the topics.
  * @param removed - What it takes out, with the numbers it had.
+ * @param files - The whole files, where a split skip is read; without them, what the
+ * lines say.
  * @returns One problem per line, with its file and number.
  * @example shortcutProblems([{ path: "a.py", line: 1, text: "x  # noqa" }], t)
  */
+// oxlint-disable-next-line eslint/max-params -- what changed and where it is read, with the messages second as in the brief
 export function shortcutProblems(
   lines: AddedLine[],
   t: Messages["topics"],
   removed: AddedLine[] = [],
+  files: Versions = {},
 ): Problem[] {
   const says: Record<Shortcut, string> = {
     todo: t.diff.todo,
@@ -103,25 +147,31 @@ export function shortcutProblems(
     "skipped-test": t.diff.skippedTest,
   };
 
+  const now = skips(files.now ?? sparse(lines));
+  const found = lines.flatMap((added) => {
+    const kind = shortcutOf(added.text);
+    const explained =
+      kind === "skipped-test" &&
+      opensSkip(added.text) &&
+      now(added.path).explained(added.line - 1);
+
+    return kind === null || explained ? [] : [{ added, kind }];
+  });
+
+  // NOTE: with nothing to pay for, what was taken out is not read.
+  if (found.length === 0) return [];
+
+  const before = skips(files.before ?? sparse(removed));
   const gone = new Map<string, number>();
 
-  for (const index of removed.keys()) {
-    const key = moveKey(removed, index);
+  for (const line of removed) {
+    const key = moveKey(line, before);
 
     gone.set(key, (gone.get(key) ?? 0) + 1);
   }
 
-  return lines.flatMap((added, index) => {
-    const found = shortcutOf(added.text);
-
-    if (
-      found === null ||
-      (found === "skipped-test" && explainedBelow(lines, index))
-    ) {
-      return [];
-    }
-
-    const key = moveKey(lines, index);
+  return found.flatMap(({ added, kind }) => {
+    const key = moveKey(added, now);
     const left = gone.get(key) ?? 0;
 
     if (left > 0) {
@@ -130,7 +180,7 @@ export function shortcutProblems(
       return [];
     }
 
-    return [{ place: `${added.path}:${added.line}`, text: says[found] }];
+    return [{ place: `${added.path}:${added.line}`, text: says[kind] }];
   });
 }
 

@@ -1,12 +1,15 @@
 /**
- * @file Reads a skip split over several lines: where the call ends and what in it says
- * why. `shortcutOf` reads one line, so it is asked again with what may excuse the skip.
+ * @file Reads a skip split over several lines of a file: where the call ends and what in
+ * it says why. `shortcutOf` reads one line, so it is asked again with what may excuse the
+ * skip. However many calls a file opens, each is read up to a fixed size.
  */
 import { shortcutOf } from "@ramon-sg/eslint-plugin/shortcuts";
-import type { AddedLine } from "./diff.js";
 
 /** A bound for a call that never closes. */
 const MAX_JOINED = 400;
+
+/** The same, in characters. */
+const MAX_CALL = 20_000;
 
 /** `shortcutOf` does not read a longer line. */
 const MAX_LINE = 10_000;
@@ -18,6 +21,9 @@ const BODY = /=>|\bfunction\b/u;
 const CLOSER = /^[)\]}]/u;
 
 const QUOTES = new Set([`"`, "'", "`"]);
+
+/** Any skip, to ask whether a text names an issue or a concession. */
+const ANY_SKIP = "test.skip(";
 
 /** A line of JavaScript, told apart. */
 interface Read {
@@ -72,6 +78,14 @@ function step(line: string, at: number, read: Read): number {
 
   if (read.open !== "") return stringStep(line, at, read);
 
+  // NOTE: in a regular expression, what is escaped opens and closes nothing.
+  if (char === "\\") {
+    read.code += pair;
+    read.masked += "_".repeat(pair.length);
+
+    return at + pair.length;
+  }
+
   if (pair === "//") {
     read.comment += line.slice(at);
 
@@ -112,7 +126,8 @@ function readLine(line: string, open = ""): Read {
 }
 
 /**
- * Tells whether a line opens a skip that goes on below.
+ * Tells whether a line opens a skip that goes on below. A line `shortcutOf` does not read
+ * opens none.
  * @param line - One line of JavaScript or TypeScript.
  * @returns True if its code ends in `.skip(`.
  * @example opensSkip("test.skip( // why") // true
@@ -120,7 +135,9 @@ function readLine(line: string, open = ""): Read {
 export function opensSkip(line: string): boolean {
   // NOTE: most lines of a diff are far from it, and need no reading.
   return (
-    line.includes(".skip(") && readLine(line).code.trimEnd().endsWith(".skip(")
+    line.length <= MAX_LINE &&
+    line.includes(".skip(") &&
+    readLine(line).code.trimEnd().endsWith(".skip(")
   );
 }
 
@@ -133,46 +150,69 @@ function indentation(line: string): number {
   return line.length - line.trimStart().length;
 }
 
+/** A line of a call, read. */
+interface Line extends Read {
+  /** Without its indentation. */
+  text: string;
+  /** How many parentheses it leaves open. */
+  depth: number;
+}
+
 /** The lines of a call. */
 interface Call {
-  /** Those after the first that are still of it, the first included. */
-  lines: Array<Read & { text: string }>;
+  /** The one that opens it and those that follow it. */
+  lines: Line[];
   closed: boolean;
 }
 
+/** The skips of a file, by the position of the line that opens each. */
+export interface SkipFile {
+  /** The whole call, without indentation: what tells one skip from another. */
+  said: (start: number) => string;
+  /** Whether it is a skip that says why; in doubt, no. */
+  explained: (start: number) => boolean;
+}
+
 /**
- * The lines that follow one without a gap, until its parentheses close. One that does not
- * close ends before the next statement indented as the first, or less.
- * @param lines - The lines of the diff.
+ * The lines from one on, until its parentheses close. A call that does not close ends
+ * before the next statement indented as its first line, or less.
+ * @param file - The lines of the file.
  * @param start - The one that opens the call.
+ * @param read - Reads a line of the file.
  * @returns They.
- * @example callAt(added, 0).closed
  */
-export function callAt(lines: AddedLine[], start: number): Call {
-  const first = lines[start] ?? { path: "", line: 0, text: "" };
+function callAt(
+  file: string[],
+  start: number,
+  read: (index: number, open: string) => Line,
+): Call {
   const call: Call = { lines: [], closed: false };
+  const indented = indentation(file[start] ?? "");
   let depth = 0;
+  let size = 0;
   let open = "";
 
-  for (const [offset, next] of lines
-    .slice(start, start + MAX_JOINED)
-    .entries()) {
-    const text = next.text.trim();
+  for (
+    let index = start;
+    index < start + MAX_JOINED && size <= MAX_CALL;
+    index += 1
+  ) {
+    const raw = file[index];
+
+    if (raw === undefined) break;
+    const line = read(index, open);
     const outdented =
-      offset > 0 &&
+      index > start &&
       open === "" &&
-      text !== "" &&
-      !CLOSER.test(text) &&
-      indentation(next.text) <= indentation(first.text);
+      line.text !== "" &&
+      !CLOSER.test(line.text) &&
+      indentation(raw) <= indented;
 
-    if (next.path !== first.path || next.line !== first.line + offset) break;
     if (outdented) break;
-
-    const read = readLine(next.text, open);
-
-    ({ open } = read);
-    call.lines.push({ ...read, text });
-    depth += read.masked.split("(").length - read.masked.split(")").length;
+    ({ open } = line);
+    call.lines.push(line);
+    size += line.text.length;
+    depth += line.depth;
     if (depth <= 0) return { ...call, closed: true };
   }
 
@@ -183,46 +223,89 @@ export function callAt(lines: AddedLine[], start: number): Call {
  * What of each line of a call may excuse it: its comments, and the code before the body
  * of the callback, the title included. What a body says is of the test.
  * @param call - The lines.
- * @returns One text per line.
+ * @returns All of it in texts `shortcutOf` can read.
  */
 function excuses(call: Call): string[] {
+  const texts: string[] = [];
   let body = false;
+  let text = "";
 
-  return call.lines.map(({ code, masked, comment }) => {
-    const starts = body ? 0 : (BODY.exec(masked)?.index ?? null);
+  for (const { code, masked, comment } of call.lines) {
+    const starts: number | null = body ? 0 : (BODY.exec(masked)?.index ?? null);
+    const head = starts === null ? code : code.slice(0, starts);
+    const said = `${head} ${comment}`.replaceAll(/["\\]/gu, "").trim();
 
     body ||= starts !== null;
 
-    return `${starts === null ? code : code.slice(0, starts)} ${comment}`;
-  });
+    if (text.length + said.length > MAX_LINE / 2) {
+      texts.push(text);
+      text = "";
+    }
+
+    text += ` ${said.slice(0, MAX_LINE / 2)}`;
+  }
+
+  return [...texts, text];
 }
 
 /**
- * Tells whether a skip split over several lines says why: it is a skip on a condition
- * with its reason, or an issue or concession is named where it counts.
- * @param lines - All the added lines.
- * @param start - The one that opens the skip.
+ * Tells whether a call says why it skips: it is a skip on a condition with its reason,
+ * or an issue or concession is named where it counts.
+ * @param call - The lines.
  * @returns True if it is no unexplained skip; in doubt, false.
- * @example explainedBelow(added, 0)
  */
-export function explainedBelow(lines: AddedLine[], start: number): boolean {
-  if (!opensSkip(lines[start]?.text ?? "")) return false;
-
-  const call = callAt(lines, start);
-  const code = call.lines.map(({ masked }) => masked.trim()).join(" ");
+function explains(call: Call): boolean {
+  const code = call.closed
+    ? call.lines.map(({ masked }) => masked.trim()).join(" ")
+    : "";
 
   // NOTE: with the strings blanked, so only the shape of the call can excuse it here.
-  if (call.closed && code.length < MAX_LINE && shortcutOf(code) === null) {
+  if (code !== "" && code.length < MAX_LINE && shortcutOf(code) === null) {
     return true;
   }
 
-  const opening = call.lines[0]?.code.trimEnd() ?? "";
+  // NOTE: each goes back as a string of a skip, so what it names still counts.
+  return excuses(call).some(
+    (said) => shortcutOf(`${ANY_SKIP} "${said}"`) !== "skipped-test",
+  );
+}
 
-  // NOTE: each goes back as a string of the skip, so what it names still counts.
-  return excuses(call).some((said) => {
-    const bare = said.replaceAll(/["\\]/gu, "");
-    const asked = `${opening} "${bare.slice(0, MAX_LINE - opening.length - ".. ".length)}"`;
+/**
+ * Reads the skips of a file.
+ * @param file - Its lines; one that is not there ends a call.
+ * @returns What the call that starts at each line says.
+ * @example skipFile(content.split("\n")).explained(3)
+ */
+export function skipFile(file: string[]): SkipFile {
+  const read = new Map<string, Line[]>();
 
-    return shortcutOf(asked) !== "skipped-test";
-  });
+  /**
+   * Reads a line of the file, once for each way the one before can leave it.
+   * @param index - Its position.
+   * @param open - What was left open.
+   * @returns It.
+   */
+  const lineAt = (index: number, open: string): Line => {
+    const known = read.get(open) ?? [];
+    const raw = file[index] ?? "";
+
+    if (known[index] === undefined) {
+      const line = readLine(raw.length > MAX_LINE ? "" : raw, open);
+      const depth =
+        line.masked.split("(").length - line.masked.split(")").length;
+
+      read.set(open, known);
+      known[index] = { ...line, text: raw.trim(), depth };
+    }
+
+    return known[index];
+  };
+
+  return {
+    said: (start) =>
+      callAt(file, start, lineAt)
+        .lines.map(({ text }) => text)
+        .join("\n"),
+    explained: (start) => explains(callAt(file, start, lineAt)),
+  };
 }

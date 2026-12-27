@@ -238,6 +238,35 @@ function unnamedByAll(
 }
 
 /**
+ * Rules 8 and 9, reading whole the files of the lines: a split skip says why in lines the
+ * diff may not show.
+ * @param range - What is compared.
+ * @param run - Where the command runs.
+ * @returns What is wrong.
+ * @throws GitReadError if git fails.
+ */
+function shortcuts(range: Range, run: TopicsRun): Problem[] {
+  const { root, from, committed } = range;
+  const { t } = run.out;
+  const base = baseBranch(run.config, root);
+  const { added, removed, renamed } = diffLines(root, base, committed, t);
+
+  /**
+   * The lines of a file in a ref or on the disk.
+   * @param ref - The ref, or null.
+   * @param path - From the root.
+   * @returns Them; none without the file.
+   */
+  const linesOf = (ref: string | null, path: string): string[] =>
+    contentOf(root, ref, path, t)?.split(/\r?\n/u) ?? [];
+
+  return shortcutProblems(added, t.topics, removed, {
+    now: (path) => linesOf(committed ? "HEAD" : null, path),
+    before: (path) => linesOf(from, renamed.get(path) ?? path),
+  });
+}
+
+/**
  * Rules 8 to 10: what the branch adds.
  * @param ids - The topics worked on.
  * @param checkout - What was read.
@@ -255,18 +284,15 @@ function addedProblems(
   read: { range: Range; unread: Unread },
 ): Problem[] {
   const { t } = run.out;
-  const { root, files } = checkout;
+  const { files } = checkout;
   const { range, unread } = read;
-  const base = baseBranch(run.config, root);
   const changes = [
     ...addedDependencies(range, t, unread),
     ...watchedPaths(range, run),
   ];
 
-  const { added, removed } = diffLines(root, base, range.committed, t);
-
   return [
-    ...shortcutProblems(added, t.topics, removed),
+    ...shortcuts(range, run),
     ...unnamedByAll(ids, files.decisions, changes, t.topics),
   ];
 }

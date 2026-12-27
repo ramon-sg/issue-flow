@@ -20,6 +20,8 @@ export interface DiffLines {
   added: AddedLine[];
   /** With the numbers they had when the branch started. */
   removed: AddedLine[];
+  /** The files the branch moved: the name each had, by the one it has. */
+  renamed: Map<string, string>;
 }
 
 /** A file the branch adds or changes. */
@@ -130,9 +132,9 @@ function untracked(root: string, t: Messages, paths: string[] = []): string[] {
 }
 
 /**
- * Reads the path of a `+++` line.
- * @param written - What follows `+++ `.
- * @returns The path; null for a deleted file.
+ * Reads the path of a `---` or `+++` line.
+ * @param written - What follows the sign.
+ * @returns The path; null for a file that is not there on that side.
  */
 function headerPath(written: string): string | null {
   // NOTE: a path with spaces ends in a tab.
@@ -148,7 +150,7 @@ function headerPath(written: string): string | null {
         )
     : text;
 
-  return path.startsWith("b/") ? path.slice(2) : null;
+  return /^[ab]\//u.test(path) ? path.slice(2) : null;
 }
 
 /** What is left to read of a hunk. */
@@ -186,37 +188,64 @@ function consume(hunk: Hunk, text: string): boolean {
   return taken || put || kept;
 }
 
+/** The file the hunks that follow are of, by the name it had and the one it has. */
+interface Header {
+  old: string | null;
+  path: string | null;
+}
+
+/**
+ * Reads a line outside the body of a hunk: a header of a file or of a hunk.
+ * @param text - The line of the patch.
+ * @param at - What it moves forward.
+ * @param at.hunk - What is left of a hunk.
+ * @param at.header - The file it is of.
+ */
+function headerLine(
+  text: string,
+  { hunk, header }: { hunk: Hunk; header: Header },
+): void {
+  const head = HUNK.exec(text);
+
+  if (text.startsWith("--- ")) {
+    header.old = headerPath(text.slice("--- ".length));
+  } else if (text.startsWith("+++ ")) {
+    header.path = headerPath(text.slice("+++ ".length));
+  } else if (head !== null) {
+    hunk.oldLine = Number(head[1]);
+    hunk.removals = Number(head[2] ?? 1);
+    hunk.line = Number(head[3]);
+    hunk.additions = Number(head[4] ?? 1);
+  }
+}
+
 /**
  * Takes the added and removed lines out of a patch.
  * @param patch - As `git diff -U0` writes it.
  * @returns Each one with its file, the new name of a moved one, and its number.
  */
 function patchLines(patch: string): DiffLines {
-  const lines: DiffLines = { added: [], removed: [] };
+  const lines: DiffLines = { added: [], removed: [], renamed: new Map() };
   const hunk: Hunk = { line: 0, oldLine: 0, removals: 0, additions: 0 };
-  let path: string | null = null;
+  const header: Header = { old: null, path: null };
 
   for (const text of patch.split("\n")) {
-    if (consume(hunk, text)) {
-      if (path === null) continue;
-      const written = text.slice(1).replace(/\r$/u, "");
+    if (!consume(hunk, text)) {
+      headerLine(text, { hunk, header });
+      continue;
+    }
 
-      if (text.startsWith("+")) {
-        lines.added.push({ path, line: hunk.line - 1, text: written });
-      } else if (text.startsWith("-")) {
-        lines.removed.push({ path, line: hunk.oldLine - 1, text: written });
-      }
-    } else if (text.startsWith("+++ ")) {
-      path = headerPath(text.slice("+++ ".length));
-    } else {
-      const head = HUNK.exec(text);
+    const { old, path } = header;
 
-      if (head !== null) {
-        hunk.oldLine = Number(head[1]);
-        hunk.removals = Number(head[2] ?? 1);
-        hunk.line = Number(head[3]);
-        hunk.additions = Number(head[4] ?? 1);
-      }
+    if (path === null) continue;
+    const written = text.slice(1).replace(/\r$/u, "");
+
+    if (old !== null && old !== path) lines.renamed.set(path, old);
+
+    if (text.startsWith("+")) {
+      lines.added.push({ path, line: hunk.line - 1, text: written });
+    } else if (text.startsWith("-")) {
+      lines.removed.push({ path, line: hunk.oldLine - 1, text: written });
     }
   }
 
@@ -278,7 +307,8 @@ function generated(root: string, paths: string[], t: Messages): Set<string> {
 /**
  * The lines the branch of the checkout adds since it started: not those of a moved file,
  * of a binary one, of Markdown nor of what is generated (lock files, snapshots, minified
- * files and what `.gitattributes` marks `linguist-generated`); and those it takes out.
+ * files and what `.gitattributes` marks `linguist-generated`); and, filtered the same way,
+ * those it takes out.
  * @param root - The checkout.
  * @param base - The base branch.
  * @param committed - Whether to look only at HEAD, without what is on the disk.
@@ -305,15 +335,14 @@ export function diffLines(
       .flatMap((path) => fileLines(root, path, t)),
   ].filter(({ path }) => !NOT_CODE.test(path));
 
-  const skipped = generated(
-    root,
-    [...new Set(lines.map(({ path }) => path))],
-    t,
-  );
+  const removed = changed.removed.filter(({ path }) => !NOT_CODE.test(path));
+  const paths = [...lines, ...removed].map(({ path }) => path);
+  const skipped = generated(root, [...new Set(paths)], t);
 
   return {
     added: lines.filter(({ path }) => !skipped.has(path)),
-    removed: changed.removed,
+    removed: removed.filter(({ path }) => !skipped.has(path)),
+    renamed: changed.renamed,
   };
 }
 
