@@ -484,7 +484,10 @@ test("a branch given as argument has to be in what is read", () => {
   const loose = check(s, ["--committed", BRANCH]);
   fine(loose);
   assert.match(loose.err, /check it out/);
-  fails(check(s, ["--committed", "--strict", "feat/999-nope"]), /fetch/);
+  fails(
+    check(s, ["--committed", "--strict", "feat/999-nope"]),
+    /fetch.*--pull-request <n>/,
+  );
 
   // From another branch with changes: nothing is demanded for the absent one.
   s.git(s.main, "checkout", "-q", "-b", "other");
@@ -497,6 +500,48 @@ test("a branch given as argument has to be in what is read", () => {
   s.git(s.main, "push", "-q", "origin", BRANCH);
   s.git(s.main, "branch", "-q", "-D", BRANCH);
   fails(check(s, args), /check it out/);
+});
+
+test("a branch after -- is the branch, whatever its number", () => {
+  const s = sandbox();
+  commit(s, { "code.js": "1\n" });
+  s.git(s.main, "checkout", "-q", "--detach");
+
+  const named = check(s, ["--committed", "--strict", "--", BRANCH]);
+  fails(named, new RegExp(`^${DECISIONS}: .*#214`, "m"));
+
+  s.git(s.main, "branch", "-q", "feat/214-x");
+  topicIssue(s, 215, "server");
+  s.git(s.main, "branch", "-q", "feat/215-x");
+  fails(
+    check(s, ["--strict", "--committed", "--", "feat/214-x"]),
+    new RegExp(`^${DECISIONS}: .*#214`, "m"),
+  );
+  fails(
+    check(s, ["--committed", "--", "feat/215-x"]),
+    /^docs\/topics\/decisions\/server\.md: .*#215/m,
+  );
+  fails(
+    check(s, ["--strict", "--", "feat/999-nope"]),
+    /cannot find branch "feat\/999-nope"/,
+  );
+});
+
+test("with the skill installed, a problem ends by naming its format guide", () => {
+  const s = sandbox();
+  const guide = ".agents/skills/topics/format.md";
+  commit(s, { "code.js": "1\n" });
+  const without = check(s);
+  fails(without);
+  assert.doesNotMatch(without.err, /format\.md/);
+
+  commit(s, { [guide]: "# Format\n" });
+  fails(check(s), /\.agents\/skills\/topics\/format\.md\.?\n$/);
+
+  commit(s, { [DECISIONS]: decisions() });
+  const passed = check(s);
+  fine(passed);
+  assert.doesNotMatch(passed.err, /format\.md/);
 });
 
 test("in CI, the branch of a fork is found by the head of its PR", () => {

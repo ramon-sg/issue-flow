@@ -38,6 +38,18 @@ issue tiene uno o dos criterios. Si falta una, va a plan.
 | `feat` con más de un paso | `planning` con `type: feature` | Conversar y escribir el plan |
 -->
 
+## Autopilot
+
+Las fuentes para decidir son las que nombra `autopilot.md`: `CLAUDE.md`,
+`README.md` y `docs/`. Las pruebas son las de «Antes del push» en el
+`project.md` de `finish-pr`.
+
+Para ver un cambio: lo que diga el `README.md` del repo.
+
+<!-- Dónde están las decisiones, el plan y las reglas de diseño de este repo,
+y cómo mirar un cambio con los ojos: el comando que levanta la app, la
+dirección y con qué usuario de prueba se entra. -->
+
 ## Encontrar la causa de un bug
 
 El de la skill: reproducirlo antes de arreglarlo.

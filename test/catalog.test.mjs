@@ -11,6 +11,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { COMMAND_FLAGS } from "../dist/cli-flags.js";
 
 /** Repo root. */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -25,6 +26,9 @@ const PROJECT_NAMES = /kaname|abastio|clean ?queen|rsat\//i;
 
 /** An `issue-flow` command in a skill: its first two words, like `issue start`. */
 const ISSUE_FLOW_COMMAND = /issue-flow ([a-z]+(?: [a-z][a-z-]+)?)/g;
+
+/** A command of the topics or `pr mark` in a skill, with the rest of its line. */
+const TOPICS_COMMAND = /issue-flow ((?:topics|pr) [a-z]+)([^\n`]*)/g;
 
 /** Markdown link to a relative path: `[text](path)`, without URLs or anchors. */
 const RELATIVE_LINK = /\]\((?!https?:|#|mailto:)([^)#\s]+)/g;
@@ -100,7 +104,48 @@ describe("skills-catalog.json", () => {
   });
 });
 
+test("the catalog has the skill of the topics, with what it needs", () => {
+  assert.deepEqual(
+    CATALOG.skills.find(({ name }) => name === "topics"),
+    {
+      name: "topics",
+      path: "skills/topics",
+      category: "Issues",
+      requires: ["github-issues", "start-issue"],
+      editable: ["project.md"],
+    },
+  );
+});
+
 describe("skill contents", () => {
+  test("every flag a skill or a README gives to topics or to pr is of that command", () => {
+    const docs = [
+      ...files(join(ROOT, "skills")),
+      join(ROOT, "README.md"),
+      join(ROOT, "README.en.md"),
+      join(ROOT, "docs", "flujos.md"),
+    ];
+    let seen = 0;
+
+    for (const file of docs) {
+      for (const [, command, rest] of readFileSync(file, "utf8").matchAll(
+        TOPICS_COMMAND,
+      )) {
+        const [own] = rest.split(/ -- |#/);
+
+        for (const [, flag] of own.matchAll(/--([a-z][a-z-]*)/g)) {
+          seen += 1;
+          assert.ok(
+            COMMAND_FLAGS[command]?.includes(flag),
+            `${file}: '${command}' does not take --${flag}`,
+          );
+        }
+      }
+    }
+
+    assert.ok(seen > 0);
+  });
+
   test("relative links resolve, to a skill this one ships or requires", () => {
     for (const skill of CATALOG.skills) {
       for (const file of files(join(ROOT, skill.path)).filter((path) =>

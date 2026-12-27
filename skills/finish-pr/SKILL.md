@@ -49,6 +49,15 @@ los arreglos que salgan de la revisión o de CI: esos siguen su propio OK en
 Si la corre `close-pr`, el OK del ciclo completo que el usuario le dio a
 `close-pr` cuenta como el OK de esta skill: no se vuelve a preguntar.
 
+**Con el label `autopilot` en la issue:**
+
+- **Sin el «ok» de la persona al resumen:** corre los Pasos 1 a 4 sin
+  preguntar y para ahí, con el PR en draft. No muestres el reporte del Paso 8:
+  lo que sigue es el resumen de `autopilot.md`, en la carpeta de
+  `start-issue`.
+- **Con ese «ok»:** es el OK de esta skill, y cubre también los arreglos de la
+  revisión y de la CI y traer la base a la rama.
+
 ## Paso 1: Encontrar el PR y dónde corre la sesión
 
 ```bash
@@ -102,7 +111,9 @@ solo si pasa el paso 0 de `github-issues`: lo que causó esta rama, o lo que
 tiene que ver con lo que arregla, se arregla acá.
 
 Antes del push, corre lo que CI va a correr sobre lo tocado (`project.md`
-dice qué; si no, el lint y los tests del área).
+dice qué; si no, el lint y los tests del área). Si el repo tiene
+`docs/topics/`, también `issue-flow topics check --committed`, ya con los
+cambios en un commit.
 
 ## Paso 3: Dejar al día lo que el PR implementa
 
@@ -151,7 +162,8 @@ github-rest pr edit <n> --body-file <archivo>
 ## Paso 5: Sacar de draft
 
 Deja el cuerpo al día: qué cambia y cómo se probó, con el comando y su
-salida. Conserva `Closes`, la URL de la issue y la marca del Paso 4.
+salida. Conserva `Closes`, la URL de la issue, la marca del Paso 4 y, si está,
+la de `issue-flow pr mark`.
 
 Mira primero si sigue en draft (`pr view` lo lee por REST, también en la
 nube):

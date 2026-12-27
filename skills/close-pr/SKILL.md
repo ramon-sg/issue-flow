@@ -13,6 +13,10 @@ argument-hint: "[número de PR] — si no se pasa, el de la rama actual"
 
 Responde al usuario en el idioma en que te escribe.
 
+## Cómo se corren las herramientas
+
+Corre `@ramon-sg/github-rest` y `@ramon-sg/issue-flow` con el ejecutor y la versión de `.agents/runner.json`: con `"runner": "bun"` (o sin `runner`), `bun x --bun <paquete>@<versión> <args>`; con `"node"`, `npx --yes <paquete>@<versión> <args>`. Abajo, `github-rest …` e `issue-flow …` abrevian ese comando.
+
 # Cerrar un PR
 
 Cerrar es terminar y mergear. Todo lo de antes del merge vive en
@@ -31,6 +35,21 @@ Nunca merge sin el OK explícito del usuario, salvo que `project.md` lo deje
 correr solo. El OK del ciclo completo cubre lo de `finish-pr` (auditoría,
 commit, push, ready) y el merge. **No cubre** los arreglos que salgan de la
 revisión o de CI: esos siguen su propio OK en `pr-review-comments`.
+
+**Con el label `autopilot` en la issue,** el «ok» de la persona al resumen es
+este OK, y cubre también esos arreglos y traer la base a la rama. Vale si
+`HEAD` sigue siendo el commit de la marca `ready`, o si los commits que vinieron
+después son solo arreglos de la revisión o de la CI, o la base traída a la
+rama:
+
+```bash
+github-rest pr view <n> | jq -r .body | grep -o 'issue-flow:ready sha=[0-9a-f]*' | tail -1
+git log --oneline <sha>..HEAD
+```
+
+Si no hay marca, si hay otros commits o si un arreglo cambió algo que el
+resumen dijo, no mergees: muestra otra vez el resumen, como dice
+`autopilot.md` en la carpeta de `start-issue`, y espera un «ok» nuevo.
 
 **Si mergea la persona** (lo pide, o `project.md` lo dice): corre solo
 `finish-pr` y termina con su reporte. No mergees.

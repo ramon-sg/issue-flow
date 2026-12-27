@@ -25,9 +25,27 @@ test("creates only the labels the repo lacks, with their color and description",
   assert.equal(r.status, 0, r.err);
   assert.deepEqual(
     writes(s).map((call) => call.body),
-    ["spike", "P1: urgent", "P2: important", "P3: minor", "P4: low"].map(
-      (name) => ({ name, ...DEFAULT_CONFIG.labels[name] }),
-    ),
+    [
+      { name: "spike", ...DEFAULT_CONFIG.labels.spike },
+      ...["P1: urgent", "P2: important", "P3: minor", "P4: low"].map(
+        (name) => ({ name, ...DEFAULT_CONFIG.labels[name] }),
+      ),
+      {
+        name: "topic",
+        color: "5319E7",
+        description: "Comes from a topic in docs/topics",
+      },
+      {
+        name: "autopilot",
+        color: "0E8A16",
+        description: "The agent works alone and ends with a summary",
+      },
+      {
+        name: "needs-human",
+        color: "D93F0B",
+        description: "Only a person can do it",
+      },
+    ],
   );
   assert.match(r.out, /^ok {8}bug$/m);
   assert.match(r.out, /^created {3}spike$/m);
@@ -48,6 +66,7 @@ test("with every label there, it writes nothing", () => {
 
   assert.equal(r.status, 0, r.err);
   assert.deepEqual(writes(s), []);
+  assert.equal(r.json().labels.length, 11);
   assert.ok(r.json().labels.every((label) => label.status === "ok"));
 });
 
@@ -121,6 +140,9 @@ test("a write that fails is reported with the others, and it exits 1", () => {
       "P2: important": null,
       "P3: minor": null,
       "P4: low": null,
+      topic: null,
+      autopilot: null,
+      "needs-human": null,
       "area:api": { color: "1d76db" },
     },
   });

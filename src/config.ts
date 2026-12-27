@@ -143,6 +143,18 @@ export const DEFAULT_CONFIG: FlowConfig = {
     },
     "P3: minor": { color: "FEF2C0", description: "Default when in doubt" },
     "P4: low": { color: "BFDADC", description: "Nice-to-have" },
+    topic: {
+      color: "5319E7",
+      description: "Comes from a topic in docs/topics",
+    },
+    autopilot: {
+      color: "0E8A16",
+      description: "The agent works alone and ends with a summary",
+    },
+    "needs-human": {
+      color: "D93F0B",
+      description: "Only a person can do it",
+    },
   },
   art: true,
   topics: DEFAULT_TOPICS,

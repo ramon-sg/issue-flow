@@ -27,6 +27,14 @@ que dicen dónde mirar y cómo se comprueba, se resuelven mejor.
 > **Regla de oro:** nunca crear ni editar una issue sin el OK explícito del
 > usuario. "Ajusta" o "corrige" no es un OK para crear.
 
+Hay un caso en que el OK ya está dado: la skill `topics` con `--create` o
+`--start` crea la issue de un tema sin mostrarla, con las condiciones que ella
+dice.
+
+**Al editar una issue de un tema** (label `topic`), conserva tal cual su
+última línea, ``Tema: `<id>` ``: de ella sale el estado del tema. Si agregas
+algo, va antes.
+
 **Lo propio de este repo está en `project.md`**, en esta misma carpeta: el
 assignee, la taxonomía de labels, si hay un label para que un agente la tome
 solo y los topes. Léelo antes de clasificar. Si no existe o sigue igual que
@@ -90,8 +98,8 @@ Infiere todo y déjalo editable en el borrador.
 
 - **Nunca crear labels de pasada.** GitHub crea el label que no existe al
   crear la issue, así que antes del borrador compara con la lista. Si falta
-  uno de los que el flujo espera (los de tipo, `P1` a `P4` y los de
-  `labels` en `.agents/flow.json`), el borrador lo dice y ofrece crearlos
+  uno de los que el flujo espera (los de tipo, `P1` a `P4`, `topic`,
+  `autopilot`, `needs-human` y los de `labels` en `.agents/flow.json`), el borrador lo dice y ofrece crearlos
   todos de una vez, con el color y la descripción del flujo:
 
   ```bash
@@ -106,6 +114,9 @@ Infiere todo y déjalo editable en el borrador.
   del tope, se parte en el paso 4.
 - **Label de agente:** solo si `project.md` define uno y la issue cumple
   todas sus condiciones. Si falta una, no va, y el borrador dice cuál.
+  `autopilot` no es ese label: dice cómo se trabaja la issue, y la empieza una
+  persona. Propónlo si la issue no cae en «Cuándo no va» de `autopilot.md`, en
+  la carpeta de `start-issue`.
 
 ## 3. Redactar
 

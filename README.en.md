@@ -10,14 +10,16 @@ An issue-to-PR workflow for any repo, locally and in Claude cloud sessions: it n
 
 - **`issue-flow apply|doctor`:** leaves as its version requires, and checks, what the workflow puts in the repo: `.agents/flow.json` with its recipes, the dependencies and the hooks. `agent-kitchen` runs them.
 - **`issue-flow issue branch <n>`:** proposes an issue's branch (with Claude by default, or from the title). With `--missing`, adds the branch slug to every open issue that lacks one.
-- **`issue-flow labels sync`:** creates on GitHub the labels the workflow expects and the repo is missing: the type labels and `P1` to `P4`, with the same colors in every repo.
+- **`issue-flow labels sync`:** creates on GitHub the labels the workflow expects and the repo is missing: the type labels, `P1` to `P4` and those of the topics, with the same colors in every repo.
 - **`issue-flow issue start <n>`:** creates the branch and the worktree, makes the initial commit, opens the draft PR, assigns the issue and opens Claude. With `--cloud`, it does this in a cloud session.
 - **`issue-flow worktree setup|teardown|ports|cleanup|prune`:** prepares and cleans each worktree with the repo's steps, gives it a block of ports and deletes the worktrees whose PR is closed.
 - **`issue-flow pr worktree <n>`:** opens a PR in its own worktree, on the PR's branch, so you can review it without dropping what you are doing.
+- **`issue-flow pr mark ready|blocked|clear`:** puts on a PR, or removes, the mark that says it waits for you.
+- **`issue-flow topics list|creatable|start|concessions|check`:** plans in short topics that several agents work on in parallel, and checks that each one leaves its decisions in writing.
 - **`issue-flow adapter setup|issue|archive`:** what Orca and Paseo run when they create or delete a worktree.
 - **`issue-flow session`:** the `SessionStart` hook; in the cloud it calls [`agent-cloud-kit`](https://github.com/ramon-sg/agent-cloud-kit).
 - **`issue-flow hook worktree-create|worktree-remove`:** Claude Code's `WorktreeCreate` and `WorktreeRemove` hooks, for `claude --worktree`.
-- **Skills:** `github-issues`, `start-issue`, `finish-pr`, `close-pr`, `pr-review-comments` and `pr-worktree`.
+- **Skills:** `github-issues`, `start-issue`, `topics`, `finish-pr`, `close-pr`, `pr-review-comments` and `pr-worktree`.
 
 ## Branch name
 
@@ -188,6 +190,127 @@ issue-flow pr worktree 42 --no-setup    # without the setup steps
 - It never touches the main checkout: if the branch is open there or in another worktree, it stops. A PR from a fork is not opened, because its branch is not on origin.
 - It is deleted with `issue-flow worktree prune` when the PR is merged or closed, like any worktree.
 
+## The mark of a PR: `issue-flow pr mark`
+
+```sh
+issue-flow pr mark ready     # finished, waiting for your "ok"
+issue-flow pr mark blocked   # cannot go on without you
+issue-flow pr mark clear     # removes the mark
+```
+
+- It writes it in the body of the branch's open PR, with the PR's commit: a later push leaves it without effect. The rest of the body does not change.
+- `ready` first runs `topics check --committed --strict`, and does not mark if it fails.
+- `ready` needs `HEAD` to be the PR's commit on GitHub: push first. `blocked` does not: it marks the commit on GitHub and warns if there are commits left to push.
+- If the branch has several open PRs, it marks the newest and names the others.
+- A quoted mark (inside a line or a code block) is text: it does not count and is not touched.
+
+## Topics: `issue-flow topics`
+
+A topic is a short piece of work, written in some ten lines in `docs/topics/`, that later becomes an issue. A group is a folder of topics with one goal. They let you plan a lot at once, have several agents work in parallel and keep every decision in writing. The `topics` skill puts them together with you (`/topics new`), and its [`format.md`](skills/topics/format.md) (in Spanish) has the whole format, with examples.
+
+```sh
+issue-flow topics list [<group>] [--json]     # the topics and where each one stands
+issue-flow topics creatable <id>              # whether its issue can be created and, if not, why
+issue-flow topics start <id> [--free]         # creates the issue if there is none, and starts it
+issue-flow topics concessions [--due]         # what was delivered short; with --due, what is time to take up again
+issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<branch>...]
+issue-flow pr mark ready|blocked|clear        # the mark of a PR that waits for the person
+```
+
+- **No file says the state:** it comes from the issues (the `topic` label and a last line ``Tema: `<id>` ``) and the PRs. Topics are read from the base branch of `origin`.
+- **`start`** creates the issue with `claude -p "/topics <id> --create"` in the main checkout and starts it as `issue start` does, with Remote Control: on the phone the session is named after the topic. To create it, it needs `claude-repo-guard` or `--free`. It skips the question only for the issue it has just created; if there already was one, it asks first. It does not start one with `needs-human`.
+- **`check`** checks the shape of the topics and what a topic's branch has to bring: its decisions, its concessions and the stubs connected. Without `--committed` it reads the disk; with it, `HEAD`. Without `--strict`, if it cannot read git or GitHub it warns and goes on.
+- **Autopilot:** the agent works on an issue with the `autopilot` label without asking, and ends with a summary that waits for your "ok". It never merges without it ([guide](skills/start-issue/autopilot.md), in Spanish).
+
+### An example group
+
+The field names are in Spanish in any language.
+
+`docs/topics/team-calendar/README.md`
+
+```markdown
+# Team calendar
+
+- Objetivo: the team sees in one place who is on vacation
+- Fuera: asking for vacation and approving it
+- Orden: both at once
+
+## Ante la duda
+
+- Priorizar: that it reads well on a phone
+- Fuentes: `docs/design.md`, then the code
+- No se concede: showing the reason of an absence
+- Parar y preguntar: if someone's personal calendar has to be read
+```
+
+`docs/topics/team-calendar/absence-api.md`
+
+```markdown
+# Absence API
+
+- En simple: the server says who is away each day
+- Espera a: nada
+- Inventa: nada
+- Hecho cuando: asking for a week returns the names of each day
+
+It reuses the people table.
+```
+
+`docs/topics/team-calendar/absence-week.md`
+
+```markdown
+# The team's week
+
+- En simple: a screen with who is away each day of the week
+- Espera a: nada
+- Inventa: absence-api
+- Hecho cuando: the current week shows the names of who is away
+
+While the API is not there, it uses made-up data in a `*.stub.*` file.
+```
+
+### In CI
+
+```yaml
+on: pull_request
+permissions: { contents: read, issues: read, pull-requests: read }
+jobs:
+  topics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@v2
+      - run: bunx --bun @ramon-sg/issue-flow@0.7.0 topics check --committed --strict --pull-request "$PR_NUMBER"
+        env:
+          PR_NUMBER: "${{ github.event.pull_request.number }}"
+          GH_TOKEN: "${{ github.token }}"
+```
+
+- **`fetch-depth: 0`** is needed to compare with the base branch.
+- **The PR goes in `--pull-request`, without the branch:** with it, PRs from forks and runs superseded by another push would fail.
+- To make it block the merge, mark it as a required check on GitHub.
+- Editing the PR's body or the issue's labels does not run it again: run it again by hand, or with the next commit.
+
+### Before each push
+
+A `pre-push` hook checks the branches being pushed. It uses the name of the local branch and skips the ones being deleted:
+
+```sh
+#!/bin/sh
+# pre-push: checks the topics of the local branches being pushed
+set --
+while read -r local_ref _; do
+  case "$local_ref" in
+    refs/heads/*) set -- "$@" "${local_ref#refs/heads/}" ;;
+    HEAD) set -- "$@" "$(git rev-parse --abbrev-ref HEAD)" ;;
+  esac
+done
+[ $# -eq 0 ] || bun x --bun @ramon-sg/issue-flow@0.7.0 topics check --committed -- "$@"
+```
+
+The version and the runner are those of `.agents/runner.json`.
+
 ## Orca and Paseo: `issue-flow adapter`
 
 `orca.yaml` and `paseo.json` only call the adapter, which leaves the worktree like one from `issue start`. `doctor` checks that those commands carry the version in `runner.json`; update them after an `apply`:
@@ -273,14 +396,15 @@ The recipes' preparation steps are `trusted`: they run the worktree's code (the 
 
 They live in `skills/` and `skills-catalog.json` lists them. They are installed with [`skills-manager`](https://github.com/ramon-sg/skills-manager), which copies them to the repo's `.agents/skills/` so they reach the cloud too. They are written in Spanish, answer in the language you write to them in, and run `@ramon-sg/issue-flow` and `@ramon-sg/github-rest` with the runner and version of `.agents/runner.json` (`bun x --bun <package>@<version>` or `npx --yes <package>@<version>`). They always go with the scope: `issue-flow`, `github-rest` and `skills-manager` without the scope are other people's packages on npm.
 
-| Skill                | Category | What it is for                                                                                                                                                                                                         | Also brings          |
-| -------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| `github-issues`      | Issues   | A short issue with a three-line header, verifiable criteria and its branch slug; checks duplicates and the word cap, and splits into sub-issues one over the hours cap (8 h)                                           | -                    |
-| `start-issue`        | Issues   | Starts an issue from a session with `issue-flow issue start`, locally, in a worktree or in the cloud                                                                                                                   | -                    |
-| `finish-pr`          | PRs      | Audit, up-to-date documents, ready, review and CI, and the check that it can be merged; stops before the merge with a report of what is missing, how to clean up and what comes next (another plan stage or sub-issue) | `pr-review-comments` |
-| `close-pr`           | PRs      | Runs `finish-pr` and, if it is ready, merges with a merge commit and cleans the branch and the worktree                                                                                                                | `finish-pr`          |
-| `pr-review-comments` | PRs      | Verifies each comment and check against the code, proposes a plan, applies what is approved and answers the threads                                                                                                    | `github-issues`      |
-| `pr-worktree`        | PRs      | Reviews a PR in its worktree with `issue-flow pr worktree`, without touching the main checkout                                                                                                                         | `close-pr`           |
+| Skill                | Category | What it is for                                                                                                                                                                                                         | Also brings                    |
+| -------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `github-issues`      | Issues   | A short issue with a three-line header, verifiable criteria and its branch slug; checks duplicates and the word cap, and splits into sub-issues one over the hours cap (8 h)                                           | -                              |
+| `start-issue`        | Issues   | Starts an issue from a session with `issue-flow issue start`, locally, in a worktree or in the cloud                                                                                                                   | -                              |
+| `topics`             | Issues   | Plans a group of topics with you and leaves it in a PR, shows where each one stands and turns one into an issue                                                                                                        | `github-issues`, `start-issue` |
+| `finish-pr`          | PRs      | Audit, up-to-date documents, ready, review and CI, and the check that it can be merged; stops before the merge with a report of what is missing, how to clean up and what comes next (another plan stage or sub-issue) | `pr-review-comments`           |
+| `close-pr`           | PRs      | Runs `finish-pr` and, if it is ready, merges with a merge commit and cleans the branch and the worktree                                                                                                                | `finish-pr`                    |
+| `pr-review-comments` | PRs      | Verifies each comment and check against the code, proposes a plan, applies what is approved and answers the threads                                                                                                    | `github-issues`                |
+| `pr-worktree`        | PRs      | Reviews a PR in its worktree with `issue-flow pr worktree`, without touching the main checkout                                                                                                                         | `close-pr`                     |
 
 `agent-kitchen` installs them with the catalog at the tag of the workflow's version and moves them with it. `finish-pr` (and with it `close-pr`) and `pr-worktree` use `code-audit`, from the [`agent-skills`](https://github.com/ramon-sg/agent-skills) catalog: `agent-kitchen` offers both.
 
@@ -316,29 +440,30 @@ Everything is optional; without the file the defaults apply. An unknown key is a
 }
 ```
 
-| Key                                              | Default                                                               | What for                                                                                                                                                                                                                        |
-| ------------------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repo`                                           | `-R`, `GH_REPO` or `origin`                                           | The repo on GitHub                                                                                                                                                                                                              |
-| `baseBranch`                                     | The repo's default branch                                             | Where the work starts from                                                                                                                                                                                                      |
-| `branch.template`                                | `{type}/{number}-{slug}`                                              | Branch name; needs `{number}` and `{slug}`                                                                                                                                                                                      |
-| `branch.namer`                                   | `claude`                                                              | `claude` or `title`                                                                                                                                                                                                             |
-| `branch.claudeModel`                             | `haiku`                                                               | `claude -p`'s model                                                                                                                                                                                                             |
-| `branch.types`                                   | The ones above                                                        | Type by label and by prefix; each map replaces the default one. `github-issues` and `start-issue` take the type labels from `branch.types.labels`                                                                               |
-| `worktrees.dir`                                  | `.claude/worktrees`                                                   | Where the worktrees go                                                                                                                                                                                                          |
-| `worktrees.setup`, `worktrees.teardown`          | None                                                                  | Steps to prepare and clean a worktree (see above)                                                                                                                                                                               |
-| `worktrees.ports`                                | Off                                                                   | `true` for blocks of 10 from 20000, or `{ start, blockSize, blocks }`                                                                                                                                                           |
-| `worktrees.dockerProjects`                       | None                                                                  | Prefixes of the worktrees' Compose projects                                                                                                                                                                                     |
-| `start.commitMessage`                            | `chore: empieza el trabajo en la issue #{number} [skip ci]`           | Initial empty commit                                                                                                                                                                                                            |
-| `start.prBody`                                   | `{keyword} #{number}`, the issue's URL (`{url}`) and "En progreso."   | Draft PR body                                                                                                                                                                                                                   |
-| `start.prTitle`                                  | The issue's title                                                     | Draft PR title; `{number}` and `{title}` are the issue's                                                                                                                                                                        |
-| `start.prLanguage`                               | Off                                                                   | Language of the PRs when it is not the issues' (`"English"`): the PR opens as `Issue #{number}` and the prompt asks for a title in that language                                                                                |
-| `start.prompt`, `start.resumePrompt`             | Summarize the issue and follow `start-issue`, or resume from `{plan}` | Prompt Claude opens with; `{githubRest}` is the `github-rest` command with the runner and version of `.agents/runner.json` (or, without them, the bare package name, and the prompt ends with a sentence pointing at that file) |
-| `start.summaryPrompt`, `start.summaryPlanPrompt` | Summarize and wait                                                    | `--plan`'s prompt; they also take `{githubRest}`                                                                                                                                                                                |
-| `start.cloudPrompt`                              | `/start-issue {number} --yes{flags}`                                  | What `--cloud` asks the session; `{flags}` is `--new` or `--resume <branch>`                                                                                                                                                    |
-| `plans.dirs`                                     | `docs/plans`, `docs/specs`                                            | Where to look for the issue's plan: what the branch touched, or the document whose `prs:` names its PR                                                                                                                          |
-| `art`                                            | `true`                                                                | `false` turns off Kuro in the closing messages. It shows only in a terminal; `NO_COLOR` turns off color                                                                                                                         |
-| `colors`                                         | `critical-path` and `P1:` red, `P2:` orange, `P3:` yellow, `P4:` cyan | Session color by label prefix; the first match wins                                                                                                                                                                             |
-| `labels`                                         | The 8 below                                                           | Labels `labels sync` creates; the repo's are added to the default (see below)                                                                                                                                                   |
+| Key                                              | Default                                                               | What for                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `repo`                                           | `-R`, `GH_REPO` or `origin`                                           | The repo on GitHub                                                                                                                                                                                                                                                                                                                                                                                     |
+| `baseBranch`                                     | The repo's default branch                                             | Where the work starts from                                                                                                                                                                                                                                                                                                                                                                             |
+| `branch.template`                                | `{type}/{number}-{slug}`                                              | Branch name; needs `{number}` and `{slug}`                                                                                                                                                                                                                                                                                                                                                             |
+| `branch.namer`                                   | `claude`                                                              | `claude` or `title`                                                                                                                                                                                                                                                                                                                                                                                    |
+| `branch.claudeModel`                             | `haiku`                                                               | `claude -p`'s model                                                                                                                                                                                                                                                                                                                                                                                    |
+| `branch.types`                                   | The ones above                                                        | Type by label and by prefix; each map replaces the default one. `github-issues` and `start-issue` take the type labels from `branch.types.labels`                                                                                                                                                                                                                                                      |
+| `worktrees.dir`                                  | `.claude/worktrees`                                                   | Where the worktrees go                                                                                                                                                                                                                                                                                                                                                                                 |
+| `worktrees.setup`, `worktrees.teardown`          | None                                                                  | Steps to prepare and clean a worktree (see above)                                                                                                                                                                                                                                                                                                                                                      |
+| `worktrees.ports`                                | Off                                                                   | `true` for blocks of 10 from 20000, or `{ start, blockSize, blocks }`                                                                                                                                                                                                                                                                                                                                  |
+| `worktrees.dockerProjects`                       | None                                                                  | Prefixes of the worktrees' Compose projects                                                                                                                                                                                                                                                                                                                                                            |
+| `start.commitMessage`                            | `chore: empieza el trabajo en la issue #{number} [skip ci]`           | Initial empty commit                                                                                                                                                                                                                                                                                                                                                                                   |
+| `start.prBody`                                   | `{keyword} #{number}`, the issue's URL (`{url}`) and "En progreso."   | Draft PR body                                                                                                                                                                                                                                                                                                                                                                                          |
+| `start.prTitle`                                  | The issue's title                                                     | Draft PR title; `{number}` and `{title}` are the issue's                                                                                                                                                                                                                                                                                                                                               |
+| `start.prLanguage`                               | Off                                                                   | Language of the PRs when it is not the issues' (`"English"`): the PR opens as `Issue #{number}` and the prompt asks for a title in that language                                                                                                                                                                                                                                                       |
+| `start.prompt`, `start.resumePrompt`             | Summarize the issue and follow `start-issue`, or resume from `{plan}` | Prompt Claude opens with; `{githubRest}` is the `github-rest` command with the runner and version of `.agents/runner.json` (or, without them, the bare package name, and the prompt ends with a sentence pointing at that file)                                                                                                                                                                        |
+| `start.summaryPrompt`, `start.summaryPlanPrompt` | Summarize and wait                                                    | `--plan`'s prompt; they also take `{githubRest}`                                                                                                                                                                                                                                                                                                                                                       |
+| `start.cloudPrompt`                              | `/start-issue {number} --yes{flags}`                                  | What `--cloud` asks the session; `{flags}` is `--new` or `--resume <branch>`                                                                                                                                                                                                                                                                                                                           |
+| `plans.dirs`                                     | `docs/plans`, `docs/specs`                                            | Where to look for the issue's plan: what the branch touched, or the document whose `prs:` names its PR                                                                                                                                                                                                                                                                                                 |
+| `art`                                            | `true`                                                                | `false` turns off Kuro in the closing messages. It shows only in a terminal; `NO_COLOR` turns off color                                                                                                                                                                                                                                                                                                |
+| `colors`                                         | `critical-path` and `P1:` red, `P2:` orange, `P3:` yellow, `P4:` cyan | Session color by label prefix; the first match wins                                                                                                                                                                                                                                                                                                                                                    |
+| `labels`                                         | The 11 below                                                          | Labels `labels sync` creates; the repo's are added to the default (see below)                                                                                                                                                                                                                                                                                                                          |
+| `topics.decisionPaths`                           | `**/migrations/**`, `.github/workflows/**`                            | Paths that, if a topic's branch changes them, its decisions file has to name (`topics check`). Unlike the rest, it is not read from the main checkout: what counts is the list the branch started with plus its own (with `--committed`, the one in `HEAD`), so `[]` turns it off only once it is in the base branch. `topics check` also asks to name the dependencies that are new to the whole repo |
 
 ## Labels: `issue-flow labels sync`
 
@@ -350,18 +475,21 @@ issue-flow labels sync --update    # also fixes color and description
 
 Creates on GitHub the `labels` the repo does not have. Names are compared case-insensitively, as GitHub does: a `Bug` counts as `bug` and is never renamed. One that exists with another color or description is only reported, except with `--update`. It never deletes. `--json` gives the list with each one's status: `created`, `updated`, `ok`, `differs`, or `to-create` and `to-update` with `--dry-run`. If GitHub rejects one, it carries on with the rest, marks it `failed` and exits 1.
 
-| Label           | Color    | Description                                |
-| --------------- | -------- | ------------------------------------------ |
-| `bug`           | `d73a4a` | Something isn't working                    |
-| `enhancement`   | `a2eeef` | New feature or request                     |
-| `documentation` | `0075ca` | Improvements or additions to documentation |
-| `spike`         | `fbca04` | Time-boxed research before building        |
-| `P1: urgent`    | `B60205` | Breaks production or blocks work           |
-| `P2: important` | `F9D0C4` | Real impact, with some slack               |
-| `P3: minor`     | `FEF2C0` | Default when in doubt                      |
-| `P4: low`       | `BFDADC` | Nice-to-have                               |
+| Label           | Color    | Description                                   |
+| --------------- | -------- | --------------------------------------------- |
+| `bug`           | `d73a4a` | Something isn't working                       |
+| `enhancement`   | `a2eeef` | New feature or request                        |
+| `documentation` | `0075ca` | Improvements or additions to documentation    |
+| `spike`         | `fbca04` | Time-boxed research before building           |
+| `P1: urgent`    | `B60205` | Breaks production or blocks work              |
+| `P2: important` | `F9D0C4` | Real impact, with some slack                  |
+| `P3: minor`     | `FEF2C0` | Default when in doubt                         |
+| `P4: low`       | `BFDADC` | Nice-to-have                                  |
+| `topic`         | `5319E7` | Comes from a topic in docs/topics             |
+| `autopilot`     | `0E8A16` | The agent works alone and ends with a summary |
+| `needs-human`   | `D93F0B` | Only a person can do it                       |
 
-The first three are GitHub's, with their colors and texts. Unlike `branch.types` and `colors`, what the repo sets is **added** to the default: a name replaces the default one with that name, and `null` removes it. The repo's taxonomy goes here and not in `github-issues`' `project.md`, because with `claude-repo-guard` the agent cannot write to `.agents/skills/`:
+The first three are GitHub's, with their colors and texts. `topic` marks the issue that comes from a topic: from it and from its last line come the state and what `topics check` demands. The `start-issue` skill reads `autopilot`: the agent works without asking until the summary. With `needs-human`, `topics start` does not start it. Unlike `branch.types` and `colors`, what the repo sets is **added** to the default: a name replaces the default one with that name, and `null` removes it. The repo's taxonomy goes here and not in `github-issues`' `project.md`, because with `claude-repo-guard` the agent cannot write to `.agents/skills/`:
 
 ```json
 {

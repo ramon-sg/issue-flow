@@ -24,6 +24,11 @@ Corre `@ramon-sg/github-rest` y `@ramon-sg/issue-flow` con el ejecutor y la vers
 > el mensaje), el push y las respuestas y resoluciones de hilos necesitan su
 > propio OK explícito. "Continúa", "corrige" u "ok" a otra cosa no lo son.
 
+**Con el label `autopilot` en la issue,** el «ok» de la persona al resumen ya
+cubre el plan, los commits, el push y las respuestas de estos arreglos: aplica
+lo que verificaste sin volver a preguntar. Si un arreglo cambia algo que el
+resumen dijo, para y pide otro «ok». Sin ese «ok», vale la regla de arriba.
+
 **Lo propio de este repo está en `project.md`**, en esta misma carpeta: qué
 bots revisan y cómo comentan, qué CI corre y cómo se leen sus logs, y los
 criterios propios de falso positivo. Léelo antes del Paso 2. Si no existe o

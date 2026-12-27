@@ -41,6 +41,9 @@ import { traceProblems } from "./topics-check-traces.js";
 import { today, type TopicsRun } from "./topics.js";
 import { baseBranch } from "./worktree.js";
 
+/** The format guide, where the skill of the topics is installed. */
+const GUIDE = ".agents/skills/topics/format.md";
+
 /** What is checked and how strictly. */
 export interface CheckOptions {
   /** Read HEAD and not the disk: what is about to be pushed. */
@@ -174,18 +177,29 @@ async function branchProblems(
 }
 
 /**
- * Says what was found.
+ * Says what was found and, if something is wrong and the skill is there, where the format is
+ * explained.
  * @param out - Where to write.
+ * @param root - The checkout.
  * @param options - What was checked.
  * @param found - What is wrong, one line each with its place, and what was not read.
  * @returns The exit code.
  */
-function report(out: Output, options: CheckOptions, found: Found): number {
+// oxlint-disable-next-line eslint/max-params -- where it writes and looks, what was asked and what was found
+function report(
+  out: Output,
+  root: string,
+  options: CheckOptions,
+  found: Found,
+): number {
   const { problems } = found;
   const unread = [...new Set(found.unread)];
 
   for (const reason of unread) warn(out, reason);
   for (const problem of problems) out.stderr(`${problem}\n`);
+  if (problems.length > 0 && existsSync(join(root, GUIDE))) {
+    warn(out, out.t.topics.check.guide(GUIDE));
+  }
 
   return problems.length > 0 || (options.strict && unread.length > 0) ? 1 : 0;
 }
@@ -238,5 +252,5 @@ export async function topicsCheck(
     ...[...shape, ...branch].map(({ place, text }) => `${place}: ${text}`),
   );
 
-  return report(out, options, found);
+  return report(out, root, options, found);
 }

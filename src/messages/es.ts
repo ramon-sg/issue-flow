@@ -101,9 +101,9 @@ que su PR cierra; con --committed lee HEAD y no el disco, y con --strict (la CI)
 puede leer git o GitHub. Sin rama usa la actual.
 
 labels sync crea en GitHub las etiquetas que el flujo quiere ("labels" en .agents/flow.json:
-los tipos de issue y P1 a P4 por defecto) que le faltan al repo. Los nombres no distinguen
-mayúsculas y nunca se renombran ni se borran; --update también corrige el color y la
-descripción de las que difieren.`,
+los tipos de issue, P1 a P4, topic, autopilot y needs-human por defecto) que le faltan al
+repo. Los nombres no distinguen mayúsculas y nunca se renombran ni se borran; --update
+también corrige el color y la descripción de las que difieren.`,
     start: `Uso: issue-flow issue start <n> [flags]
 
 Empieza la issue <n>: la rama (en un worktree, o en este checkout con --branch), el commit
@@ -972,6 +972,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `falló «git ${command}»: ${why}`,
     },
     check: {
+      guide: (path: string): string =>
+        `el formato y sus ejemplos están en ${path}`,
       shallow: (base: string): string =>
         `el clon es superficial y no tiene de dónde sale la rama respecto de origin/${base}: en actions/checkout usa «fetch-depth: 0» (o corre «git fetch --unshallow»).`,
       noMergeBase: (base: string, why: string): string =>
@@ -987,7 +989,7 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       branchElsewhere: (branch: string): string =>
         `la rama «${branch}» no está en lo que se revisa (HEAD) y no se le exigió nada: haz checkout de ella y repite.`,
       branchUnknown: (branch: string): string =>
-        `no se encuentra la rama «${branch}» y no se le exigió nada: tráela (git fetch origin ${branch}) y haz checkout de ella.`,
+        `no se encuentra la rama «${branch}» y no se le exigió nada: tráela (git fetch origin ${branch}) y haz checkout de ella. En la CI, pasa --pull-request <n> en vez de la rama.`,
       noIssue: (issue: number): string =>
         `el PR nombra la issue #${issue} y GitHub no la encuentra.`,
       noReason: (topic: string): string =>

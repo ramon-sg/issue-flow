@@ -34,6 +34,12 @@ Con `--` funciona en los cuatro, así que ante la duda se puede poner.
 | [3. Nube de Claude](flujos/nube.md) | `issue start <n> --cloud` o `/start-issue <n>` en la nube | El checkout de la sesión en la nube | `claude --cloud`, o tú en claude.ai |
 | [4. Orca y Paseo](flujos/orca-paseo.md) | Crear un worktree en Orca o Paseo | El worktree que creó la herramienta | La herramienta |
 
+**Desde un tema.** Si el repo planea en `docs/topics/`,
+`issue-flow topics start <id>` crea la issue del tema si falta y sigue como el
+flujo 1, siempre en un worktree. Solo pregunta si la issue ya existía. Dentro
+de Claude es `/topics <id> --start`, que sigue como el flujo 2. Ver
+[Temas](../README.md#temas-issue-flow-topics).
+
 ## Resumen de cada flujo
 
 **[1. Terminal](flujos/terminal.md).** El flujo normal en tu máquina. El script lee
@@ -61,6 +67,8 @@ publica el PR, sin preguntar.
 - **Trabajar la issue:** el primer paso depende del tipo de issue (un test
   que reproduce el bug, un plan para una mejora grande). Lo dice el Paso 5
   de la skill `start-issue` y el `project.md` del repo.
+- **Con el label `autopilot`:** el agente la trabaja sin preguntar y termina
+  con un resumen. El PR queda en draft hasta tu «ok», que corre `close-pr`.
 - **Revisión:** `pr-review-comments` para los comentarios de los bots y las
   personas.
 - **Terminar:** `finish-pr` audita, deja el PR al día, lo saca de draft y

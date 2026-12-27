@@ -59,6 +59,12 @@ Excepción: si los argumentos traen `--yes` (lo manda
 terminal, junto con `--resume <rama>` o `--new` si eligió), el Paso 0 se da
 por confirmado y se salta el `--dry-run`.
 
+**Con el label `autopilot`:** que la persona haya empezado la issue ya es el
+OK de este paso. No esperes otro: sigue [`autopilot.md`](autopilot.md) desde
+aquí hasta el final. Lo único que se pregunta es qué rama retomar, si hay
+varias. Si la issue lleva `needs-human`, no la empieces: la trabaja una
+persona, y se dice.
+
 **Sin usuario** (un turno sin supervisión): solo si `project.md` dice qué
 label es el OK y la issue lo tiene. Sin eso, se detiene y lo dice.
 
@@ -189,6 +195,22 @@ Si el cuerpo ya no dice `En progreso.` (alguien lo escribió, o se retoma un
 PR con resumen), no lo toques. Lo cubre el OK del inicio: es parte de
 publicar el PR, y en el Paso 2 se nombra junto al PR en draft.
 
+**Con el label `topic`,** la issue sale de un tema, el de su última línea
+(``Tema: `<id>` ``). Antes de escribir código:
+
+- crea `docs/topics/decisions/<id>.md`, con el número de la issue y el del PR,
+  y `Ninguna.` y `Ninguno.` en sus dos secciones. Si ya existe, suma el PR a
+  `prs`. Anota ahí cada decisión apenas la tomes. El formato, también el de
+  las concesiones y los stubs, está en `format.md` de la skill `topics`;
+- lee el tema, y el `README.md` de su grupo si está en uno: «Ante la duda»
+  dice qué pesa más, dónde buscar, qué no queda a medias y cuándo preguntar.
+
+Antes de cada push, con todo commiteado, corre:
+
+```bash
+issue-flow topics check --committed
+```
+
 Después, lo que diga `project.md`. Sin nada propio, el primer paso sale del
 tipo de rama de la issue, no del nombre de su label: es el que `issue-flow`
 le dio a la rama, según `branch.types.labels` de `.agents/flow.json` (por
@@ -212,6 +234,9 @@ Para dejar el PR listo sin mergearlo, `finish-pr`; para cerrarlo con merge,
 con `issue-flow issue start`, lo ofrece al salir de Claude. Ninguno de los
 dos lo borra mientras la issue madre tenga otras sub-issues abiertas: la
 siguiente empieza en él.
+
+Con `autopilot`, ese primer paso se hace sin esperar, y el cierre es el
+resumen de [`autopilot.md`](autopilot.md).
 
 ## Notas
 

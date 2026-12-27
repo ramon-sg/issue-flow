@@ -93,8 +93,9 @@ disk, and with --strict (CI) it fails if it cannot read git or GitHub. Without a
 takes the current one.
 
 labels sync makes in GitHub the labels the flow wants ("labels" in .agents/flow.json: the
-issue types and P1 to P4 by default) that the repo lacks. Names ignore case and are never
-renamed nor deleted; --update also fixes the color and description of those that differ.`,
+issue types, P1 to P4, topic, autopilot and needs-human by default) that the repo lacks.
+Names ignore case and are never renamed nor deleted; --update also fixes the color and
+description of those that differ.`,
     start: `Usage: issue-flow issue start <n> [flags]
 
 Starts issue <n>: the branch (in a worktree, or in this checkout with --branch), the empty
@@ -877,6 +878,7 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `«git ${command}» failed: ${why}`,
     },
     check: {
+      guide: (path) => `the format and its examples are in ${path}`,
       shallow: (base) =>
         `the clone is shallow and does not have where the branch starts from origin/${base}: in actions/checkout use "fetch-depth: 0" (or run "git fetch --unshallow").`,
       noMergeBase: (base, why) =>
@@ -891,7 +893,7 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       branchElsewhere: (branch) =>
         `branch "${branch}" is not in what is checked (HEAD), so nothing was demanded of it: check it out and run again.`,
       branchUnknown: (branch) =>
-        `cannot find branch "${branch}", so nothing was demanded of it: fetch it (git fetch origin ${branch}) and check it out.`,
+        `cannot find branch "${branch}", so nothing was demanded of it: fetch it (git fetch origin ${branch}) and check it out. In CI, pass --pull-request <n> instead of the branch.`,
       noIssue: (issue) =>
         `the PR names issue #${issue} and GitHub does not find it.`,
       noReason: (topic) =>
