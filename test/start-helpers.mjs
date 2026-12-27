@@ -69,7 +69,7 @@ export function rawIssue(number, extra = {}) {
 // credentials it does not have. The sandbox's origin points there until `stop`; `restore`
 // is a shell command that points it back (what a working `gh auth setup-git` amounts to).
 export async function originWithoutCredentials(s) {
-  const code = `require("node:http").createServer((_, res) => { res.writeHead(401, { "WWW-Authenticate": 'Basic realm="x"' }); res.end(); }).listen(0, "127.0.0.1", function () { console.log(this.address().port); });`;
+  const code = `require("node:http").createServer((_, res) => { res.writeHead(401, { "WWW-Authenticate": 'Basic realm="x"' }); res.end(); }).listen(0, "127.0.0.1", function () { console.log(this.address().port); }); setTimeout(() => process.exit(0), 60_000);`;
   const child = spawn(process.execPath, ["-e", code], {
     stdio: ["ignore", "pipe", "inherit"],
   });

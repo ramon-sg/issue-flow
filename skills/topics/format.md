@@ -338,15 +338,22 @@ forma de estos archivos, esto es lo que le exige a la rama de un tema:
 | Los pendientes en el código | Llevan su issue o su concesión al lado |
 | Las reglas apagadas | Dicen por qué |
 | Los tests saltados | Llevan su issue o su concesión |
-| Las dependencias nuevas en el repo | El archivo de decisiones las nombra |
+| Las dependencias nuevas en el repo, según sus `package.json` | El archivo de decisiones las nombra |
 | Las rutas de `topics.decisionPaths` | El archivo de decisiones las nombra; por defecto, migraciones y workflows de CI |
 | Los archivos citados como fuente | Existen |
+
+Las dependencias solo se miran en `package.json`. En otros lenguajes, agrega
+su manifiesto (`**/go.mod`, `**/pyproject.toml`…) a `topics.decisionPaths`, en
+`.agents/flow.json`. Esa lista reemplaza a la de por defecto: conserva en ella
+las migraciones y los workflows.
 
 **Lo que no puede saber:**
 
 - si falta una decisión que no dejó ninguna de esas huellas, o una concesión
   que nadie anotó;
 - si el cambio cumple de verdad «Hecho cuando»;
+- si una issue se cierra solo desde el mensaje de un commit: mira lo que
+  cierra el cuerpo del PR;
 - si ya se notó una señal. Una fecha vencida tampoco lo hace fallar: la
   muestran `issue-flow topics list` y `issue-flow topics concessions --due`.
 

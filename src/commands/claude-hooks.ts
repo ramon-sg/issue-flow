@@ -20,6 +20,7 @@ import {
   isClean,
   locateRepo,
   safeToDelete,
+  whileRefLocked,
   worktrees,
 } from "../git.js";
 import type { Messages } from "../messages/index.js";
@@ -69,27 +70,39 @@ function field(input: Record<string, unknown>, key: string): string | null {
 
 /**
  * Fetches the base branch, giving up after `FETCH_TIMEOUT_MS` and never asking for a
- * password: a hook has no terminal.
+ * password: a hook has no terminal. While another process holds the lock of the ref, it is
+ * repeated (see `whileRefLocked`).
  * @param mainRoot - The main checkout.
  * @param base - The base branch.
  * @param t - The messages.
  * @returns Null if it was fetched; else why not.
  */
-function fetchBase(mainRoot: string, base: string, t: Messages): string | null {
-  const result = spawnSync("git", ["fetch", "-q", "origin", base], {
-    cwd: mainRoot,
-    encoding: "utf8",
-    stdio: ["ignore", "ignore", "pipe"],
-    timeout: FETCH_TIMEOUT_MS,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" },
+async function fetchBase(
+  mainRoot: string,
+  base: string,
+  t: Messages,
+): Promise<string | null> {
+  const result = await whileRefLocked(() => {
+    const run = spawnSync("git", ["fetch", "-q", "origin", base], {
+      cwd: mainRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "ignore", "pipe"],
+      timeout: FETCH_TIMEOUT_MS,
+      env: {
+        ...process.env,
+        LC_ALL: "C",
+        GIT_TERMINAL_PROMPT: "0",
+        GCM_INTERACTIVE: "never",
+      },
+    });
+
+    return { ok: run.status === 0, out: "", err: run.stderr ?? "" };
   });
 
-  if (result.status === 0) return null;
+  if (result.ok) return null;
   const failed = t.hook.fetchFailed(base);
 
-  return lacksCredentials({ ok: false, out: "", err: result.stderr ?? "" })
-    ? `${failed} ${t.git.noCredentials}`
-    : failed;
+  return lacksCredentials(result) ? `${failed} ${t.git.noCredentials}` : failed;
 }
 
 /**
@@ -136,7 +149,7 @@ export async function worktreeCreate(
   const base = baseBranch(config, mainRoot);
   const stderrOnly: Output = { ...out, stdout: (text) => out.stderr(text) };
   if (!worktrees(mainRoot).some((entry) => entry.path === path)) {
-    const unfetched = fetchBase(mainRoot, base, out.t);
+    const unfetched = await fetchBase(mainRoot, base, out.t);
     if (unfetched !== null) warn(out, unfetched);
     if (
       !git(mainRoot, ["rev-parse", "-q", "--verify", `origin/${base}^{commit}`])

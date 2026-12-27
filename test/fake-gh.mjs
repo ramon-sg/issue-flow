@@ -30,19 +30,24 @@ appendFileSync(
 if (process.env.FAKE_GH_WORLD) {
   const { handle } = await import("./fake-github.mjs");
   handle(method, path, body);
+} else {
+  answerRoute();
 }
-const routes = JSON.parse(readFileSync(process.env.FAKE_GH_ROUTES, "utf8"));
-const route = routes[`${method} ${path}`];
-if (route === undefined) {
-  process.stdout.write('{"message":"Not Found"}');
-  process.stderr.write("gh: Not Found (HTTP 404)\n");
-  process.exit(1);
-}
-const status = route.status ?? 200;
-process.stdout.write(JSON.stringify(route.body ?? {}));
-if (status >= 300) {
-  process.stderr.write(
-    `gh: ${route.body?.message ?? "error"} (HTTP ${status})\n`,
-  );
-  process.exit(1);
+
+function answerRoute() {
+  const routes = JSON.parse(readFileSync(process.env.FAKE_GH_ROUTES, "utf8"));
+  const route = routes[`${method} ${path}`];
+  if (route === undefined) {
+    process.stdout.write('{"message":"Not Found"}');
+    process.stderr.write("gh: Not Found (HTTP 404)\n");
+    process.exit(1);
+  }
+  const status = route.status ?? 200;
+  process.stdout.write(JSON.stringify(route.body ?? {}));
+  if (status >= 300) {
+    process.stderr.write(
+      `gh: ${route.body?.message ?? "error"} (HTTP ${status})\n`,
+    );
+    process.exit(1);
+  }
 }

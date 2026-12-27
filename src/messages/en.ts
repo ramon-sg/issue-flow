@@ -84,13 +84,12 @@ first) and where each one stands, from its issues and PRs; with a group, only it
 creatable says whether the issue of a topic can be created and, if not, why. start creates
 it if there is none (with /topics in the main checkout; it needs claude-repo-guard or --free)
 and starts it as issue start does, with Remote Control: on the phone the session is named
-after the topic. An issue that was already open is asked about first, as issue start does.
-concessions
-shows the open concessions, and with --due those to take up now. check looks in this checkout
-at the shape of topics, decisions, concessions and stubs, and that the branch of a topic
-brings its decisions and pays what its PR closes; with --committed it reads HEAD and not the
-disk, and with --strict (CI) it fails if it cannot read git or GitHub. Without a branch it
-takes the current one.
+after the topic. An issue that was already open is asked about first, as issue start does. concessions shows
+the open concessions, and with --due those to take up now. check looks in this checkout at
+the shape of topics, decisions, concessions and stubs, and that the branch of a topic brings
+its decisions and pays what its PR closes; with --committed it reads HEAD and not the disk,
+and with --strict (CI) it fails if it cannot read git or GitHub. Without a branch it takes
+the current one.
 
 labels sync makes in GitHub the labels the flow wants ("labels" in .agents/flow.json: the
 issue types, P1 to P4, topic, autopilot and needs-human by default) that the repo lacks.

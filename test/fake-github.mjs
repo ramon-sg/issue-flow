@@ -7,13 +7,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const PAGE_REST = /[?&]page=(\d+)/;
 
+// It exits once the write is done: before, a large answer is cut (Node 20 on macOS).
 function answer(status, body) {
-  process.stdout.write(JSON.stringify(body ?? {}));
-  if (status >= 300) {
+  if (status >= 300)
     process.stderr.write(`gh: ${body?.message ?? "error"} (HTTP ${status})\n`);
-    process.exit(1);
-  }
-  process.exit(0);
+  process.stdout.write(JSON.stringify(body ?? {}), () =>
+    process.exit(status >= 300 ? 1 : 0),
+  );
 }
 
 function originHeads(world) {

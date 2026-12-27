@@ -61,9 +61,11 @@ export async function listener(
     onTerm === null && !ignoreTerm
       ? ""
       : `process.on("SIGTERM", () => { ${onTerm === null ? "" : `require("fs").writeFileSync(${JSON.stringify(onTerm)}, "");`} ${exit} });`;
-  const listen = `${term} require("net").createServer().listen(${port}, "127.0.0.1")`;
+  // Each child ends by itself after a minute, so a run that is cut leaves nothing.
+  const end = "setTimeout(() => process.exit(0), 60_000);";
+  const listen = `${end} ${term} require("net").createServer().listen(${port}, "127.0.0.1")`;
   const code = parent
-    ? `require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(listen)}], { cwd: ${JSON.stringify(childCwd)}, stdio: "ignore" }); setInterval(() => {}, 1000)`
+    ? `require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(listen)}], { cwd: ${JSON.stringify(childCwd)}, stdio: "ignore" }); ${end}`
     : listen;
   const child = spawn(process.execPath, ["-e", code], {
     cwd,

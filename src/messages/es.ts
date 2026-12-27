@@ -94,8 +94,8 @@ qué está cada uno según sus issues y PRs; con un grupo, solo los suyos. creat
 puede crear la issue de un tema y, si no, por qué. start la crea si falta (con /topics en
 el checkout principal; pide claude-repo-guard o --free) y la empieza como issue start, con
 Remote Control: desde el teléfono la sesión se llama como el tema. Si la issue ya estaba
-abierta, pregunta antes, como issue start. concessions muestra las concesiones
-abiertas, y con --due las que ya toca retomar. check revisa en este checkout la forma de temas,
+abierta, pregunta antes, como issue start. concessions muestra las concesiones abiertas, y
+con --due las que ya toca retomar. check revisa en este checkout la forma de temas,
 decisiones, concesiones y stubs, y que la rama de un tema traiga sus decisiones y pague lo
 que su PR cierra; con --committed lee HEAD y no el disco, y con --strict (la CI) falla si no
 puede leer git o GitHub. Sin rama usa la actual.

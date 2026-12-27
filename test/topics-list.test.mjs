@@ -1,11 +1,14 @@
 // Tests of `issue-flow topics list`, `creatable` and `concessions`, with a bare origin that
 // holds the topics in main and the issues and PRs of the fake GitHub.
+import { execFileSync, spawn } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { rawIssue, startSandbox } from "./start-helpers.mjs";
 
+const SLOW = { timeout: 60_000 };
 const MARK = "CONCES" + "SION";
 const STUB = "ST" + "UB";
 
@@ -547,4 +550,109 @@ test("with the skill installed, badly written files end by naming its format gui
   assert.equal(unknown.status, 1);
   assert.doesNotMatch(unknown.err, /format\.md/);
   assert.doesNotMatch(topics(s, ["list", "--json"]).err, /format\.md/);
+});
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+// Holds the lock of every ref git writes in the main checkout for a while, so the fetches
+// of processes started together meet it.
+function slowRefs(s) {
+  const hook = join(s.main, ".git", "hooks", "reference-transaction");
+  writeFileSync(
+    hook,
+    '#!/bin/sh\n[ "$1" = prepared ] && /bin/sleep 0.5\nexit 0\n',
+    { mode: 0o755 },
+  );
+}
+
+// Moves main in origin, leaving this checkout's origin/main where it was.
+function moveOrigin(s) {
+  const before = s.git(s.main, "rev-parse", "origin/main");
+  s.git(s.main, "commit", "-q", "--allow-empty", "-m", "moved");
+  s.git(s.main, "push", "-q", "origin", "main");
+  s.git(s.main, "update-ref", "refs/remotes/origin/main", before);
+}
+
+function together(s, runs) {
+  // Once: each call writes the world file, which a process already running may be reading.
+  const env = s.environment();
+  return Promise.all(
+    runs.map(
+      ({ args, input = "" }) =>
+        new Promise((resolve, reject) => {
+          const child = spawn(
+            process.execPath,
+            [join(HERE, "..", "dist", "cli.js"), ...args],
+            { cwd: s.main, env },
+          );
+          let err = "";
+          child.stdout.resume();
+          child.stderr.setEncoding("utf8").on("data", (chunk) => {
+            err += chunk;
+          });
+          child.on("error", reject);
+          child.on("close", (status) => resolve({ status, err }));
+          child.stdin.end(input);
+        }),
+    ),
+  );
+}
+
+test(
+  "several topic commands at once all fetch a base that moved",
+  SLOW,
+  async () => {
+    const s = sandbox();
+    moveOrigin(s);
+    slowRefs(s);
+
+    const results = await together(
+      s,
+      Array.from({ length: 6 }, () => ({ args: ["topics", "list"] })),
+    );
+
+    for (const r of results) assert.equal(r.status, 0, r.err);
+  },
+);
+
+test(
+  "several worktree hooks at once all fetch a base that moved",
+  SLOW,
+  async () => {
+    const s = sandbox();
+    moveOrigin(s);
+    slowRefs(s);
+
+    const results = await together(
+      s,
+      ["one", "two", "three"].map((name) => ({
+        args: ["hook", "worktree-create"],
+        input: JSON.stringify({ name, cwd: s.main }),
+      })),
+    );
+
+    for (const r of results) {
+      assert.equal(r.status, 0, r.err);
+      assert.doesNotMatch(r.err, /could not fetch|no se pudo traer/i);
+    }
+  },
+);
+
+test("the fake GitHub does not cut a large answer", () => {
+  const s = sandbox();
+  s.world.issues[1] = rawIssue(1, { body: "x".repeat(2_000_000) });
+
+  const out = execFileSync(
+    process.execPath,
+    [
+      join(HERE, "fake-gh.mjs"),
+      "api",
+      "--method",
+      "GET",
+      "repos/acme/widgets/issues/1",
+    ],
+    { encoding: "utf8", env: s.environment(), maxBuffer: 8_000_000 },
+  );
+
+  assert.equal(JSON.parse(out).body.length, 2_000_000);
 });

@@ -219,7 +219,7 @@ issue-flow pr mark ready|blocked|clear        # la marca del PR que espera a la 
 
 - **El estado no se escribe en ningún archivo:** sale de las issues (label `topic` y una última línea ``Tema: `<id>` ``) y de los PR. Los temas se leen de la rama base de `origin`.
 - **`start`** crea la issue con `claude -p "/topics <id> --create"` en el checkout principal y la empieza como `issue start`, con Remote Control: en el teléfono la sesión se llama como el tema. Para crearla pide `claude-repo-guard` o `--free`. Solo se salta la pregunta con la issue que acaba de crear; si ya existía, pregunta antes. No empieza una con `needs-human`.
-- **`check`** revisa la forma de los temas y lo que la rama de un tema tiene que traer: sus decisiones, sus concesiones y los stubs conectados. Sin `--committed` lee el disco; con él, `HEAD`. Sin `--strict`, si no puede leer git o GitHub avisa y sigue.
+- **`check`** revisa la forma de los temas y lo que la rama de un tema tiene que traer: sus decisiones, sus concesiones y los stubs conectados. Sin `--committed` lee el disco; con él, `HEAD`. Sin `--strict`, si no puede leer git o GitHub avisa y sigue. Las dependencias que revisa son las de `package.json`: en otros lenguajes, agrega su manifiesto (`**/go.mod`, `**/pyproject.toml`…) a `topics.decisionPaths`, sin quitar las rutas de por defecto.
 - **Autopilot:** una issue con el label `autopilot` la trabaja el agente sin preguntar, y termina con un resumen que espera tu «ok». Nunca mergea sin él ([guía](skills/start-issue/autopilot.md)).
 
 ### Un grupo de ejemplo
@@ -288,6 +288,7 @@ jobs:
 ```
 
 - **`fetch-depth: 0`** hace falta para comparar con la rama base.
+- **Usa `pull_request`, nunca `pull_request_target`:** este daría a un PR de un fork un token con permisos sobre el repo, mientras el chequeo lee sus archivos.
 - **El PR se pasa con `--pull-request`, sin la rama:** con ella fallarían los PR de forks y las corridas que otro push dejó atrás.
 - Para que frene el merge, márcalo como check requerido en GitHub.
 - Editar el cuerpo del PR o los labels de la issue no lo corre de nuevo: vuelve a correrlo a mano, o con el commit siguiente.

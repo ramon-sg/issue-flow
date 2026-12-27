@@ -5,6 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Messages } from "./messages/index.js";
 
 /** What a git command gave. */
@@ -18,18 +19,46 @@ export interface GitResult {
 const NO_CREDENTIALS =
   /terminal prompts disabled|could not read (username|password)|authentication failed|invalid username or (password|token)/i;
 
+/** What git says when another process is writing the same ref. */
+const REF_LOCKED = "cannot lock ref";
+
+/** How many times a command that met a locked ref is repeated. */
+const LOCKED_REPEATS = 5;
+
+/**
+ * Runs a git command that writes refs, such as a fetch, again while another process holds
+ * the lock of one: several commands at once fetch the same `origin/<base>`. It waits a
+ * little before each repeat, longer every time and partly at random, so they do not meet
+ * again.
+ * @param run - Runs the command once.
+ * @returns The last result.
+ * @example await whileRefLocked(() => git(root, ["fetch", "-q", "origin"]))
+ */
+export async function whileRefLocked(run: () => GitResult): Promise<GitResult> {
+  let result = run();
+  for (let repeat = 1; repeat <= LOCKED_REPEATS; repeat += 1) {
+    if (result.ok || !result.err.includes(REF_LOCKED)) break;
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each repeat waits for the one before
+    await sleep(100 * repeat + Math.random() * 200);
+    result = run();
+  }
+
+  return result;
+}
+
 /**
  * Runs git and returns whether it worked, with its output trimmed at the end. It never asks
  * for a username and password: without credentials, a fetch or push fails instead (see
  * `failure`).
  * @param cwd - Where to run it.
- * @param args - The arguments.
+ * @param args - The arguments. A fetch runs in the C locale, so its errors can be told apart.
  * @returns The result.
  * @example git("/repo", ["rev-parse", "HEAD"]).out
  */
 export function git(cwd: string, args: string[]): GitResult {
   const env = {
     ...process.env,
+    ...(args[0] === "fetch" ? { LC_ALL: "C" } : {}),
     GIT_TERMINAL_PROMPT: "0",
     GCM_INTERACTIVE: "never",
   };

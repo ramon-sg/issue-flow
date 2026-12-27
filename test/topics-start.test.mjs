@@ -292,6 +292,8 @@ test("a claude that creates the issue and fails: says it, and creates no other",
 
 test("it does not create when the checkout is of another repo", () => {
   const s = sandbox();
+  // GitHub answers for that repo, so only the origin of the checkout can stop it.
+  s.world.repo = "acme/other";
 
   const r = start(
     s,
@@ -300,6 +302,7 @@ test("it does not create when the checkout is of another repo", () => {
   );
 
   assert.equal(r.status, 1, r.all);
+  assert.match(r.all, /origin is acme\/widgets, not acme\/other/);
   assert.deepEqual(s.claudeCalls(), []);
 });
 

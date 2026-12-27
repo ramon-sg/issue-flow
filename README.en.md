@@ -219,7 +219,7 @@ issue-flow pr mark ready|blocked|clear        # the mark of a PR that waits for 
 
 - **No file says the state:** it comes from the issues (the `topic` label and a last line ``Tema: `<id>` ``) and the PRs. Topics are read from the base branch of `origin`.
 - **`start`** creates the issue with `claude -p "/topics <id> --create"` in the main checkout and starts it as `issue start` does, with Remote Control: on the phone the session is named after the topic. To create it, it needs `claude-repo-guard` or `--free`. It skips the question only for the issue it has just created; if there already was one, it asks first. It does not start one with `needs-human`.
-- **`check`** checks the shape of the topics and what a topic's branch has to bring: its decisions, its concessions and the stubs connected. Without `--committed` it reads the disk; with it, `HEAD`. Without `--strict`, if it cannot read git or GitHub it warns and goes on.
+- **`check`** checks the shape of the topics and what a topic's branch has to bring: its decisions, its concessions and the stubs connected. Without `--committed` it reads the disk; with it, `HEAD`. Without `--strict`, if it cannot read git or GitHub it warns and goes on. The dependencies it checks are those of `package.json`: for other languages, add their manifest (`**/go.mod`, `**/pyproject.toml`…) to `topics.decisionPaths`, keeping the default paths.
 - **Autopilot:** the agent works on an issue with the `autopilot` label without asking, and ends with a summary that waits for your "ok". It never merges without it ([guide](skills/start-issue/autopilot.md), in Spanish).
 
 ### An example group
@@ -288,6 +288,7 @@ jobs:
 ```
 
 - **`fetch-depth: 0`** is needed to compare with the base branch.
+- **Use `pull_request`, never `pull_request_target`:** the latter would give a PR from a fork a token with rights on the repo, while the check reads its files.
 - **The PR goes in `--pull-request`, without the branch:** with it, PRs from forks and runs superseded by another push would fail.
 - To make it block the merge, mark it as a required check on GitHub.
 - Editing the PR's body or the issue's labels does not run it again: run it again by hand, or with the next commit.

@@ -408,3 +408,32 @@ for (const [name, text, from, to] of [
     oneProblem(check(change(text, from, to)), FILE, "empieza con");
   });
 }
+
+test("a long run of spaces in Se retoma is read quickly", () => {
+  const spaces = " ".repeat(80_000);
+  const text = `---
+topic: connect-mac
+issue: 5
+pr: 6
+status: open
+code: none
+---
+
+# Long
+
+- Hoy: little
+- Completo: all
+- Mientras tanto: a click
+- Se retoma: señal: someone${spaces}asks — not yet
+`;
+  const started = performance.now();
+
+  const { concessions } = parseConcessions(
+    new Map([["docs/topics/concessions/long.md", text]]),
+    TOPICS,
+    t,
+  );
+
+  assert.ok(performance.now() - started < 1000);
+  assert.equal(concessions[0].revisit.reason, "not yet");
+});

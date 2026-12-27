@@ -77,8 +77,11 @@ const EXTENSION = ".md";
 
 const NUMBER = /^\d+$/u;
 
-/** What parts a condition from its reason. */
-const REASON = /\s+—\s+/u;
+/**
+ * What parts a condition from its reason. A match only starts where the spaces do, so a
+ * long run of them is read once and not once per space.
+ */
+const REASON = /(?<!\s)\s+—\s+/u;
 
 const ON_TOPIC = /^tema (`?)([a-z0-9]+(?:-[a-z0-9]+)*)\1$/u;
 const ON_DATE = /^fecha (\d{4}-\d{2}-\d{2})$/u;

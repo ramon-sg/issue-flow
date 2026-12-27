@@ -96,15 +96,28 @@ Infiere todo y déjalo editable en el borrador.
   github-rest label list
   ```
 
+- **`topic`, `autopilot` y `needs-human`** son de los temas y del trabajo sin
+  preguntar. El repo los usa si tiene `docs/topics/` o si su `project.md` lo
+  pide. Si no, no los propongas ni ofrezcas crearlos.
 - **Nunca crear labels de pasada.** GitHub crea el label que no existe al
   crear la issue, así que antes del borrador compara con la lista. Si falta
-  uno de los que el flujo espera (los de tipo, `P1` a `P4`, `topic`,
-  `autopilot`, `needs-human` y los de `labels` en `.agents/flow.json`), el borrador lo dice y ofrece crearlos
-  todos de una vez, con el color y la descripción del flujo:
+  uno de los que el flujo espera (los de tipo, `P1` a `P4`, los de `labels` en
+  `.agents/flow.json` y, si el repo los usa, `topic`, `autopilot` y
+  `needs-human`), el borrador lo dice y ofrece crearlos todos de una vez, con
+  el color y la descripción del flujo:
 
   ```bash
   issue-flow labels sync --dry-run   # qué faltan
   issue-flow labels sync             # solo con OK
+  ```
+
+  `labels sync` crea también `topic`, `autopilot` y `needs-human`. Si el repo
+  no los usa, no lo corras: crea solo los que faltan, con los datos que da
+  `issue-flow labels sync --dry-run --json`:
+
+  ```bash
+  gh api -X POST repos/<owner>/<repo>/labels \
+    -f name='<nombre>' -f color='<color>' -f description='<descripción>'
   ```
 
   Un label que no está en esa lista no se crea: se propone sumarlo a
@@ -115,8 +128,8 @@ Infiere todo y déjalo editable en el borrador.
 - **Label de agente:** solo si `project.md` define uno y la issue cumple
   todas sus condiciones. Si falta una, no va, y el borrador dice cuál.
   `autopilot` no es ese label: dice cómo se trabaja la issue, y la empieza una
-  persona. Propónlo si la issue no cae en «Cuándo no va» de `autopilot.md`, en
-  la carpeta de `start-issue`.
+  persona. Propónlo si el repo usa los labels de temas y la issue no cae en
+  «Cuándo no va» de `autopilot.md`, en la carpeta de `start-issue`.
 
 ## 3. Redactar
 
