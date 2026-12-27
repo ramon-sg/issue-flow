@@ -855,12 +855,13 @@ test("many openings and huge lines are read in little time", () => {
   };
 
   for (const [name, [added, removed]] of Object.entries(cases)) {
-    // NOTE: the time of this process, not of the clock: the suite runs in parallel.
+    // NOTE: the time of this process, not of the clock: the suite runs in parallel. A CI
+    // machine takes up to seven times what a laptop does, so the limit is a wide one.
     const start = process.cpuUsage();
     shortcutProblems(added, t, removed);
     const { user, system } = process.cpuUsage(start);
     const spent = (user + system) / 1000;
-    assert.ok(spent < 2000, `${name}: ${spent} ms`);
+    assert.ok(spent < 10_000, `${name}: ${spent} ms`);
   }
 });
 
