@@ -154,11 +154,95 @@ test("the open concessions that wait for a closing topic are to pay", () => {
   assert.deepEqual(concessionsToPay(all, new Set(["a"])), [due]);
 });
 
-test("the messages of the marks say what to write in both languages", () => {
+test("a mention with a space is prose next to a valid mark", () => {
+  for (const mention of [`${STUB} (temporary)`, `${STUB} (a, b)`]) {
+    const text = `// ${STUB}(a, b)\n// This ${mention} goes away.\n`;
+
+    assert.deepEqual(read(text), { stubs: [found], problems: [] }, mention);
+  }
+
+  assert.deepEqual(read(`// This ${STUB} (temporary) goes away.\n`), {
+    stubs: [],
+    problems: [problem(t.marks.badStub(`${STUB} (temporary)`))],
+  });
+});
+
+test("the same mark written twice gives one stub", () => {
+  assert.deepEqual(read(`// ${STUB}(a, b)\n// ${STUB}( a , b )\n`), {
+    stubs: [found],
+    problems: [],
+  });
+  assert.deepEqual(read(`// ${STUB}(a, nope)\n// ${STUB}(a, nope)\n`), {
+    stubs: [{ ...found, provider: "nope" }],
+    problems: [problem(t.marks.unknownTopic("nope"))],
+  });
+});
+
+test("a bad mark over several lines is shown without the comment signs", () => {
+  for (const [sign, eol] of [
+    [" *", "\n"],
+    ["//", "\r\n"],
+    ["#", "\n"],
+  ]) {
+    const text = [`${sign} ${STUB}(a,`, `${sign}  B c,`, `${sign} d)`].join(
+      eol,
+    );
+
+    assert.deepEqual(
+      read(text).problems,
+      [problem(t.marks.badStub(`${STUB}(a, B c, d)`))],
+      sign,
+    );
+  }
+});
+
+test("a BOM does not hide the mark, and line 11 with CRLF is too far", () => {
+  assert.deepEqual(read(`\uFEFF${STUB}(a, b)\r\n`), {
+    stubs: [found],
+    problems: [],
+  });
+  assert.deepEqual(read(`${"\r\n".repeat(9)}// ${STUB}(a, b)`).stubs, [found]);
+  assert.deepEqual(read(`${"\r\n".repeat(10)}// ${STUB}(a, b)`), {
+    stubs: [],
+    problems: [problem(t.marks.noStub)],
+  });
+});
+
+test("closing one side connects its stubs, not those already pending", () => {
+  const pending = { path: "src/old.stub.ts", consumer: "c", provider: "d" };
+  const done = new Set(["b", "c", "d"]);
+
+  assert.deepEqual(stubsToConnect([found, pending], new Set(["a"]), done), [
+    found,
+  ]);
+  assert.deepEqual(pendingStubs([found, pending], done), [pending]);
+});
+
+test("every message of the marks says what to write in both languages", () => {
+  const form = new RegExp(`${STUB}\\(<[^>]+>, <[^>]+>\\)`, "u");
+
   for (const lang of ["es", "en"]) {
     const { marks } = messages(lang).topics;
+    const texts = {
+      noStub: [marks.noStub, form, /10/u],
+      badStub: [marks.badStub("written"), form, /written/u],
+      sameStub: [marks.sameStub("twice-id"), /twice-id/u],
+      unknownTopic: [marks.unknownTopic("nope-id"), /nope-id/u],
+      noFile: [marks.noFile(3, "x"), /3/u, `${MARK}(x)`, /concessions\//u],
+      badMark: [marks.badMark(4, "X y"), /4/u, `${MARK}(X y)`],
+      paidMark: [marks.paidMark(5, "old"), /5/u, /old/u],
+      unmarked: [marks.unmarked("bare"), `${MARK}(bare)`, /code: none/u],
+    };
 
-    assert.match(marks.noStub, /10/u);
-    assert.ok(marks.noFile(3, "x").includes(`${MARK}(x)`));
+    assert.deepEqual(Object.keys(marks).sort(), Object.keys(texts).sort());
+
+    for (const [name, [text, ...parts]] of Object.entries(texts)) {
+      for (const part of parts) {
+        assert.ok(
+          typeof part === "string" ? text.includes(part) : part.test(text),
+          `${lang} ${name}: ${text}`,
+        );
+      }
+    }
   }
 });

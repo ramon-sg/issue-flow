@@ -28,6 +28,9 @@ const HEADER_LINES = 10;
 /** A stub mark, also one with a space before its parenthesis or never closed. */
 const STUB_MARK = /STUB(\s*)\(([^()]*)(\)?)/gu;
 
+/** A line break inside a mark, with the sign that continues the comment. */
+const COMMENT_SIGNS = /\n\s*(?:\*|\/\/|#)*/gu;
+
 /**
  * Reads the header of every stub file.
  * @param files - The content of each `*.stub.*` file, by its path from the repo's root.
@@ -143,13 +146,21 @@ export function concessionsToPay(
   );
 }
 
+/** A mention of a stub mark in a header: a stub, or what is wrong with it. */
+interface Mention {
+  spaced: boolean;
+  names: string[];
+  wrong: string | null;
+}
+
 /**
- * Reads the marks in the first lines of a stub file.
+ * Reads the marks in the first lines of a stub file. Next to a well written one, a
+ * mention with a space before its parenthesis is prose.
  * @param path - The file.
  * @param text - Its content.
  * @param topicIds - The ids of the topics that exist.
  * @param t - The messages.
- * @returns Its stubs and what is wrong.
+ * @returns Its stubs, each one once, and what is wrong.
  */
 function readHeader(
   path: string,
@@ -158,35 +169,65 @@ function readHeader(
   t: Messages["topics"],
 ): { stubs: Stub[]; problems: Problem[] } {
   const header = toLines(text).slice(0, HEADER_LINES).join("\n");
-  const marks = [...header.matchAll(STUB_MARK)];
-  const stubs: Stub[] = [];
-  const problems = marks.length === 0 ? [t.marks.noStub] : [];
+  const mentions = [...header.matchAll(STUB_MARK)].map((match) =>
+    readMention(match, t),
+  );
 
-  for (const [written, space, inside = "", closed] of marks) {
-    const names = inside.split(",").map((name) => name.trim());
+  const valid = mentions.some(({ wrong }) => wrong === null);
+  const marks = mentions.filter(({ spaced }) => !(valid && spaced));
+  const stubs = new Map<string, Stub>();
+  const problems = new Set(marks.length === 0 ? [t.marks.noStub] : []);
+
+  for (const { names, wrong } of marks) {
+    if (wrong !== null) {
+      problems.add(wrong);
+      continue;
+    }
+
     const [consumer = "", provider = ""] = names;
-    const shaped =
-      space === "" &&
-      closed === ")" &&
-      names.length === 2 &&
-      names.every((name) => SLUG.test(name));
 
-    if (!shaped) {
-      const shown = closed === ")" ? written : (written.split("\n")[0] ?? "");
+    stubs.set(names.join(), { path, consumer, provider });
 
-      problems.push(t.marks.badStub(shown.replaceAll(/\s+/gu, " ").trim()));
-    } else if (consumer === provider) {
-      problems.push(t.marks.sameStub(consumer));
-    } else {
-      stubs.push({ path, consumer, provider });
-      problems.push(
-        ...names.filter((id) => !topicIds.has(id)).map(t.marks.unknownTopic),
-      );
+    for (const id of names.filter((name) => !topicIds.has(name))) {
+      problems.add(t.marks.unknownTopic(id));
     }
   }
 
   return {
-    stubs,
-    problems: problems.map((problem) => ({ place: path, text: problem })),
+    stubs: [...stubs.values()],
+    problems: [...problems].map((problem) => ({ place: path, text: problem })),
   };
+}
+
+/**
+ * Reads one mention of a stub mark.
+ * @param match - What {@link STUB_MARK} found.
+ * @param t - The messages.
+ * @returns Its two ids and, unless it is well written, what is wrong.
+ */
+function readMention(match: RegExpExecArray, t: Messages["topics"]): Mention {
+  const [written, space, inside = "", closed] = match;
+  const names = inside.split(",").map((name) => name.trim());
+  const [consumer = "", provider] = names;
+  const spaced = space !== "";
+  const shaped =
+    !spaced &&
+    closed === ")" &&
+    names.length === 2 &&
+    names.every((name) => SLUG.test(name));
+
+  if (!shaped) {
+    const shown = closed === ")" ? written : (written.split("\n")[0] ?? "");
+    const joined = shown.replaceAll(COMMENT_SIGNS, " ");
+
+    return {
+      spaced,
+      names,
+      wrong: t.marks.badStub(joined.replaceAll(/\s+/gu, " ").trim()),
+    };
+  }
+
+  const same = consumer === provider ? t.marks.sameStub(consumer) : null;
+
+  return { spaced, names, wrong: same };
 }
