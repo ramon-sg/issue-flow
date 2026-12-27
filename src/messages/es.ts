@@ -42,6 +42,7 @@ export const es = {
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
   issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<rama>...]
   issue-flow topics setup [--dry-run] [--json]
+  issue-flow topics register [--dry-run]
   issue-flow --version [--json]
 
 En cualquier comando: [--lang es|en] elige el idioma de los mensajes (español por defecto;
@@ -94,6 +95,10 @@ topics setup deja un checkout listo para los temas con el ejecutor y la versión
 .agents/runner.json: docs/topics/README.md, .github/workflows/topics.yml y una línea al final
 del pre-push del repo (el de core.hooksPath si está dentro, o .husky/pre-push; no crea ningún
 hook). No sobrescribe nada y dice lo que deja; --dry-run no escribe.
+
+topics register anota dónde está en este equipo el checkout principal del repo, en
+~/.config/agent-kitchen/board.json (o bajo XDG_CONFIG_HOME), con el repo de su origin.
+No cambia nada más del archivo; --dry-run no escribe, y en la nube tampoco.
 
 topics list muestra los temas de docs/topics/ en la rama base de origin (la trae antes) y en
 qué está cada uno según sus issues y PRs; con un grupo, solo los suyos. creatable dice si se
@@ -974,6 +979,58 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       noCheckout: "ejecuta topics setup dentro de un checkout del repo.",
       link: (path: string): string =>
         `${path} es un enlace simbólico: no se escribe nada a través de él.`,
+    },
+    register: {
+      cloud:
+        "esta es una sesión en la nube: no hay equipo donde anotar un checkout, no se escribió nada.",
+      registered: (repo: string, path: string, was: string | null): string =>
+        `${repo}: anotado en ${path}${was === null ? "" : ` (estaba en ${was})`}.`,
+      would: (
+        repo: string,
+        path: string,
+        was: string | null,
+        file: string,
+      ): string =>
+        `${repo}: se anotaría en ${path} en ${file}${was === null ? "" : ` (ahora está en ${was})`}.`,
+      already: (repo: string, path: string): string =>
+        `${repo}: ya estaba anotado en ${path}.`,
+      noCheckout: "ejecuta topics register dentro de un checkout del repo.",
+      noOrigin: (root: string): string =>
+        `${root} no tiene un origin de GitHub: no hay repo que anotar.`,
+      busy: (lock: string): string =>
+        `otro topics register tiene el candado, no se escribió nada. Si no hay ninguno en marcha, borra la carpeta ${lock} y vuelve a intentarlo.`,
+    },
+    board: {
+      unreadable: (file: string, reason: string): string =>
+        `no se puede leer ${file}: ${reason}`,
+      unwritable: (file: string, reason: string): string =>
+        `no se puede escribir ${file}: ${reason}`,
+      notJson: (file: string): string =>
+        `${file} no es JSON válido, no se toca: corrígelo.`,
+      notObject: (file: string): string =>
+        `${file} no es un objeto JSON, no se toca: corrígelo.`,
+      reposNotObject: (file: string): string =>
+        `"repos" de ${file} no es un objeto, no se toca: corrígelo.`,
+      entryNotObject: (file: string, repo: string): string =>
+        `"repos"."${repo}" de ${file} no es un objeto, no se toca: corrígelo.`,
+      missing: {
+        broken: (repo: string, why: string): string =>
+          `no se sabe dónde está el checkout de ${repo}: ${why} Después ejecuta "issue-flow topics register" en ese checkout.`,
+        notRegistered: (repo: string, file: string): string =>
+          `${repo} no está anotado en ${file}: ejecuta "issue-flow topics register" en su checkout.`,
+        relative: (repo: string, path: string): string =>
+          `la ruta de ${repo} es relativa (${path}): ejecuta "issue-flow topics register" en su checkout.`,
+        gone: (repo: string, path: string): string =>
+          `el checkout de ${repo} no está (${path}): ejecuta "issue-flow topics register" en él, donde esté ahora.`,
+        notCheckout: (repo: string, path: string): string =>
+          `${path} no es el checkout principal de ${repo}: ejecuta "issue-flow topics register" en ese checkout.`,
+        otherOrigin: (
+          repo: string,
+          path: string,
+          origin: string | null,
+        ): string =>
+          `el origin de ${path} ${origin === null ? "no es de GitHub" : `es ${origin}`}, no ${repo}: ejecuta "issue-flow topics register" en el checkout de ${repo}.`,
+      },
     },
     list: {
       state: {

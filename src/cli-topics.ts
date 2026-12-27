@@ -9,6 +9,7 @@ import {
 import { topicsStart } from "./commands/topics-start.js";
 import { topicsCheck } from "./commands/topics-check.js";
 import { topicsSetup } from "./commands/topics-setup.js";
+import { topicsRegister } from "./commands/topics-register.js";
 import { loadConfig } from "./config.js";
 import { type Output, UsageError } from "./output.js";
 import { repoOf } from "./repo-of.js";
@@ -22,6 +23,7 @@ export const TOPICS_COMMANDS = [
   "check",
   "start",
   "setup",
+  "register",
 ];
 
 /** The number of a PR. */
@@ -103,6 +105,28 @@ function setupCommand(
 }
 
 /**
+ * Runs `topics register`, which like `setup` only needs the checkout.
+ * @param rest - The positionals.
+ * @param flags - As parsed.
+ * @param run - Where it writes and runs.
+ * @param run.out - Where to write.
+ * @param run.cwd - Where it runs.
+ * @returns The exit code.
+ * @throws UsageError with a positional; SetupError when it cannot.
+ */
+function registerCommand(
+  rest: string[],
+  flags: Flags,
+  run: { out: Output; cwd: string },
+): Promise<number> {
+  if (rest.length > 0) {
+    throw new UsageError(run.out.t.cli.takesNoArguments("topics register"));
+  }
+
+  return topicsRegister({ dryRun: flags["dry-run"] ?? false }, run);
+}
+
+/**
  * Checks the arguments of a command.
  * @param sub - The word after `topics`.
  * @param rest - The positionals after it.
@@ -169,6 +193,8 @@ export function runTopics(
   if (sub === "setup") {
     return Promise.resolve(setupCommand(rest, flags, run));
   }
+
+  if (sub === "register") return registerCommand(rest, flags, run);
 
   const command = commandOf(sub, rest, flags, out);
   const config = loadConfig(cwd, out.t);
