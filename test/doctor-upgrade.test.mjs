@@ -251,6 +251,38 @@ test("doctor fails while devDependencies still have issue-flow", () => {
   assert.match(r.out, /✗ devDependencies: .*@ramon-sg\/issue-flow.*apply/);
 });
 
+test("a package the repo's code uses stays, for doctor and for apply", () => {
+  for (const [file, code] of [
+    ["a.ts", 'import { getPr } from "@ramon-sg/github-rest";\n'],
+    ["a.mjs", 'join(root, "node_modules", "@ramon-sg", "github-rest", "x");\n'],
+    [
+      "b.mjs",
+      'join(\n  "node_modules",\n  "@ramon-sg",\n  "github-rest",\n);\n',
+    ],
+  ]) {
+    const s = setUp();
+    const pkg = readRepoJson(s, "package.json");
+    pkg.devDependencies = {
+      "@ramon-sg/github-rest": REST,
+      "@ramon-sg/issue-flow": VERSION,
+    };
+    writeFileSync(join(s.main, "package.json"), JSON.stringify(pkg));
+    writeFileSync(join(s.main, file), code);
+
+    const before = s.cli(["doctor"], { env: npxEnv(s) });
+    assert.match(before.out, /✗ devDependencies: @ramon-sg\/issue-flow still/);
+
+    assert.equal(s.cli(["apply", "--yes"], { env: npxEnv(s) }).status, 0);
+    assert.deepEqual(readRepoJson(s, "package.json").devDependencies, {
+      "@ramon-sg/github-rest": REST,
+    });
+    assert.match(
+      s.cli(["doctor"], { env: npxEnv(s) }).out,
+      /✓ devDependencies/,
+    );
+  }
+});
+
 test("doctor --json prints passing checks with their detail, and exits 0", () => {
   const s = setUp();
 

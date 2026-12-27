@@ -286,7 +286,7 @@ function planPackage(
   t: Messages,
 ): { files: Planned[]; installable: boolean } {
   const pkg = readJson(root, "package.json", t);
-  const legacy = pkg === null ? null : withoutLegacy(pkg, t);
+  const legacy = pkg === null ? null : withoutLegacy(pkg, t, root);
   const cleaned = legacy?.pkg ?? null;
   const picked = pickScripts(
     cleaned,

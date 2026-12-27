@@ -23,6 +23,7 @@ import {
   START_SCRIPT,
   isNewer,
 } from "./package-edits.js";
+import { usedInCode } from "./package-use.js";
 import { type OwnVersions, PACKAGE, SetupError } from "./setup-files.js";
 
 /** What marks a script as the flow's: the `writeScripts` `owned` text. */
@@ -209,11 +210,13 @@ function scriptsOf(
  * dependencies and the scripts that call the repo's copy.
  * @param pkg - The package.json.
  * @param t - The messages, for the changes.
+ * @param root - The repo, whose code may use one of the packages: that one stays.
  * @returns The new package.json, what changed and whether a dependency went.
  */
 export function withoutLegacy(
   pkg: Record<string, unknown>,
   t: Messages,
+  root?: string,
 ): {
   pkg: Record<string, unknown>;
   changes: string[];
@@ -233,7 +236,13 @@ export function withoutLegacy(
     };
 
     for (const name of [PACKAGE, GITHUB_REST]) {
-      if (!Object.hasOwn(rest, name)) continue;
+      if (
+        !Object.hasOwn(rest, name) ||
+        (root !== undefined && usedInCode(root, name))
+      ) {
+        continue;
+      }
+
       delete rest[name];
       changes.push(t.setup.droppedDependency(field, name));
       removedDependencies = true;
