@@ -59,6 +59,34 @@ type Ending = "done" | "discarded";
  */
 const TOPIC_LINE = /^Tema:[ \t]*`([a-z0-9-]+)`[ \t]*\r?$/gmu;
 
+/** A topic line that names its main repo too. */
+const REPO_TOPIC_LINE =
+  /^Tema:[ \t]*`([\w.-]+\/[\w.-]+):([a-z0-9-]+)`[ \t]*\r?$/gmu;
+
+/**
+ * Whether the labels of an issue include the one of the topics. GitHub does not tell
+ * upper from lower case in them.
+ * @param names - The names of its labels.
+ * @returns True if it came from a topic.
+ * @example hasTopicLabel(["Topic"]) // true
+ */
+export function hasTopicLabel(names: string[]): boolean {
+  return names.some((name) => name.toLowerCase() === TOPIC_LABEL);
+}
+
+/**
+ * Shortens the topic line that names this repo too: it is a topic of this repo.
+ * @param body - The body of an issue.
+ * @param repo - This repo, as `owner/repo`.
+ * @returns The same text, with those of other repos untouched.
+ * @example ownTopicLine("Tema: `acme/widgets:list`", "acme/widgets") // "Tema: `list`"
+ */
+export function ownTopicLine(body: string, repo: string): string {
+  return body.replaceAll(REPO_TOPIC_LINE, (line, named: string, id: string) =>
+    named.toLowerCase() === repo.toLowerCase() ? `Tema: \`${id}\`` : line,
+  );
+}
+
 /**
  * Reads which topic an issue comes from. The line goes at the end, so the last one wins
  * over an example quoted before it.

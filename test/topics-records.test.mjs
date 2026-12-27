@@ -252,7 +252,7 @@ test("concessions: reads every value", () => {
       today: "la persona copia la clave una vez",
       complete: "se guarda sola en el llavero",
       meanwhile: "cada Mac nuevo pide un paso a mano",
-      revisit: { kind: "topic", id: "keychain" },
+      revisit: { kind: "topic", id: "keychain", reason: null },
     },
   ]);
 });
@@ -267,11 +267,14 @@ test("concessions: paid, without code, and the three ways to come back", () => {
   assert.equal(concessions[0].code, false);
 
   for (const [written, revisit] of [
-    ["tema keychain — falta el llavero", { kind: "topic", id: "keychain" }],
-    ["fecha 2028-02-29", { kind: "date", date: "2028-02-29" }],
+    [
+      "tema keychain — falta el llavero",
+      { kind: "topic", id: "keychain", reason: "falta el llavero" },
+    ],
+    ["fecha 2028-02-29", { kind: "date", date: "2028-02-29", reason: null }],
     [
       "señal: alguien pide otro Mac — hoy hay uno",
-      { kind: "signal", text: "alguien pide otro Mac" },
+      { kind: "signal", text: "alguien pide otro Mac", reason: "hoy hay uno" },
     ],
   ]) {
     const parsed = read(change(CONCESSION, REVISIT, written));

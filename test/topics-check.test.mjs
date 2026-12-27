@@ -265,7 +265,7 @@ test("rule 7: closing what a concession waited for pays it or moves it", () => {
   });
   fine(check(s, ["--strict"]));
 
-  commit(s, { [CONCESSION]: concession("fecha 2999-01-01") });
+  commit(s, { [CONCESSION]: concession("fecha 2999-01-01 — the provider") });
   fine(check(s, ["--strict"]));
 });
 
@@ -274,6 +274,7 @@ test("an issue without the label, or a date in the branch, demands nothing", () 
   commit(s, { "code.js": "1\n" });
   s.issue(214, { labels: [] });
   fine(check(s, ["--strict"]));
+  s.git(s.main, "branch", "docs/2026-12-24-notes");
   fine(check(s, ["--strict", "docs/2026-12-24-notes"]));
 });
 
@@ -470,4 +471,169 @@ test("rule 7 names the topic each concession waited for", () => {
   const r = check(s);
 
   assert.match(r.err, /waited for the topic "connect-mac"/);
+});
+
+test("a branch given as argument has to be in what is read", () => {
+  const s = sandbox();
+  commit(s, { "code.js": "1\n" });
+  s.git(s.main, "checkout", "-q", "main");
+
+  // Without changes, on main: it must not stay silent.
+  const args = ["--committed", "--strict", BRANCH];
+  fails(check(s, args), /feat\/214-connect-mac.*check it out/);
+  const loose = check(s, ["--committed", BRANCH]);
+  fine(loose);
+  assert.match(loose.err, /check it out/);
+  fails(check(s, ["--committed", "--strict", "feat/999-nope"]), /fetch/);
+
+  // From another branch with changes: nothing is demanded for the absent one.
+  s.git(s.main, "checkout", "-q", "-b", "other");
+  commit(s, { "z.js": "1\n" });
+  const r = check(s, args);
+  fails(r, /check it out/);
+  assert.doesNotMatch(r.err, /decisions/);
+
+  // Only in origin, not contained: the same.
+  s.git(s.main, "push", "-q", "origin", BRANCH);
+  s.git(s.main, "branch", "-q", "-D", BRANCH);
+  fails(check(s, args), /check it out/);
+});
+
+test("in CI, the branch of a fork is found by the head of its PR", () => {
+  const s = sandbox();
+  commit(s, { "code.js": "1\n" });
+  const sha = s.git(s.main, "rev-parse", "HEAD");
+  s.git(s.main, "checkout", "-q", "--detach", "main");
+  s.git(s.main, "merge", "-q", "--no-ff", "-m", "merge", BRANCH);
+  s.git(s.main, "branch", "-q", "-D", BRANCH);
+  openPr(s, "Part of #214", { fork: true, sha });
+
+  const r = check(s, [
+    "--committed",
+    "--strict",
+    "--pull-request",
+    "900",
+    BRANCH,
+  ]);
+
+  fails(r, new RegExp(DECISIONS));
+  assert.doesNotMatch(r.err, /check it out|fetch it/);
+});
+
+test("the label of the topics ignores case", () => {
+  const s = sandbox({ [STUB_FILE]: STUB_TEXT });
+  const labels = [{ name: "Topic" }];
+  topicIssue(s, 214, "connect-mac", { labels });
+  topicIssue(s, 7, "server", { ...done, labels });
+  commit(s, { "code.js": "1\n" });
+  openPr(s, "Closes #214");
+
+  fails(check(s), new RegExp(DECISIONS), /server\.stub\.js/);
+});
+
+test("a moved concession gives its reason and a condition not yet met", () => {
+  const s = sandbox({ [CONCESSION]: concession("tema connect-mac") });
+  topicIssue(s, 7, "server", done);
+  commit(s, { [DECISIONS]: decisions() });
+  openPr(s, "Closes #214");
+  const moved = (revisit) => {
+    commit(s, { [CONCESSION]: concession(revisit) });
+    return check(s, ["--strict"]);
+  };
+  const file = `^${CONCESSION}: `;
+
+  fails(moved("fecha 2999-01-01"), new RegExp(`${file}.*reason`, "m"));
+  fails(moved("señal: it hurts"), new RegExp(`${file}.*reason`, "m"));
+  fails(moved("fecha 2001-01-01 — why"), new RegExp(`${file}.*already`, "m"));
+  fails(moved("tema server — why"), new RegExp(`${file}.*already`, "m"));
+  fine(moved("fecha 2999-01-01 — waits for the provider"));
+  fine(moved("señal: it hurts — nobody uses it yet"));
+  fine(
+    (commit(s, {
+      [CONCESSION]: concession("tema connect-mac", { status: "paid" }),
+    }),
+    check(s, ["--strict"])),
+  );
+});
+
+test("--json gives the reason of a condition, or null", () => {
+  const s = sandbox({
+    [CONCESSION]: concession("fecha 2999-01-01 — a — b"),
+    "docs/topics/concessions/other.md": concession("tema server"),
+  });
+
+  const r = s.cli(["topics", "concessions", "--json"]);
+
+  assert.deepEqual(
+    JSON.parse(r.out).concessions.map(({ revisit }) => revisit.reason),
+    ["a — b", null],
+    r.all,
+  );
+});
+
+test("deleting all of docs/topics does not turn the check off", () => {
+  const s = sandbox({ [STUB_FILE]: STUB_TEXT });
+  s.git(s.main, "rm", "-rq", "docs/topics");
+  commit(s, {});
+
+  fails(check(s, ["--committed"]), /^src\/server\.stub\.js: /m);
+  fails(check(s), /^src\/server\.stub\.js: /m);
+});
+
+test("an open PR hidden by a newer closed one still counts", () => {
+  const s = sandbox({ [CONCESSION]: concession("tema connect-mac") });
+  commit(s, { [DECISIONS]: decisions() });
+  openPr(s, "Closes #214");
+  s.pull({ number: 905, branch: BRANCH, state: "closed" });
+
+  fails(check(s), new RegExp(`^${CONCESSION}: `, "m"));
+});
+
+test("an issue the PR names and GitHub does not find is said", () => {
+  const s = sandbox();
+  commit(s, { "code.js": "1\n" });
+  delete s.world.issues[214];
+  // Only from the name of the branch: it may be any number.
+  fine(check(s, ["--strict"]));
+  // A PR number in the body is no missing issue.
+  openPr(s, "Part of #900");
+  fine(check(s, ["--strict"]));
+
+  s.world.pulls[0].body = "Closes #214";
+  fails(check(s, ["--strict"]), /#214/);
+  const loose = check(s);
+  fine(loose);
+  assert.match(loose.err, /#214/);
+});
+
+test("a topic line with this repo is a topic of this repo", () => {
+  const s = sandbox({ [STUB_FILE]: STUB_TEXT });
+  topicIssue(s, 214, "Acme/Widgets:connect-mac");
+  topicIssue(s, 7, "acme/widgets:server", done);
+  commit(s, { "code.js": "1\n" });
+  openPr(s, "Closes #214");
+
+  fails(check(s), new RegExp(DECISIONS), /server\.stub\.js/);
+});
+
+test("a renamed concession is told how to be renamed", () => {
+  const s = sandbox({ [CONCESSION]: concession("tema connect-mac") });
+  commit(s, {
+    [DECISIONS]: decisions(),
+    [CONCESSION]: null,
+    "docs/topics/concessions/tiny.md": concession("fecha 2999-01-01 — why"),
+  });
+  openPr(s, "Closes #214");
+
+  fails(check(s), /renam.*old name.*paid/);
+});
+
+test("an incomplete list of PRs is GitHub not answering", () => {
+  const s = sandbox();
+  commit(s, { "code.js": "1\n" });
+  for (let n = 1000; n < 2001; n += 1) {
+    s.pull({ number: n, branch: `other-${n}`, sha: "x" });
+  }
+
+  fails(check(s, ["--strict"]), /incomplete list of PRs/);
 });

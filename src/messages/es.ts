@@ -944,6 +944,18 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         "GitHub devolvió una lista incompleta de issues: un stub por conectar podría no verse.",
       noBranch:
         "HEAD no está en una rama: pásala como argumento (topics check <rama>).",
+      branchElsewhere: (branch: string): string =>
+        `la rama «${branch}» no está en lo que se revisa (HEAD) y no se le exigió nada: haz checkout de ella y repite.`,
+      branchUnknown: (branch: string): string =>
+        `no se encuentra la rama «${branch}» y no se le exigió nada: tráela (git fetch origin ${branch}) y haz checkout de ella.`,
+      noIssue: (issue: number): string =>
+        `el PR nombra la issue #${issue} y GitHub no la encuentra.`,
+      noReason: (topic: string): string =>
+        `esperaba el tema «${topic}», que este PR cierra, y su condición cambió sin motivo: agrega « — <motivo>» a «Se retoma».`,
+      alreadyMet: (topic: string): string =>
+        `esperaba el tema «${topic}», que este PR cierra, y su nueva condición ya se cumplió: págala o ponle una que falte por cumplirse.`,
+      prsCut:
+        "GitHub devolvió una lista incompleta de PR: el de la rama podría no verse.",
       noPr: (pr: number): string => `el PR #${pr} no existe.`,
       noTopicLine: (label: string): string =>
         `lleva el label «${label}» y no dice su tema: súmale al final la línea «Tema: \`<id>\`».`,
@@ -958,7 +970,7 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       payConcession: (topic: string): string =>
         `esperaba el tema «${topic}», que este PR cierra: págala («status: paid») o ponle otra condición en «Se retoma», con su motivo.`,
       removedConcession: (topic: string): string =>
-        `se borró y esperaba el tema «${topic}», que este PR cierra: restáurala y márcala «status: paid», o ponle otra condición.`,
+        `se borró y esperaba el tema «${topic}», que este PR cierra: restáurala y márcala «status: paid», o ponle otra condición. Si le cambiaste el nombre, conserva el anterior o márcala pagada.`,
     },
     creatable: {
       issuesCut:

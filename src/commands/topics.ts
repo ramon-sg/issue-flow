@@ -185,8 +185,9 @@ export async function readState(run: TopicsRun): Promise<TopicsState> {
 /**
  * The local date.
  * @returns As `YYYY-MM-DD`.
+ * @example today() // "2026-12-26"
  */
-function today(): string {
+export function today(): string {
   const now = new Date();
 
   /**

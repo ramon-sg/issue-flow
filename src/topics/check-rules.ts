@@ -157,28 +157,39 @@ export function ownProblems(
   );
 }
 
+/** How the branches name an issue. */
+export interface Named extends Pick<Worked, "prs" | "closes"> {
+  /** Whether the body of a PR names it, and not only the name of a branch. */
+  inBody: boolean;
+}
+
 /**
  * The numbers of the issues each branch works on, with its PR.
  * @param works - The branches and their PRs.
  * @param repo - As `owner/repo`.
- * @returns For each issue, the PRs that work on it and whether one closes it.
+ * @returns For each issue, the PRs that work on it, whether one closes it and where it
+ * is named.
  * @example issueNumbers([{ branch: "feat/12-x", pr: null }], "acme/widgets").get(12)
  */
-export function issueNumbers(
-  works: Work[],
-  repo: string,
-): Map<number, Pick<Worked, "prs" | "closes">> {
-  const numbers = new Map<number, Pick<Worked, "prs" | "closes">>();
+export function issueNumbers(works: Work[], repo: string): Map<number, Named> {
+  const numbers = new Map<number, Named>();
 
   for (const { branch, pr } of works) {
     const body = shortReferences(pr?.body ?? "", repo);
 
+    const written = new Set(prIssues("", body));
+
     for (const number of prIssues(branch, body)) {
-      const known = numbers.get(number) ?? { prs: [], closes: false };
+      const known = numbers.get(number) ?? {
+        prs: [],
+        closes: false,
+        inBody: false,
+      };
 
       numbers.set(number, {
         prs: [...new Set([...known.prs, ...(pr === null ? [] : [pr.number])])],
         closes: known.closes || closesIssue(body, number),
+        inBody: known.inBody || written.has(number),
       });
     }
   }
@@ -253,44 +264,131 @@ function awaited(revisit: Concession["revisit"]): string {
   return revisit.kind === "topic" ? revisit.id : "";
 }
 
+/** What the PR closes and what is already met without it. */
+export interface Closing {
+  /** The ids of the topics the PR closes. */
+  closing: ReadonlySet<string>;
+  /** The ids of the topics with nothing left to do. */
+  done: ReadonlySet<string>;
+  /** The local date, as `YYYY-MM-DD`. */
+  today: string;
+}
+
+/** A concession that waited for a topic being closed and now waits for something else. */
+export interface Moved {
+  now: Concession;
+  /** The topic it waited for. */
+  topic: string;
+}
+
 /**
- * Rule 7: the PR that closes what a concession waited for pays it or moves it. Deleting
- * it does neither.
+ * The concessions that, when the branch started, waited for a topic being closed.
  * @param closing - The ids of the topics the PR closes.
  * @param form - What the files say.
  * @param checkout - What was read.
  * @param t - The messages of the topics.
- * @returns One problem on the file of each concession still owed.
- * @example concessionsOwed(closing, form, checkout, messages("es").topics)
+ * @returns They, as they were.
  */
-// oxlint-disable-next-line eslint/max-params -- separate readings, with the messages last as everywhere here
-export function concessionsOwed(
+function owedBefore(
   closing: ReadonlySet<string>,
   form: Form,
   checkout: Checkout,
   t: Messages["topics"],
+): Concession[] {
+  const files = checkout.before?.concessions ?? new Map<string, string>();
+  const { concessions } = parseConcessions(files, form.topicIds, t);
+
+  return concessionsToPay(concessions, closing);
+}
+
+/**
+ * The open concessions whose condition the branch changed away from a topic being closed.
+ * @param closing - The ids of the topics the PR closes.
+ * @param form - What the files say.
+ * @param checkout - What was read.
+ * @param t - The messages of the topics.
+ * @returns Each one as it is now, with the topic it waited for.
+ * @example movedConcessions(closing, form, checkout, messages("es").topics)
+ */
+// oxlint-disable-next-line eslint/max-params -- separate readings, with the messages last as everywhere here
+export function movedConcessions(
+  closing: ReadonlySet<string>,
+  form: Form,
+  checkout: Checkout,
+  t: Messages["topics"],
+): Moved[] {
+  return owedBefore(closing, form, checkout, t).flatMap((old) => {
+    const now = form.concessions.find(({ path }) => path === old.path);
+
+    // NOTE: one still waiting for a topic being closed is reported as owed.
+    return now === undefined ||
+      now.status === "paid" ||
+      closing.has(awaited(now.revisit))
+      ? []
+      : [{ now, topic: awaited(old.revisit) }];
+  });
+}
+
+/**
+ * What is wrong with the new condition of a moved concession.
+ * @param moved - The concession.
+ * @param closing - What is already met.
+ * @param t - The messages of the topics.
+ * @returns It needs a reason and a condition still to come.
+ */
+function movedProblems(
+  moved: Moved,
+  closing: Closing,
+  t: Messages["topics"],
 ): Problem[] {
-  const { files, before } = checkout;
-  const old = parseConcessions(
-    before?.concessions ?? new Map(),
-    form.topicIds,
-    t,
+  const { now, topic } = moved;
+  const { revisit, path: place } = now;
+  const met =
+    (revisit.kind === "date" && revisit.date <= closing.today) ||
+    closing.done.has(awaited(revisit));
+
+  if (!revisit.reason) return [{ place, text: t.check.noReason(topic) }];
+
+  return met ? [{ place, text: t.check.alreadyMet(topic) }] : [];
+}
+
+/**
+ * Rule 7: the PR that closes what a concession waited for pays it or gives it another
+ * condition, with its reason and still to come. Deleting it does neither.
+ * @param closed - What the PR closes and what is already met.
+ * @param form - What the files say.
+ * @param checkout - What was read.
+ * @param t - The messages of the topics.
+ * @returns One problem on the file of each concession still owed.
+ * @example concessionsOwed(closed, form, checkout, messages("es").topics)
+ */
+// oxlint-disable-next-line eslint/max-params -- separate readings, with the messages last as everywhere here
+export function concessionsOwed(
+  closed: Closing,
+  form: Form,
+  checkout: Checkout,
+  t: Messages["topics"],
+): Problem[] {
+  const { closing } = closed;
+  const waiting = concessionsToPay(form.concessions, closing).map(
+    ({ path, revisit }) => ({
+      place: path,
+      text: t.check.payConcession(awaited(revisit)),
+    }),
   );
 
-  const removed = old.concessions.filter(
-    ({ path }) => !files.concessions.has(path),
-  );
+  const removed = owedBefore(closing, form, checkout, t)
+    .filter(({ path }) => !checkout.files.concessions.has(path))
+    .map(({ path, revisit }) => ({
+      place: path,
+      text: t.check.removedConcession(awaited(revisit)),
+    }));
 
   return [
-    ...concessionsToPay(form.concessions, closing).map(({ path, revisit }) => ({
-      place: path,
-      topic: awaited(revisit),
-      wrong: t.check.payConcession,
-    })),
-    ...concessionsToPay(removed, closing).map(({ path, revisit }) => ({
-      place: path,
-      topic: awaited(revisit),
-      wrong: t.check.removedConcession,
-    })),
-  ].map(({ place, topic, wrong }) => ({ place, text: wrong(topic) }));
+    ...waiting,
+    ...removed,
+    ...movedConcessions(closing, form, checkout, t).flatMap((moved) =>
+      movedProblems(moved, closed, t),
+    ),
+  ];
 }

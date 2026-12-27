@@ -106,7 +106,9 @@ export function handle(method, path, body) {
       .filter((issue) => inState(issue.state, params.get("state")))
       .filter((issue) =>
         wanted.every((name) =>
-          issue.labels.some((label) => label.name === name),
+          issue.labels.some(
+            (label) => label.name.toLowerCase() === name.toLowerCase(),
+          ),
         ),
       )
       .sort((a, b) => b.number - a.number)

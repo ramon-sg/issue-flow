@@ -26,7 +26,13 @@ import { CONCESSIONS_DIR, SLUG } from "./parse.js";
 import type { Problem } from "./parse.js";
 
 /** When a concession is taken up again. */
-export type Revisit =
+export type Revisit = Condition & {
+  /** Why, as written after " — "; the parser gives null without one. */
+  reason?: string | null;
+};
+
+/** What has to happen to take it up again. */
+type Condition =
   | { kind: "topic"; id: string }
   | { kind: "date"; date: string }
   | { kind: "signal"; text: string };
@@ -198,7 +204,7 @@ function parseConcession(
       today: fields.get(FIELDS.today) ?? "",
       complete: fields.get(FIELDS.complete) ?? "",
       meanwhile: fields.get(FIELDS.meanwhile) ?? "",
-      revisit: revisit ?? { kind: "signal", text: written },
+      revisit: revisit ?? { kind: "signal", text: written, reason: null },
     },
     problems: problems.map((problem) => ({ place: path, text: problem })),
   };
@@ -240,15 +246,28 @@ function headProblems(
 }
 
 /**
- * Reads when a concession is taken up again, leaving out the reason.
+ * Reads when a concession is taken up again, and why.
  * @param value - What "Se retoma" says.
- * @returns The condition; null if it has none of the three shapes.
+ * @returns The condition and its reason; null if it has none of the three shapes.
  */
 function readRevisit(value: string): Revisit | null {
-  const [condition = ""] = value.split(REASON);
+  const [condition = "", ...reasons] = value.split(REASON);
 
   if (/\s—$/u.test(condition)) return null;
 
+  const read = readCondition(condition);
+
+  return read === null
+    ? null
+    : { ...read, reason: reasons.join(" — ") || null };
+}
+
+/**
+ * Reads the condition of "Se retoma", without its reason.
+ * @param condition - What comes before the reason.
+ * @returns It; null if it has none of the three shapes.
+ */
+function readCondition(condition: string): Condition | null {
   const id = ON_TOPIC.exec(condition)?.[2];
 
   if (id !== undefined) return { kind: "topic", id };

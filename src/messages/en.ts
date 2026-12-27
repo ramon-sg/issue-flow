@@ -848,6 +848,18 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         "GitHub returned an incomplete list of issues: a stub to connect may be missed.",
       noBranch:
         "HEAD is not on a branch: pass it as an argument (topics check <branch>).",
+      branchElsewhere: (branch) =>
+        `branch "${branch}" is not in what is checked (HEAD), so nothing was demanded of it: check it out and run again.`,
+      branchUnknown: (branch) =>
+        `cannot find branch "${branch}", so nothing was demanded of it: fetch it (git fetch origin ${branch}) and check it out.`,
+      noIssue: (issue) =>
+        `the PR names issue #${issue} and GitHub does not find it.`,
+      noReason: (topic) =>
+        `it waited for the topic "${topic}", which this PR closes, and its condition changed without a reason: add " — <reason>" to "Se retoma".`,
+      alreadyMet: (topic) =>
+        `it waited for the topic "${topic}", which this PR closes, and its new condition is already met: pay it or give it one still to come.`,
+      prsCut:
+        "GitHub returned an incomplete list of PRs: the one of the branch may be missed.",
       noPr: (pr) => `PR #${pr} does not exist.`,
       noTopicLine: (label) =>
         `has the label "${label}" and does not say its topic: add the line "Tema: \`<id>\`" at the end.`,
@@ -862,7 +874,7 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       payConcession: (topic) =>
         `it waited for the topic "${topic}", which this PR closes: pay it ("status: paid") or give "Se retoma" another condition, with its reason.`,
       removedConcession: (topic) =>
-        `it was deleted and waited for the topic "${topic}", which this PR closes: restore it and mark it "status: paid", or give it another condition.`,
+        `it was deleted and waited for the topic "${topic}", which this PR closes: restore it and mark it "status: paid", or give it another condition. If you renamed it, keep the old name or mark it paid.`,
     },
     creatable: {
       issuesCut:

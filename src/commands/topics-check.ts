@@ -8,16 +8,8 @@
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import {
-  findPr,
-  getPr,
-  GitHubError,
-  type IssueView,
-  viewIssue,
-} from "@ramon-sg/github-rest";
 import { fromOrigin } from "../credentials.js";
-import { checkoutRoot, currentBranch, failure, git } from "../git.js";
-import type { Messages } from "../messages/index.js";
+import { checkoutRoot, failure, git } from "../git.js";
 import { type Output, warn } from "../output.js";
 import {
   type Checkout,
@@ -25,11 +17,9 @@ import {
   decisionsBrought,
   type Form,
   formOf,
-  issueNumbers,
+  movedConcessions,
   ownProblems,
   stubsLeft,
-  type Work,
-  type Worked,
 } from "../topics/check-rules.js";
 import {
   changedPaths,
@@ -37,10 +27,17 @@ import {
   mergeBase,
   readTopicFiles,
 } from "../topics/files.js";
-import { readTopicIssues } from "../topics/github.js";
 import { type Problem, TOPICS_DIR } from "../topics/parse.js";
-import { TOPIC_LABEL, topicOfIssue, topicStatuses } from "../topics/status.js";
-import type { TopicsRun } from "./topics.js";
+import {
+  doneTopics,
+  type Found,
+  pullRequests,
+  type Unread,
+  presentBranches,
+  workedTopics,
+  worksOf,
+} from "./topics-check-reads.js";
+import { today, type TopicsRun } from "./topics.js";
 import { baseBranch } from "./worktree.js";
 
 /** What is checked and how strictly. */
@@ -55,29 +52,26 @@ export interface CheckOptions {
   branches: string[];
 }
 
-/** The line of an issue that comes from a topic of another main repo. */
-const FOREIGN_LINE = /^Tema:[ \t]*`([\w.-]+\/[\w.-]+:[a-z0-9-]+)`[ \t]*\r?$/mu;
-
-/** What could not be read, and why. */
-type Unread = string[];
-
-/** What the run has to say. */
-interface Found {
-  /** One line each, with its place. */
-  problems: string[];
-  unread: Unread;
-}
-
 /**
- * Whether the checkout has topics, in what is read.
+ * Whether there are topics to check: in what is read or, so that deleting the folder does
+ * not turn the check off, in the base branch as last fetched.
  * @param root - The checkout.
  * @param committed - Whether HEAD is read.
- * @returns False without the folder.
+ * @param base - The base branch.
+ * @returns False without the folder in both.
  */
-function hasTopics(root: string, committed: boolean): boolean {
-  return committed
-    ? git(root, ["cat-file", "-e", `HEAD:${TOPICS_DIR}`]).ok
-    : existsSync(join(root, TOPICS_DIR));
+function hasTopics(root: string, committed: boolean, base: string): boolean {
+  /**
+   * Whether a ref has the folder.
+   * @param ref - Where to look: a commit or a branch.
+   * @returns True if it does.
+   */
+  const inRef = (ref: string): boolean =>
+    git(root, ["cat-file", "-e", `${ref}:${TOPICS_DIR}`]).ok;
+
+  const read = committed ? inRef("HEAD") : existsSync(join(root, TOPICS_DIR));
+
+  return read || inRef(`refs/remotes/origin/${base}`);
 }
 
 /**
@@ -128,171 +122,6 @@ async function readCheckout(
 }
 
 /**
- * Asks GitHub, and keeps why it did not answer.
- * @param unread - Where to say it.
- * @param t - The messages of the topics.
- * @param ask - The call.
- * @returns What it gave, or null without an answer.
- */
-async function answered<Result>(
-  unread: Unread,
-  t: Messages["topics"],
-  ask: () => Promise<Result>,
-): Promise<Result | null> {
-  try {
-    return await ask();
-  } catch (error) {
-    if (!(error instanceof GitHubError)) throw error;
-    unread.push(t.check.githubUnread(error.message));
-
-    return null;
-  }
-}
-
-/**
- * The branches worked on, each with its PR: the one given, or its open one.
- * @param options - What is checked.
- * @param run - Where the command runs.
- * @param root - The checkout.
- * @param found - Takes the lines of what is wrong, and why something was not read.
- * @returns The work; without a branch, the one of the given PR.
- */
-async function worksOf(
-  options: CheckOptions,
-  run: TopicsRun,
-  root: string,
-  found: Found,
-): Promise<Work[]> {
-  const { repo, out } = run;
-  const t = out.t.topics;
-  const { pullRequest } = options;
-  const current = currentBranch(root);
-  const named =
-    options.branches.length > 0
-      ? options.branches
-      : [current].filter((branch) => branch !== null);
-
-  if (pullRequest !== null) {
-    const unread = found.unread.length;
-    const pr = await answered(found.unread, t, () => getPr(repo, pullRequest));
-
-    // NOTE: nothing new unread means GitHub answered that there is no such PR.
-    if (pr === null && found.unread.length === unread) {
-      found.problems.push(t.check.noPr(pullRequest));
-    }
-
-    const branches = named.length > 0 ? named : [pr?.branch ?? ""];
-
-    return branches.map((branch) => ({ branch, pr }));
-  }
-
-  if (named.length === 0) found.unread.push(t.check.noBranch);
-
-  return Promise.all(
-    named.map(async (branch) => {
-      const pr = await answered(found.unread, t, () => findPr(repo, branch));
-
-      // NOTE: a closed or merged PR of a branch of the same name is history.
-      return { branch, pr: pr?.state === "OPEN" ? pr : null };
-    }),
-  );
-}
-
-/**
- * Keeps the issues that came from a topic of this repo, which are the ones that demand
- * something.
- * @param issue - As GitHub gives it.
- * @param run - Where the command runs.
- * @param problems - Where to say that an issue of a topic does not name it.
- * @returns The id of its topic, or null.
- */
-function topicIdOf(
-  issue: IssueView | null,
-  run: TopicsRun,
-  problems: string[],
-): string | null {
-  const { out } = run;
-  const { check } = out.t.topics;
-
-  if (!issue?.labels.some(({ name }) => name === TOPIC_LABEL)) return null;
-
-  const id = topicOfIssue(issue.body);
-
-  if (id !== null) return id;
-
-  const foreign = FOREIGN_LINE.exec(issue.body)?.[1];
-
-  if (foreign === undefined) {
-    problems.push(`#${issue.number}: ${check.noTopicLine(TOPIC_LABEL)}`);
-  } else {
-    warn(out, check.foreignTopic(issue.number, foreign));
-  }
-
-  return null;
-}
-
-/**
- * Reads the issues of topics that the branches work on.
- * @param works - The branches and their PRs.
- * @param run - Where the command runs.
- * @param found - Takes the lines of what is wrong, and why something was not read.
- * @returns Those issues.
- */
-async function workedTopics(
-  works: Work[],
-  run: TopicsRun,
-  found: Found,
-): Promise<Worked[]> {
-  const { repo, out } = run;
-  const worked = await Promise.all(
-    [...issueNumbers(works, repo)].map(async ([number, work]) => {
-      const issue = await answered(found.unread, out.t.topics, () =>
-        viewIssue(repo, number),
-      );
-
-      const id = topicIdOf(issue, run, found.problems);
-
-      return id === null ? [] : [{ issue: number, id, ...work }];
-    }),
-  );
-
-  return worked.flat();
-}
-
-/**
- * The topics that are done, asked only if a stub could be left to connect.
- * @param closing - The ids of the topics the PR closes.
- * @param form - What the files say.
- * @param run - Where the command runs.
- * @param unread - Where to say that GitHub did not give the issues.
- * @returns Their ids; none without an answer.
- */
-async function doneTopics(
-  closing: ReadonlySet<string>,
-  form: Form,
-  run: TopicsRun,
-  unread: Unread,
-): Promise<Set<string>> {
-  const { repo, out } = run;
-  const t = out.t.topics;
-  const concerned = form.stubs.some(
-    ({ consumer, provider }) => closing.has(consumer) || closing.has(provider),
-  );
-
-  if (!concerned) return new Set();
-
-  const read = await answered(unread, t, () => readTopicIssues(repo));
-
-  if (read?.truncated) unread.push(t.check.issuesCut);
-
-  const statuses = topicStatuses(form.topics, read?.issues ?? [], [], repo);
-
-  return new Set(
-    [...statuses].filter(([, { state }]) => state === "done").map(([id]) => id),
-  );
-}
-
-/**
  * What the branch has to bring for the topics it works on.
  * @param options - What is checked.
  * @param run - Where the command runs.
@@ -308,22 +137,34 @@ async function branchProblems(
 ): Promise<Problem[]> {
   const { form, unread } = found;
   const t = run.out.t.topics;
+  const { root } = checkout;
+  const prOf = pullRequests(options, run, found);
+  // NOTE: before looking at the changes: a branch that is not read must not pass in silence.
+  const branches = await presentBranches(options, run, root, { prOf, unread });
 
   // NOTE: the empty branch that opens the PR brings nothing yet.
   if (checkout.changed.size === 0) return [];
 
-  const works = await worksOf(options, run, checkout.root, found);
+  const works = await worksOf(options, root, { branches, prOf, found, t });
   const worked = await workedTopics(works, run, found);
   const closing = new Set(
     worked.filter(({ closes }) => closes).map(({ id }) => id),
   );
 
-  const done = await doneTopics(closing, form, run, unread);
+  const moved = movedConcessions(closing, form, checkout, t);
+  const done = await doneTopics(
+    { closing, moved: moved.map(({ now }) => now) },
+    form,
+    run,
+    unread,
+  );
+
+  const closed = { closing, done, today: today() };
 
   return [
     ...decisionsBrought(worked, checkout, t),
     ...stubsLeft(form.stubs, closing, done, t),
-    ...concessionsOwed(closing, form, checkout, t),
+    ...concessionsOwed(closed, form, checkout, t),
   ];
 }
 
@@ -366,7 +207,9 @@ export async function topicsCheck(
     throw new GitReadError(out.t.worktree.insideCheckout);
   }
 
-  if (!hasTopics(root, options.committed)) return 0;
+  const base = baseBranch(run.config, root);
+
+  if (!hasTopics(root, options.committed, base)) return 0;
 
   const found: Found = { problems: [], unread: [] };
   const checkout = await readCheckout(options, run, root, found.unread);
