@@ -1018,8 +1018,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `claude creó la issue #${issue} y después falló (${ended}). No crees otra: revísala y empiézala con «${command}».`,
       goOn: (command: string): string =>
         `Para empezarla, revísala y ejecuta «${command}».`,
-      busy: (id: string): string =>
-        `otra ejecución está creando la issue del tema «${id}»: espera a que termine y vuelve a intentarlo.`,
+      busy: (id: string, lock: string): string =>
+        `otra corrida está creando la issue del tema «${id}»: espera a que termine y repite. Si no hay ninguna otra activa, borra la carpeta del lock: ${lock}`,
     },
     creatable: {
       issuesCut:

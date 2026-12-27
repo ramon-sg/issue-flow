@@ -7,7 +7,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { resolveRepo } from "@ramon-sg/github-rest";
 import type { Flags } from "../cli-flags.js";
@@ -229,13 +229,11 @@ async function lookForIssue(
 
 /**
  * Takes the lock of a topic, so two runs at once do not both create its issue.
- * @param commonDir - The shared `.git`.
- * @param id - The id of the topic, a slug.
+ * @param lock - The folder of its lock.
  * @returns How to release it, or null if another run holds it.
  */
-function lockTopic(commonDir: string, id: string): (() => void) | null {
-  const lock = join(commonDir, LOCKS_DIR, id);
-  mkdirSync(join(commonDir, LOCKS_DIR), { recursive: true });
+function lockTopic(lock: string): (() => void) | null {
+  mkdirSync(dirname(lock), { recursive: true });
 
   return tryLock(lock)
     ? () => rmSync(lock, { recursive: true, force: true })
@@ -323,9 +321,10 @@ async function createAndStart(
   const held = creationObstacles(id, mainRoot, asked, run);
 
   if (held.length > 0) return refuse(held, run);
-  const release = lockTopic(commonDir, id);
+  const lock = join(commonDir, LOCKS_DIR, id);
+  const release = lockTopic(lock);
 
-  if (release === null) return refuse([start.busy(id)], run);
+  if (release === null) return refuse([start.busy(id, lock)], run);
   let creation: Creation;
 
   try {

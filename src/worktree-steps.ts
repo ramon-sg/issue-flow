@@ -11,10 +11,12 @@
  * environment.
  */
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -213,6 +215,57 @@ export function checkOnly(place: StepPlace, only: string | null): void {
 }
 
 /**
+ * Whether nobody holds a lock: its process is gone, or it has no pid and is some seconds old.
+ * @param lock - The folder.
+ * @returns True if so; false if it is held or is not there.
+ */
+function isDead(lock: string): boolean {
+  const pidFile = join(lock, "pid");
+
+  if (!existsSync(pidFile)) {
+    return (
+      existsSync(lock) && Date.now() - statSync(lock).mtimeMs > LOCK_NO_PID_MS
+    );
+  }
+
+  const owner = Number(readFileSync(pidFile, "utf8").trim());
+
+  return Number.isInteger(owner) && owner > 0 && !alive(owner);
+}
+
+/**
+ * Removes a dead lock. It is renamed to a name of its own first, which only one run manages,
+ * and looked at again there: between seeing it dead and renaming it, another run may have
+ * taken it over, and that lock is given back.
+ * @param lock - The folder.
+ * @returns False if it was held after all.
+ */
+function removeDead(lock: string): boolean {
+  const aside = `${lock}.dead-${process.pid}-${randomUUID()}`;
+
+  try {
+    renameSync(lock, aside);
+  } catch {
+    // NOTE: another run renamed it first; the next attempt sees what is there now.
+    return true;
+  }
+
+  if (!isDead(aside)) {
+    try {
+      renameSync(aside, lock);
+    } catch {
+      // NOTE: a third run took the name meanwhile; this one does not take it either way.
+    }
+
+    return false;
+  }
+
+  rmSync(aside, { recursive: true, force: true });
+
+  return true;
+}
+
+/**
  * Takes a lock without waiting: a folder with the pid. A lock of a process that is gone is
  * taken over, and so is one without a pid that is some seconds old (its process died
  * before writing it).
@@ -229,21 +282,7 @@ export function tryLock(lock: string): boolean {
 
       return true;
     } catch {
-      const pidFile = join(lock, "pid");
-      const owner = Number(
-        existsSync(pidFile) ? readFileSync(pidFile, "utf8").trim() : "",
-      );
-
-      const orphan =
-        !existsSync(pidFile) &&
-        existsSync(lock) &&
-        Date.now() - statSync(lock).mtimeMs > LOCK_NO_PID_MS;
-
-      if (!orphan && !(Number.isInteger(owner) && owner > 0 && !alive(owner))) {
-        return false;
-      }
-
-      rmSync(lock, { recursive: true, force: true });
+      if (!isDead(lock) || !removeDead(lock)) return false;
     }
   }
 

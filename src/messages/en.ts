@@ -921,8 +921,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `claude created issue #${issue} and then failed (${ended}). Do not create another: check it and start it with "${command}".`,
       goOn: (command: string): string =>
         `To start it, check it and run "${command}".`,
-      busy: (id: string): string =>
-        `another run is creating the issue of topic "${id}": wait for it to finish and try again.`,
+      busy: (id, lock) =>
+        `another run is creating the issue of topic "${id}": wait for it to finish and try again. If no other run is active, remove the lock's folder: ${lock}`,
     },
     creatable: {
       issuesCut:

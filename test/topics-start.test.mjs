@@ -2,7 +2,7 @@
 // fake GitHub and the fake claude, which "creates" the issue of `/topics <id> --create`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { rawIssue, startSandbox } from "./start-helpers.mjs";
 
@@ -363,6 +363,9 @@ test("while another run creates the issue of the topic, this one does not", () =
 
   assert.equal(r.status, 1, r.all);
   assert.match(r.all, /another .* is creating/i);
+  // The pid may be another program's by now, so it says how to get out.
+  assert.ok(r.all.includes(lockOf(s)), r.all);
+  assert.match(r.all, /remove/i);
   assert.deepEqual(s.claudeCalls(), []);
   assert.ok(existsSync(lockOf(s)));
 });
@@ -374,7 +377,8 @@ test("the lock of a process that died is taken over, and released after creating
   const r = start(s, ["connect-mac"], creating(issueOf(300)));
 
   assert.equal(r.status, 0, r.all);
-  assert.ok(!existsSync(lockOf(s)));
+  // Nothing of the dead lock is left, under its name or another.
+  assert.deepEqual(readdirSync(dirname(lockOf(s))), []);
 });
 
 test("an issue another run created before the lock was taken is not created again", () => {
