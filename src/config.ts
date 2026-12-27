@@ -107,11 +107,11 @@ export const DEFAULT_CONFIG: FlowConfig = {
     prompt:
       "Issue #{number}. Lee la issue con `{githubRest} issue view {number}`, resúmela en lenguaje llano y sigue la skill start-issue para elegir el flujo.",
     resumePrompt:
-      "Issue #{number}. Lee la issue con `{githubRest} issue view {number}`, resúmela en lenguaje llano y retoma el trabajo según {plan}: revisa qué tareas quedan.",
+      "Issue #{number}. Lee la issue con `{githubRest} issue view {number}`, resúmela en lenguaje llano y retoma el trabajo con la skill start-issue y según {plan}: revisa qué tareas quedan.",
     summaryPrompt:
-      "Issue #{number}. Lee la issue con `{githubRest} issue view {number}` y resúmela en lenguaje llano. No empieces a trabajar ni a planificar: espera mi pedido.",
+      "Issue #{number}. Lee la issue con `{githubRest} issue view {number}` y resúmela en lenguaje llano. No empieces a trabajar ni a planificar: espera mi pedido, y ahí sigue la skill start-issue.",
     summaryPlanPrompt:
-      "Issue #{number}. Lee la issue con `{githubRest} issue view {number}` y resúmela en lenguaje llano. Tiene un plan abierto en {plan}: di en una línea qué tareas quedan. No empieces a trabajar ni a planificar: espera mi pedido.",
+      "Issue #{number}. Lee la issue con `{githubRest} issue view {number}` y resúmela en lenguaje llano. Tiene un plan abierto en {plan}: di en una línea qué tareas quedan. No empieces a trabajar ni a planificar: espera mi pedido, y ahí sigue la skill start-issue.",
     cloudPrompt: "/start-issue {number} --yes{flags}",
   },
   plans: { dirs: ["docs/plans", "docs/specs"] },

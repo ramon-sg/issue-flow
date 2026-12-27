@@ -350,3 +350,17 @@ test("topics.decisionPaths: migrations and CI workflows by default, a list of re
   assert.throws(() => parseConfig({ topics: { paths: [] } }), /topics\.paths/);
   assert.throws(() => parseConfig({ topics: [] }), /topics/);
 });
+
+test("every default prompt sends the session to the start-issue skill", () => {
+  const { start } = DEFAULT_CONFIG;
+
+  for (const name of [
+    "prompt",
+    "resumePrompt",
+    "summaryPrompt",
+    "summaryPlanPrompt",
+    "cloudPrompt",
+  ]) {
+    assert.match(start[name], /start-issue/, name);
+  }
+});

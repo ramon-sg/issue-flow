@@ -94,7 +94,10 @@ describe("the format guide", () => {
     assert.deepEqual(found.problems, []);
     assert.equal(found.groups.length, 1);
     assert.ok(found.ids.size >= 2);
-    assert.equal(found.concessions.length, 1);
+    assert.deepEqual(
+      found.concessions.map(({ status }) => status),
+      ["open", "paid"],
+    );
     assert.equal(found.stubs.length, 1);
     assert.equal(found.marks.length, 1);
     assert.equal(found.decisions.length, 2);
@@ -103,10 +106,120 @@ describe("the format guide", () => {
   test("its records name the same issue and PR as the concession", () => {
     const files = examplesOf(GUIDE);
     const { concessions } = problemsOf(files);
-    const [{ topic, issue, pr }] = concessions;
-    const text = files.get(`docs/topics/decisions/${topic}.md`);
 
-    assert.deepEqual(referenceProblems(topic, text, issue, pr, t), []);
+    for (const { topic, issue, pr } of concessions) {
+      const text = files.get(`docs/topics/decisions/${topic}.md`);
+
+      assert.deepEqual(referenceProblems(topic, text, issue, pr, t), []);
+    }
+  });
+
+  test("every source of its table is one the parser takes, and none is missing", () => {
+    const rows = [
+      ...read(GUIDE).matchAll(/^\| `([^`]+)` \| [^|]+ \| ([^|]+) \|$/gm),
+    ].map(([, source, detail]) => ({ source, cited: detail === "El archivo" }));
+
+    const problems = (source) =>
+      decisionProblems(
+        "list-api",
+        [
+          "---\ntopic: list-api\nissue: 1\nprs: [2]\n---\n",
+          `## Decisiones\n\n### 1. A\n\n- Fuente: ${source}`,
+          "- Decidió: ana\n\n## Cambios\n\nNinguno.\n",
+        ].join("\n"),
+        new Set(["list-api"]),
+        t,
+      ).map(({ text }) => text);
+
+    for (const { source, cited } of rows) {
+      const detail = cited ? "`docs/api.md`" : "lo que sea";
+
+      assert.deepEqual(problems(`${source} — ${detail}`), [], source);
+      assert.equal(problems(`${source} — sin citar`).length, cited ? 1 : 0);
+      assert.equal(problems(source).length, 1, source);
+    }
+
+    assert.deepEqual(problems("otra — x"), [
+      t.decisions.inEntry(
+        "Decisiones",
+        1,
+        t.decisions.unknownSource(rows.map(({ source }) => source)),
+      ),
+    ]);
+  });
+
+  test("the three forms of taking a concession up are read as such", () => {
+    const path = "docs/topics/concessions/invite-by-email.md";
+    const example = examplesOf(GUIDE).get(path);
+    const ids = new Set(["list-invite", "list-api"]);
+    const forms = [
+      ...read(GUIDE).matchAll(/^ {2}- `((?:tema|fecha|señal)[^`]*)`:/gm),
+    ].map(([, form]) =>
+      form
+        .replace("<id>", "list-api")
+        .replace("AAAA-MM-DD", "2999-01-01")
+        .replace(/<[^>]+>/, "alguien lo pide"),
+    );
+
+    const readings = forms.map((form) => {
+      const text = example.replace(
+        /^- Se retoma: .*$/m,
+        `- Se retoma: ${form} — porque sí`,
+      );
+      const read = parseConcessions(new Map([[path, text]]), ids, t);
+
+      assert.deepEqual(read.problems, [], form);
+
+      return read.concessions[0].revisit;
+    });
+
+    assert.deepEqual(readings, [
+      { kind: "topic", id: "list-api", reason: "porque sí" },
+      { kind: "date", date: "2999-01-01", reason: "porque sí" },
+      { kind: "signal", text: "alguien lo pide", reason: "porque sí" },
+    ]);
+  });
+
+  test("`code: none` spares the mark, and only that", () => {
+    const path = "docs/topics/concessions/invite-by-email.md";
+    const example = examplesOf(GUIDE).get(path);
+    const [, line] = /`(code: [a-z]+)`/.exec(read(GUIDE));
+    const problems = (text) => {
+      const files = new Map([[path, text]]);
+      const parsed = parseConcessions(files, new Set(["list-invite"]), t);
+
+      return [
+        ...parsed.problems,
+        ...markProblems([], parsed.concessions, new Set([path]), t),
+      ].map((problem) => problem.text);
+    };
+
+    assert.deepEqual(problems(example), [t.marks.unmarked("invite-by-email")]);
+    assert.deepEqual(
+      problems(example.replace("status: open", `status: open\n${line}`)),
+      [],
+    );
+  });
+
+  test("the line of an accepted concession, here and in the skill, is no field", () => {
+    const path = "docs/topics/concessions/no-remove.md";
+    const example = examplesOf(GUIDE).get(path);
+    const [accepted] = /^Aceptada: .*$/m.exec(example) ?? [];
+    const [, inSkill] =
+      /```markdown\n(Aceptada: .*)\n```/.exec(
+        read("skills/topics/SKILL.md").replaceAll(/^ +/gm, ""),
+      ) ?? [];
+    assert.ok(accepted);
+    assert.ok(inSkill);
+
+    const { concessions, problems } = parseConcessions(
+      new Map([[path, example.replace(accepted, inSkill)]]),
+      new Set(["list-invite"]),
+      t,
+    );
+
+    assert.deepEqual(problems, []);
+    assert.equal(concessions[0].status, "paid");
   });
 
   test("names every field, source and way to take a concession up", () => {

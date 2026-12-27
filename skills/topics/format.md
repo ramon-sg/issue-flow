@@ -290,6 +290,29 @@ export const inviteLink = (token: string) => `/lists/join/${token}`;
   `code: none`.
 - **Al pagarla,** el mismo PR la pasa a `status: paid` y quita la marca. El
   archivo no se borra.
+- **Si la persona la acepta así,** también pasa a `status: paid` y se quita la
+  marca. Después de los campos y de una línea en blanco, sin guion, va quién la
+  aceptó y por qué:
+
+`docs/topics/concessions/no-remove.md`
+
+```markdown
+---
+topic: list-invite
+issue: 31
+pr: 32
+status: paid
+---
+
+# No se puede sacar a alguien de la lista
+
+- Hoy: quien entró a la lista se queda
+- Completo: el dueño saca a una persona
+- Mientras tanto: hay que hacer una lista nueva
+- Se retoma: señal: alguien pide sacar a una persona
+
+Aceptada: Ana, porque nadie lo pidió en tres meses
+```
 
 **No es una concesión:**
 

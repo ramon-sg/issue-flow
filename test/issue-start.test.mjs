@@ -384,7 +384,7 @@ test("a branch with a plan resumes from it", () => {
   assert.match(r.out, /Planned: {6}docs\/plans\/2026-10-24-odoo\.md/);
   assert.match(
     sessions(s)[0].args.at(-1),
-    /retoma el trabajo según docs\/plans\/2026-10-24-odoo\.md/,
+    /retoma el trabajo con la skill start-issue y según docs\/plans\/2026-10-24-odoo\.md/,
   );
 });
 
@@ -704,7 +704,7 @@ test("--plan: one line of JSON with the branch and the prompt, and nothing writt
     action: "new",
     branch: BRANCH,
     prompt:
-      "Issue #214. Lee la issue con `@ramon-sg/github-rest issue view 214` y resúmela en lenguaje llano. No empieces a trabajar ni a planificar: espera mi pedido. (Corre @ramon-sg/github-rest con el ejecutor y la versión de .agents/runner.json.)",
+      "Issue #214. Lee la issue con `@ramon-sg/github-rest issue view 214` y resúmela en lenguaje llano. No empieces a trabajar ni a planificar: espera mi pedido, y ahí sigue la skill start-issue. (Corre @ramon-sg/github-rest con el ejecutor y la versión de .agents/runner.json.)",
     url: "https://github.com/acme/widgets/issues/214",
     title: "Avisar devoluciones a Odoo",
     warnings: [],

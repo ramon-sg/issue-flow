@@ -38,8 +38,10 @@ Que la persona empiece una issue con `autopilot` autoriza esto:
 La empieza en una terminal, con `issue-flow issue start <n>` o
 `issue-flow topics start <id>`, o en una sesión, al escribir
 `/start-issue <n>` o `/topics <id> --start`. Que el agente lea el número en
-otra parte no cuenta. Al empezar solo se pregunta qué rama retomar, si la
-issue ya tiene varias.
+otra parte no cuenta. Se trabaja solo en el worktree de la rama o en la nube:
+desde el checkout principal, `start-issue` deja todo listo y para (su
+Paso 4). Al empezar solo se pregunta qué rama retomar, si la issue ya tiene
+varias.
 
 Esta guía no cambia los permisos de Claude Code: si el modo auto o el sandbox
 rechazan un paso, no lo rodees (ver [Qué te detiene](#qué-te-detiene)).
@@ -117,8 +119,15 @@ Entonces, en este orden:
    a hacer. En vez de «¿OK para cerrar?», dice qué necesitas de la persona.
 3. `issue-flow pr mark blocked`. Funciona aunque el push haya fallado.
 
-Un «ok» a ese resumen te deja seguir, no mergear. Al retomar, corre primero
-`issue-flow pr mark clear`.
+Un «ok» a ese resumen te deja seguir, no mergear.
+
+### Al retomar
+
+Si el PR ya tiene trabajo, porque te detuviste o porque la sesión es otra:
+
+1. Lee el resumen en el cuerpo del PR y, en un tema, su archivo de decisiones.
+2. Corre `issue-flow pr mark clear`: ya no espera a la persona.
+3. Sigue con esta guía desde donde quedó.
 
 ## Antes del resumen
 
@@ -222,12 +231,15 @@ Mira en especial el paso 2 dos veces: es la decisión 1.
 ## Después del resumen
 
 - **Con «ok»:** corre `close-pr`. Ese «ok» es su confirmación y cubre la
-  fila «Solo tras el «ok» al resumen» de la tabla de arriba. Las issues propuestas no se
-  crean con él: la persona las pide aparte.
-- **Con un cambio pedido:** hazlo, vuelve a pasar por «Antes del resumen» y
-  muéstralo otra vez. En un tema, anótalo en `Cambios`.
+  fila «Solo tras el «ok» al resumen» de la tabla de arriba. Las issues
+  propuestas no se crean con él: la persona las pide aparte.
+- **Con un cambio pedido:** corre primero `issue-flow pr mark clear`. Hazlo,
+  vuelve a pasar por «Antes del resumen» y muéstralo otra vez. En un tema,
+  anótalo en `Cambios`.
 - **Si un arreglo, o un conflicto con la base, cambia algo que el resumen
   dijo** (una decisión, lo que se ve, el alcance), para antes del merge y pide
   otra vez el «ok», con solo lo que cambió.
-- **Si después del resumen llegó un commit** que no es de esos arreglos ni de
-  traer la base, el «ok» anterior no lo cubre.
+- **El «ok» vale para lo que la persona vio,** no para lo que haya en la rama.
+  Si en GitHub hay un commit posterior que no es de esos arreglos ni de traer
+  la base, también si lo subió otra persona, no lo cubre: trae el commit y
+  muestra el resumen otra vez. `close-pr` dice cómo mirarlo.

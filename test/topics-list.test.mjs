@@ -524,3 +524,27 @@ test("a topic line of this repo with an unknown id is warned as orphan", () => {
 
   assert.match(topics(s, ["list"]).err, /#14/);
 });
+
+test("with the skill installed, badly written files end by naming its format guide", () => {
+  const s = sandbox({
+    [at("broken")]: "# Broken\n",
+    "docs/topics/concessions/bad.md": concession("Bad", "después"),
+  });
+  const guide = /\.agents\/skills\/topics\/format\.md\n$/;
+  const commands = [["list"], ["creatable", "broken"], ["concessions"]];
+
+  for (const args of commands) {
+    const r = topics(s, args);
+    assert.equal(r.status, 1, r.all);
+    assert.doesNotMatch(r.err, /format\.md/);
+  }
+
+  write(s, ".agents/skills/topics/format.md", "# Format\n");
+  for (const args of commands) assert.match(topics(s, args).err, guide);
+
+  // A refusal that is not about the format does not name it.
+  const unknown = topics(s, ["creatable", "nope"]);
+  assert.equal(unknown.status, 1);
+  assert.doesNotMatch(unknown.err, /format\.md/);
+  assert.doesNotMatch(topics(s, ["list", "--json"]).err, /format\.md/);
+});

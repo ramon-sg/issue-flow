@@ -61,9 +61,9 @@ por confirmado y se salta el `--dry-run`.
 
 **Con el label `autopilot`:** que la persona haya empezado la issue ya es el
 OK de este paso. No esperes otro: sigue [`autopilot.md`](autopilot.md) desde
-aquí hasta el final. Lo único que se pregunta es qué rama retomar, si hay
-varias. Si la issue lleva `needs-human`, no la empieces: la trabaja una
-persona, y se dice.
+aquí hasta el final; si el PR ya tiene trabajo, desde «Al retomar». Lo único
+que se pregunta es qué rama retomar, si hay varias. Si la issue lleva
+`needs-human`, no la empieces: la trabaja una persona, y se dice.
 
 **Sin usuario** (un turno sin supervisión): solo si `project.md` dice qué
 label es el OK y la issue lo tiene. Sin eso, se detiene y lo dice.
@@ -170,6 +170,18 @@ Siguiente: <el primer paso del flujo del Paso 5>
   sesión se abre desde una terminal, como con un worktree nuevo.
 
 Si se asignó la issue, dilo también.
+
+**Con el label `autopilot` o `topic`, el trabajo se hace solo en una sesión
+abierta en el worktree de la rama, o en la de la nube.** Desde el checkout
+principal termina aquí (y no uses `--branch` con ellas): no sigas con el
+Paso 5 ni escribas archivos, tampoco el de decisiones. Da el comando para la
+terminal, completo, con el ejecutor y la versión:
+
+```bash
+issue-flow issue start <n>
+```
+
+Si vino de `/topics <id> --start`, es `issue-flow topics start <id>`.
 
 ## Paso 5: Qué sigue
 

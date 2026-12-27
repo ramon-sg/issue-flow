@@ -49,14 +49,15 @@ los arreglos que salgan de la revisión o de CI: esos siguen su propio OK en
 Si la corre `close-pr`, el OK del ciclo completo que el usuario le dio a
 `close-pr` cuenta como el OK de esta skill: no se vuelve a preguntar.
 
-**Con el label `autopilot` en la issue:**
+**Con el label `autopilot` en una issue que la persona empezó:**
 
 - **Sin el «ok» de la persona al resumen:** corre los Pasos 1 a 4 sin
   preguntar y para ahí, con el PR en draft. No muestres el reporte del Paso 8:
   lo que sigue es el resumen de `autopilot.md`, en la carpeta de
   `start-issue`.
 - **Con ese «ok»:** es el OK de esta skill, y cubre también los arreglos de la
-  revisión y de la CI y traer la base a la rama.
+  revisión y de la CI y traer la base a la rama. No cubre commits que otra
+  persona subió después del resumen (Paso 1).
 
 ## Paso 1: Encontrar el PR y dónde corre la sesión
 
@@ -85,6 +86,12 @@ git rev-parse HEAD
 git status --porcelain
 ```
 
+- **El `headRefOid` no es tu `HEAD`:** mira primero qué falta de cada lado, con
+  `git fetch origin <rama>` y `git log --oneline HEAD...<headRefOid>`. Si solo
+  te faltan commits a ti, tráelos con `git merge --ff-only <headRefOid>`; si
+  solo te falta el push, sigue: lo hace el Paso 4; si hay de los dos lados,
+  detente y dilo. Con `autopilot` y el «ok» ya dado, un commit de GitHub que no
+  es tuyo lo deja sin efecto: para y muestra el resumen otra vez.
 - **La marca es el `HEAD` local, es el `headRefOid` del PR y no hay cambios
   sin commitear:** la auditoría y los documentos ya están hechos para este
   código. Salta los Pasos 2 y 3, y sigue en el Paso 4 solo para revisar
@@ -262,6 +269,9 @@ Las tres cosas, o el PR no está listo:
    avanzó, trae la base a la rama (merge, no rebase, con su OK) o avisa.
    Traerla es un push nuevo: vuelve al Paso 6 y espera la revisión y los
    checks de ese commit antes de volver acá.
+
+Mira también que el `headRefOid` siga siendo tu `HEAD`: si no, alguien subió
+algo que no pasó por aquí. Vuelve al Paso 1.
 
 Si falta una, no esperes en silencio: es el reporte del Paso 8. "Listo
 para mergear" vale solo para los checks del `HEAD` que está en origin.

@@ -2,9 +2,11 @@
  * @file `issue-flow topics list | creatable | concessions`: the topics of the base branch
  * of origin and where each one stands on GitHub. Nothing is written, besides the fetch.
  */
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { FlowConfig } from "../config.js";
 import { fromOrigin } from "../credentials.js";
-import { failure, locateRepo } from "../git.js";
+import { checkoutRoot, failure, locateRepo } from "../git.js";
 import { messages } from "../messages/index.js";
 import type { Messages } from "../messages/index.js";
 import { emitJson, type Output, warn } from "../output.js";
@@ -23,6 +25,9 @@ import { baseBranch } from "./worktree.js";
 
 /** The version of the shape of `--json`; the panel reads it. */
 const DATA_VERSION = 1;
+
+/** The format guide, where the skill of the topics is installed. */
+const GUIDE = ".agents/skills/topics/format.md";
 
 /** The line of an issue that comes from a topic of another main repo. */
 const FOREIGN_LINE = /^Tema:[ \t]*`[\w.-]+\/[\w.-]+:[a-z0-9-]+`[ \t]*\r?$/mu;
@@ -52,6 +57,31 @@ export interface TopicsState {
   /** Everything badly written: topics, groups, concessions and stubs. */
   problems: Problem[];
   warnings: string[];
+}
+
+/**
+ * Says, after what is badly written, where the format is explained, if the skill of the
+ * topics is in the checkout.
+ * @param run - Where the command runs.
+ */
+function nameGuide(run: TopicsRun): void {
+  const { out, cwd } = run;
+  const root = checkoutRoot(cwd);
+
+  if (root !== null && existsSync(join(root, GUIDE))) {
+    warn(out, out.t.topics.check.guide(GUIDE));
+  }
+}
+
+/**
+ * Prints what is wrong, one line each, and where the format is explained.
+ * @param problems - Each one with its place; nothing is printed without any.
+ * @param run - Where the command runs.
+ * @example showProblems(["docs/topics/a.md: no title"], run)
+ */
+export function showProblems(problems: string[], run: TopicsRun): void {
+  for (const problem of problems) run.out.stderr(`${problem}\n`);
+  if (problems.length > 0) nameGuide(run);
 }
 
 /**
@@ -405,7 +435,10 @@ export async function topicsList(
     )}\n`,
   );
   for (const warning of state.warnings) warn(out, warning);
-  for (const { place, text } of problems) out.stderr(`${place}: ${text}\n`);
+  showProblems(
+    problems.map(({ place, text }) => `${place}: ${text}`),
+    here,
+  );
 
   return problems.length > 0 ? 1 : 0;
 }
@@ -457,6 +490,27 @@ export function foreignObstacles(
 }
 
 /**
+ * What is badly written in a topic or in its group: the issue would lack its goal.
+ * @param id - The id of the topic.
+ * @param state - What was read.
+ * @returns One line for each problem, with its place.
+ */
+function formatProblems(id: string, state: TopicsState): string[] {
+  const { topics, problems } = state.parsed;
+  const places = new Set(
+    topics
+      .filter((topic) => topic.id === id)
+      .flatMap(({ path, group }) =>
+        group === null ? [path] : [path, `${TOPICS_DIR}/${group}`],
+      ),
+  );
+
+  return problems
+    .filter(({ place }) => places.has(place))
+    .map(({ place, text }) => `${place}: ${text}`);
+}
+
+/**
  * Finds why the issue of a topic cannot be created: the guard against creating it twice,
  * too early or in the wrong repo.
  * @param id - The id of the topic.
@@ -481,20 +535,12 @@ export function obstacles(
   }
 
   const named = state.parsed.topics.filter((topic) => topic.id === id);
-  // NOTE: what is wrong in its group holds it too: the issue would lack its goal.
-  const places = new Set(
-    named.flatMap(({ path, group }) =>
-      group === null ? [path] : [path, `${TOPICS_DIR}/${group}`],
-    ),
-  );
 
   return [
     ...foreignObstacles(id, named, repo, t),
     ...stateObstacle(status, t),
     ...(state.issuesCut ? [t.creatable.issuesCut] : []),
-    ...state.parsed.problems
-      .filter(({ place }) => places.has(place))
-      .map(({ place, text }) => `${place}: ${text}`),
+    ...formatProblems(id, state),
   ];
 }
 
@@ -516,6 +562,7 @@ export async function topicsCreatable(
 
   for (const warning of state.warnings) warn(out, warning);
   for (const reason of reasons) warn(out, reason);
+  if (formatProblems(id, state).length > 0) nameGuide(run);
   if (reasons.length > 0) return 1;
   out.stdout(`${out.t.topics.creatable.yes(id)}\n`);
 
@@ -567,7 +614,10 @@ export async function topicsConcessions(
     `${shown.length === 0 ? none : renderConcessions(shown, out.t.topics)}\n`,
   );
   for (const warning of state.warnings) warn(out, warning);
-  for (const { place, text } of problems) out.stderr(`${place}: ${text}\n`);
+  showProblems(
+    problems.map(({ place, text }) => `${place}: ${text}`),
+    here,
+  );
 
   return problems.length > 0 ? 1 : 0;
 }

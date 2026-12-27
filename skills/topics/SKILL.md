@@ -33,7 +33,7 @@ propio de este repo está en `project.md`**, en esta misma carpeta.
 | `/topics new [<de qué trata>]` | Planea un grupo con la persona y lo deja en un PR |
 | `/topics <id>` | Redacta la issue del tema, la muestra y la crea tras el OK |
 | `/topics <id> --create` | La crea sin mostrarla y termina, sin preguntar nada. Así la llama `issue-flow topics start` |
-| `/topics <id> --start` | La crea sin mostrarla y la empieza |
+| `/topics <id> --start` | La crea sin mostrarla y la empieza. Desde el checkout principal deja la rama y el PR listos, da el comando para abrir su sesión y para |
 
 Escribir `/topics <id> --create` **es el OK** para crear esa issue, y con
 `--start`, para crearla y empezarla. Vale solo si es el pedido con que la
@@ -53,6 +53,11 @@ Si todos los temas del grupo están hechos o descartados, sigue con
 Necesita a una persona que responda: sin ella, dilo y para. Haz los pasos en
 orden, sin saltarte ninguno. **No se crea ninguna issue** hasta que el PR del
 último paso esté mergeado.
+
+Mira primero con `issue-flow labels sync --dry-run` si al repo le falta algún
+label (`topic`, `autopilot`, `needs-human`…). Si falta, dilo y ofrece correr
+`issue-flow labels sync`, con su OK: sin ellos, después no se puede crear la
+issue de ningún tema.
 
 1. **Objetivo y qué queda fuera.** Conversa hasta poder escribir cada uno en
    una frase.
@@ -186,9 +191,11 @@ nuevo. Si avisa que el tema tiene varias abiertas, dilo y no empieces ninguna.
   `issue-flow topics start`.
 - **Sin opciones:** da la URL y cómo empezarla: `issue-flow topics start <id>`
   en una terminal, o `/start-issue <n>`. No la empieces.
-- **Con `--start`:** sigue con `start-issue <n>`; el OK ya está dado. Si la
-  issue lleva `needs-human`, no la empieces: da la URL y dilo. Si no lleva
-  `autopilot`, `start-issue` pide su OK como siempre.
+- **Con `--start`:** sigue con `start-issue <n>`; el OK ya está dado. Desde el
+  checkout principal, esa skill deja todo listo y para: da el comando para la
+  terminal, `issue-flow topics start <id>`, y termina. Si la issue lleva
+  `needs-human`, no la empieces: da la URL y dilo. Si no lleva `autopilot`,
+  `start-issue` pide su OK como siempre.
 
 ## Al terminar un grupo
 
@@ -204,8 +211,12 @@ del grupo. Para cada una, propón uno de estos caminos y espera la respuesta:
 - **Se paga:** un tema nuevo, o una issue si es de un rato.
 - **Se corre:** otra condición en `Se retoma`, con su motivo.
 - **Se acepta:** lo de hoy pasa a ser lo definitivo. La concesión queda en
-  `status: paid`, con una línea debajo de los campos que dice quién lo aceptó
-  y por qué, y se quita su marca del código.
+  `status: paid`, se quita su marca del código y, después de los campos y de
+  una línea en blanco, sin guion, se escribe quién lo aceptó y por qué:
+
+  ```markdown
+  Aceptada: Ana, porque nadie lo pidió
+  ```
 
 Lo que cambie en los archivos va en un PR, con su OK. Si la lista del grupo
 muestra stubs por conectar, propón también un tema que los conecte.
