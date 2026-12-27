@@ -895,6 +895,7 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         discarded: "descartado",
       },
       attention: { ready: "espera tu ok", blocked: "detenido" },
+      ofRepo: (repo: string): string => `de ${repo}`,
       empty: (folder: string): string =>
         `No hay temas en ${folder}/. Planea un grupo con /topics new.`,
       goal: (value: string): string => `Objetivo: ${value}`,
@@ -926,6 +927,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
         `falló «git ${command}»: ${why}`,
     },
     creatable: {
+      issuesCut:
+        "GitHub no entregó todas las issues y este tema podría tener ya la suya: vuelve a intentarlo.",
       yes: (id: string): string => `Se puede crear la issue del tema «${id}».`,
       isGroup: (id: string): string =>
         `«${id}» es un grupo y no un tema: sus temas salen con «issue-flow topics list ${id}».`,

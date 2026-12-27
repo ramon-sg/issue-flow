@@ -799,6 +799,7 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         discarded: "discarded",
       },
       attention: { ready: "waits for your ok", blocked: "stopped" },
+      ofRepo: (repo: string): string => `of ${repo}`,
       empty: (folder: string): string =>
         `No topics in ${folder}/. Plan a group with /topics new.`,
       goal: (value: string): string => `Goal: ${value}`,
@@ -830,6 +831,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
         `«git ${command}» failed: ${why}`,
     },
     creatable: {
+      issuesCut:
+        "GitHub did not give every issue, and this topic may already have one: try again.",
       yes: (id: string): string => `The issue of topic «${id}» can be created.`,
       isGroup: (id: string): string =>
         `«${id}» is a group, not a topic: «issue-flow topics list ${id}» shows its topics.`,

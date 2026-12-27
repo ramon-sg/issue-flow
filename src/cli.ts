@@ -280,7 +280,10 @@ export async function main(
   if (group === "pr") return runPr(sub, rest, flags, { out, cwd, command });
   if (group === "labels") return runLabels(sub, rest, flags, { out, cwd });
   if (group === "topics") {
-    if (sub !== undefined) ownFlags(`topics ${sub}`, flags, t);
+    // NOTE: an unknown command is reported as such, not for its flags.
+    if (`topics ${sub}` in COMMAND_FLAGS) {
+      ownFlags(`topics ${sub}`, flags, t);
+    }
 
     return runTopics(sub, rest, flags, { out, cwd });
   }

@@ -239,6 +239,7 @@ test("warns about an issue without topic and a topic with two open issues", () =
   topicIssue(s, 14, null);
   topicIssue(s, 15, "ghost");
   topicIssue(s, 16, "acme/other:thing");
+  topicIssue(s, 17, "removed", done);
 
   const r = topics(s, ["list"]);
 
@@ -246,7 +247,7 @@ test("warns about an issue without topic and a topic with two open issues", () =
   assert.match(r.err, /list.*#13, #12/);
   assert.match(r.err, /#14/);
   assert.match(r.err, /#15/);
-  assert.doesNotMatch(r.err, /#16/);
+  assert.doesNotMatch(r.err, /#1[67]/);
 });
 
 test("warns that a topic of another repo cannot be seen from here", () => {
@@ -259,6 +260,13 @@ test("warns that a topic of another repo cannot be seen from here", () => {
 
   assert.match(r.err, /far/);
   assert.doesNotMatch(r.err, /near/);
+  assert.match(block(r.out, "far"), /\n {2}of acme\/other · Server\n/);
+  assert.match(block(r.out, "near"), /free · Server · ACME\/widgets/);
+  // `list`, `agent` and `near`; `far` cannot be seen from here.
+  assert.match(r.out, /5 in all: 3 free, 0 done\./);
+  const far = data(s).topics.find(({ id }) => id === "far");
+  assert.equal(far.state, "free");
+  assert.equal(far.repo, "acme/other");
 });
 
 test("says so when GitHub or the fetch fails, without showing states", () => {
@@ -293,8 +301,16 @@ test("a list cut short by GitHub is a warning", () => {
   }
   s.world.issuesPageFails = true;
 
+  const list = topics(s, ["list"]);
+  assert.equal(list.status, 0, list.all);
+  assert.match(list.err, /incomplete/);
   assert.match(data(s).warnings.join(), /incomplete/);
-  assert.match(topics(s, ["creatable", "detail"]).err, /incomplete/);
+
+  // `agent` is free in what was read, but its issue could be on the failed page.
+  const r = topics(s, ["creatable", "agent"]);
+  assert.equal(r.status, 1, r.all);
+  assert.equal(r.out, "");
+  assert.match(r.err, /did not give every issue.*try again/);
 });
 
 test("without docs/topics it exits 0 and names /topics new", () => {
@@ -410,6 +426,21 @@ test("stubs of two done topics are pending", () => {
   assert.match(topics(s, ["list"]).out, /src\/api\.stub\.js/);
 });
 
+test("a group shows and counts the problems of stubs that name its topics", () => {
+  const s = sandbox({
+    "src/a.stub.js": `// ${STUB}(agent, ghost)\n`,
+    "src/b.stub.js": `// ${STUB}(agent)\n`,
+    "src/c.stub.js": `// ${STUB}(list, ghost)\n`,
+  });
+
+  const r = topics(s, ["list", "agents"]);
+
+  assert.equal(r.status, 1, r.all);
+  assert.match(r.err, /src\/a\.stub\.js: /);
+  assert.match(r.err, /src\/b\.stub\.js: /);
+  assert.doesNotMatch(r.err, /c\.stub/);
+});
+
 test("reads the files of a ref or of the disk, and finds the marks", async () => {
   const { readTopicFiles, GitReadError } =
     await import("../dist/topics/files.js");
@@ -426,6 +457,8 @@ test("reads the files of a ref or of the disk, and finds the marks", async () =>
   write(s, "src/new.js", `// ${MARK}(unclosed\n`);
   write(s, at("draft"), topic("draft"));
   rmSync(join(s.main, at("list")));
+
+  s.git(s.main, "config", "submodule.recurse", "true");
 
   const ref = readTopicFiles(s.main, "origin/main", t);
   const disk = readTopicFiles(s.main, null, t);
@@ -466,4 +499,5 @@ test("bad usage exits 2", () => {
   ]) {
     assert.equal(topics(s, args).status, 2, args.join(" "));
   }
+  assert.match(topics(s, ["nope", "--json"]).err, /topics expects/);
 });

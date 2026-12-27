@@ -27,6 +27,9 @@ const DATA_VERSION = 1;
 /** The line of an issue that comes from a topic of another main repo. */
 const FOREIGN_LINE = /^Tema:[ \t]*`[\w.-]+\/[\w.-]+:[a-z0-9-]+`[ \t]*\r?$/mu;
 
+/** What a stub mark names, well written or not. */
+const STUB_NAMES = /STUB\s*\(([^()]*)/gu;
+
 /** Where a command of the topics runs. */
 export interface TopicsRun {
   out: Output;
@@ -42,6 +45,10 @@ export interface TopicsState {
   issues: TopicIssue[];
   concessions: Concession[];
   stubs: Stub[];
+  /** The content of each stub file, by its path. */
+  stubFiles: Map<string, string>;
+  /** Whether GitHub did not give every issue: a free topic may already have one. */
+  issuesCut: boolean;
   /** Everything badly written: topics, groups, concessions and stubs. */
   problems: Problem[];
   warnings: string[];
@@ -92,9 +99,12 @@ function warningsOf(
 ): string[] {
   const { topics, issues, cut } = read;
   const ids = new Set(topics.map(({ id }) => id));
+  // NOTE: a closed one is history: its topic may have been removed since.
   const orphans = issues.filter(
-    ({ body }) =>
-      !ids.has(topicOfIssue(body) ?? "") && !FOREIGN_LINE.test(body),
+    ({ state, body }) =>
+      state === "OPEN" &&
+      !ids.has(topicOfIssue(body) ?? "") &&
+      !FOREIGN_LINE.test(body),
   );
 
   const repeated = [...ids].flatMap((id) => {
@@ -157,6 +167,8 @@ export async function readState(run: TopicsRun): Promise<TopicsState> {
     issues: read.issues,
     concessions: concessions.concessions,
     stubs: stubs.stubs,
+    stubFiles: files.stubs,
+    issuesCut: read.truncated,
     problems: [...parsed.problems, ...concessions.problems, ...stubs.problems],
     warnings: warningsOf(
       {
@@ -215,6 +227,25 @@ function withDue(state: TopicsState): Array<Concession & { due: boolean }> {
 }
 
 /**
+ * Finds the stub files that name one of some topics, also in a mark badly written.
+ * @param files - The content of each stub file.
+ * @param ids - The topics.
+ * @returns Their paths.
+ */
+function stubsNaming(
+  files: ReadonlyMap<string, string>,
+  ids: ReadonlySet<string>,
+): string[] {
+  return [...files]
+    .filter(([, text]) =>
+      [...text.matchAll(STUB_NAMES)].some(([, inside = ""]) =>
+        inside.split(/[^a-z0-9-]+/u).some((name) => ids.has(name)),
+      ),
+    )
+    .map(([path]) => path);
+}
+
+/**
  * Keeps what concerns a group.
  * @param state - What was read.
  * @param group - The group, or null for everything.
@@ -242,7 +273,11 @@ function scope(
   const own = topics.filter((topic) => topic.group === group);
   const ids = new Set(own.map(({ id }) => id));
   const mine = concessions.filter(({ topic }) => ids.has(topic));
-  const paths = new Set(mine.map(({ path }) => path));
+  const paths = new Set([
+    ...mine.map(({ path }) => path),
+    ...stubsNaming(state.stubFiles, ids),
+  ]);
+
   const folder = `${TOPICS_DIR}/${group}`;
 
   return {
@@ -358,6 +393,11 @@ export async function topicsList(
         topics: shown.topics,
         due: concessions.filter(({ due }) => due),
         pendingStubs: stubs,
+        foreign: new Set(
+          shown.topics
+            .filter((topic) => isForeign(topic, here.repo))
+            .map(({ id }) => id),
+        ),
       },
       state.statuses,
       out.t.topics,
@@ -431,6 +471,7 @@ export function obstacles(
       .filter((topic) => isForeign(topic, repo))
       .map((topic) => t.creatable.otherRepo(id, topic.repo ?? "")),
     ...stateObstacle(status, t),
+    ...(state.issuesCut ? [t.creatable.issuesCut] : []),
     ...state.parsed.problems
       .filter(({ place }) => places.has(place))
       .map(({ place, text }) => `${place}: ${text}`),

@@ -66,6 +66,7 @@ function read(
   const { input, fine = [0] } = options;
   const run = spawnSync("git", args, {
     cwd: root,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
     input,
     maxBuffer: MAX_OUTPUT,
   });
@@ -80,7 +81,19 @@ function read(
 }
 
 /**
- * Lists every file of the ref or of the disk, ignored ones left out.
+ * Tells whether a file is one the topics read.
+ * @param path - Its path from the repo's root.
+ * @returns True for a stub and for what is in the topics folder, hidden files aside.
+ */
+function isWanted(path: string): boolean {
+  return (
+    STUB_FILE.test(path) ||
+    (path.startsWith(`${TOPICS_DIR}/`) && !path.includes("/."))
+  );
+}
+
+/**
+ * Lists the files of the ref or of the disk that are read, ignored ones left out.
  * @param root - The repo's root.
  * @param ref - The ref, or null for the disk.
  * @param t - The messages.
@@ -93,7 +106,7 @@ function entries(root: string, ref: string | null, t: Messages): Entry[] {
     return read(root, args, t)
       .toString()
       .split("\0")
-      .filter((path) => path !== "" && isFile(join(root, path)))
+      .filter((path) => isWanted(path) && isFile(join(root, path)))
       .map((path) => ({ path, id: path }));
   }
 
@@ -103,7 +116,9 @@ function entries(root: string, ref: string | null, t: Messages): Entry[] {
     .flatMap((line) => {
       const [, id, path] = TREE_ENTRY.exec(line) ?? [];
 
-      return id === undefined || path === undefined ? [] : [{ path, id }];
+      return id === undefined || path === undefined || !isWanted(path)
+        ? []
+        : [{ path, id }];
     });
 }
 
@@ -166,7 +181,8 @@ function readMarks(
     "-E",
     "--no-color",
     "--no-column",
-    ...(ref === null ? ["--untracked"] : []),
+    // NOTE: with `submodule.recurse`, git refuses `--untracked`.
+    ...(ref === null ? ["--no-recurse-submodules", "--untracked"] : []),
     "-e",
     String.raw`${"CONCES"}SION\(`,
     ...(ref === null ? [] : [ref]),
@@ -204,11 +220,7 @@ export function readTopicFiles(
   ref: string | null,
   t: Messages,
 ): TopicFiles {
-  const wanted = entries(root, ref, t).filter(
-    ({ path }) =>
-      STUB_FILE.test(path) ||
-      (path.startsWith(`${TOPICS_DIR}/`) && !path.includes("/.")),
-  );
+  const wanted = entries(root, ref, t);
 
   const contents =
     ref === null

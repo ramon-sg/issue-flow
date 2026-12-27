@@ -13,6 +13,8 @@ export interface Shown {
   /** The open concessions that are due. */
   due: Concession[];
   pendingStubs: Stub[];
+  /** The ids of the topics worked in another repo, whose state cannot be seen. */
+  foreign: ReadonlySet<string>;
 }
 
 /**
@@ -29,7 +31,7 @@ export function renderList(
   statuses: ReadonlyMap<string, TopicStatus>,
   t: Messages["topics"],
 ): string {
-  const { groups, topics, due, pendingStubs } = shown;
+  const { groups, topics, due, pendingStubs, foreign } = shown;
 
   if (topics.length === 0 && groups.length === 0) {
     return t.list.empty(TOPICS_DIR);
@@ -43,9 +45,18 @@ export function renderList(
   const blocksOf = (group: string | null): string[] =>
     topics
       .filter((topic) => topic.group === group)
-      .map((topic) => topicBlock(topic, statuses.get(topic.id), t));
+      .map((topic) =>
+        topicBlock(
+          { ...topic, foreign: foreign.has(topic.id) },
+          statuses.get(topic.id),
+          t,
+        ),
+      );
 
   const states = topics.map(({ id }) => statuses.get(id)?.state);
+  const free = topics.filter(
+    ({ id }) => !foreign.has(id) && statuses.get(id)?.state === "free",
+  );
 
   return [
     ...blocksOf(null),
@@ -62,7 +73,7 @@ export function renderList(
     ),
     t.list.total(
       topics.length,
-      states.filter((state) => state === "free").length,
+      free.length,
       states.filter((state) => state === "done").length,
     ),
   ].join("\n\n");
@@ -97,13 +108,13 @@ function groupBlock(group: TopicGroup, t: Messages["topics"]): string {
 
 /**
  * A topic: what it is, where it stands and what holds it.
- * @param topic - As its file says.
+ * @param topic - As its file says, and whether another repo works it.
  * @param status - Where GitHub says it stands.
  * @param t - What to say it with.
  * @returns Name, state, summary, waits and links.
  */
 function topicBlock(
-  topic: Topic,
+  topic: Topic & { foreign: boolean },
   status: TopicStatus | undefined,
   t: Messages["topics"],
 ): string {
@@ -118,13 +129,37 @@ function topicBlock(
 
   return [
     `${topic.id} · ${topic.title}`,
-    `  ${[t.list.state[state], topic.phase, topic.repo].filter(Boolean).join(" · ")}`,
+    `  ${factsOf(topic, state, t)}`,
     `  ${topic.summary}`,
     ...(state === "done" || waitingFor.length === 0
       ? []
       : [`  ${t.list.waitsFor(waitingFor.join(", "))}`]),
     ...(links.length === 0 ? [] : [`  ${links.join(" · ")}`]),
   ].join("\n");
+}
+
+/**
+ * Where a topic stands, its phase and its repo.
+ * @param topic - As its file says, and whether another repo works it.
+ * @param state - What this repo's GitHub says.
+ * @param t - What to say it with.
+ * @returns One line.
+ */
+function factsOf(
+  topic: Topic & { foreign: boolean },
+  state: TopicStatus["state"],
+  t: Messages["topics"],
+): string {
+  // NOTE: free only says that this repo has no issue for it.
+  const unseen = topic.foreign && state === "free";
+
+  return [
+    unseen ? t.list.ofRepo(topic.repo ?? "") : t.list.state[state],
+    topic.phase,
+    unseen ? null : topic.repo,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**
