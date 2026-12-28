@@ -7,6 +7,7 @@ import { prIssues, type Pr, type PrState } from "@ramon-sg/github-rest";
 import { attentionOf, type Attention } from "../pr-marks.js";
 import { nameTopic } from "./names.js";
 import type { Topic } from "./parse.js";
+import { printable } from "./render.js";
 import { isForeign, type RepoState } from "./repos.js";
 
 /** The label of the issues that come from a topic. */
@@ -49,7 +50,7 @@ export interface TopicPr {
   url: string;
   state: PrState;
   draft: boolean;
-  /** Its head branch. */
+  /** Its head branch, without control characters. */
   branch: string;
   /** When it last changed, as GitHub writes it. */
   updatedAt: string;
@@ -369,7 +370,8 @@ function endingOf(issue: TopicIssue): Ending | null {
  */
 function toTopicPr(pr: DatedPr): TopicPr {
   const { number, url, state, draft, body, head } = pr;
-  const { branch, updatedAt, mergedAt } = pr;
+  const { updatedAt, mergedAt } = pr;
+  const branch = printable(pr.branch);
 
   const attention = state === "OPEN" ? attentionOf(body, head) : null;
 

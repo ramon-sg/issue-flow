@@ -169,9 +169,13 @@ export function readDecisions(text: string): Decision[] {
   return starts.map((start, position) => {
     const next = starts[position + 1];
     const body = lines.slice(start + 1, next);
-    const end = fieldBlockEnd(visible.slice(start + 1, next), 0);
+    const shown = visible.slice(start + 1, next);
+    // NOTE: only the lines of a code block differ from those shown; the first one ends the
+    // fields, so what is in it is text.
+    const code = shown.findIndex((line, index) => line !== body[index]);
+    const end = fieldBlockEnd(code === -1 ? shown : shown.slice(0, code), 0);
 
-    const fields = new Map(readFields(body.slice(0, end)).fields);
+    const fields = new Map(readFields(shown.slice(0, end)).fields);
 
     /**
      * Takes a field out, so what is left goes to the text.

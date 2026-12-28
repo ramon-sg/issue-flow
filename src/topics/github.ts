@@ -12,6 +12,7 @@ import {
   type PrState,
 } from "@ramon-sg/github-rest";
 import { CONCESSIONS_DIR, TOPICS_DIR } from "./parse.js";
+import { printable } from "./render.js";
 import type { RepoRead } from "./repos.js";
 import {
   ownTopicLine,
@@ -123,6 +124,7 @@ export async function readPrs(
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop -- whether there is a next page depends on this one
       listed = await ghGet(path);
+      if (listed === null) throw new Error("not found (HTTP 404)");
       if (!Array.isArray(listed)) throw new Error("no list");
     } catch (error) {
       if (page > 1) return { prs, truncated: true };
@@ -321,10 +323,35 @@ function textOf(answer: unknown, path: string): string {
 }
 
 /**
+ * Asks GitHub for the default branch of a repo.
+ * @param repo - `owner/repo`.
+ * @returns Its name.
+ * @throws GitHubError if GitHub does not say it.
+ * @example await defaultBranchOf("acme/api") // "main"
+ */
+export async function defaultBranchOf(repo: string): Promise<string> {
+  let answer: unknown;
+  try {
+    answer = await ghGet(`repos/${repo}`);
+  } catch (error) {
+    throw new GitHubError(
+      `could not read ${repo}: ${(error as Error).message}`,
+      0,
+    );
+  }
+
+  const branch = (answer as { default_branch?: string } | null)?.default_branch;
+
+  if (!branch) throw new GitHubError(`could not read ${repo}: not found`, 0);
+
+  return branch;
+}
+
+/**
  * Reads a file of a branch of a repo.
  * @param repo - `owner/repo`.
  * @param path - From the root, without characters a URL has to encode.
- * @param branch - The branch, or null for the default one.
+ * @param branch - The branch; a tag of the same name is not read.
  * @returns Its content; null if the branch does not have it.
  * @throws GitHubError if the file or the branch cannot be read.
  * @example await readFileAt("acme/api", "docs/a.md", "feat/12-x")
@@ -332,13 +359,13 @@ function textOf(answer: unknown, path: string): string {
 export async function readFileAt(
   repo: string,
   path: string,
-  branch: string | null,
+  branch: string,
 ): Promise<string | null> {
-  const ref = branch === null ? "" : `?ref=${encodeURIComponent(branch)}`;
-  const file = await askContents(repo, `${path}${ref}`);
+  const ref = encodeURIComponent(`refs/heads/${branch}`);
+  const file = await askContents(repo, `${path}?ref=${ref}`);
 
   if (file !== null) return textOf(file, path);
-  if (branch === null) return null;
+  const unread = `could not read the branch ${printable(branch)} of ${repo}`;
 
   // NOTE: GitHub answers 404 for a missing file and for a branch it cannot give.
   let found: unknown;
@@ -346,17 +373,12 @@ export async function readFileAt(
     found = await ghGet(`repos/${repo}/branches/${encodeURIComponent(branch)}`);
   } catch (error) {
     throw new GitHubError(
-      `could not read the branch ${branch} of ${repo}: ${(error as Error).message}`,
+      `${unread}: ${printable((error as Error).message)}`,
       0,
     );
   }
 
-  if (found === null) {
-    throw new GitHubError(
-      `could not read the branch ${branch} of ${repo}: not found`,
-      0,
-    );
-  }
+  if (found === null) throw new GitHubError(`${unread}: not found`, 0);
 
   return null;
 }

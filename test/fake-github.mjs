@@ -69,7 +69,7 @@ function refs(body, number) {
 }
 
 // The other repos of `world.repos`, by name: { issues, pulls, files, refs, fails, filesFail,
-// issuesPageFails, visibility, noLabel }. `files` holds the text of each file by its path, in
+// issuesPageFails, visibility, noLabel, noContents }. `files` holds the text of each file by its path, in
 // the default branch, and `refs`, if given, those of each other branch by its name. One with `origin` is a whole world of its own, where work can start:
 // here it only answers its files.
 function other(world, route, params, page) {
@@ -134,7 +134,9 @@ function wholeOf(world, route) {
 
 function branch(repo, name) {
   const known =
-    name === (repo.defaultBranch ?? "main") || repo.refs?.[name] !== undefined;
+    !repo.noContents &&
+    (name === (repo.defaultBranch ?? "main") ||
+      repo.refs?.[name] !== undefined);
   if (known) answer(200, { name });
   else answer(404, { message: "Branch not found" });
 }
@@ -145,7 +147,11 @@ function originFiles(world, ref) {
     execFileSync("git", ["--git-dir", world.origin, ...args], {
       encoding: "utf8",
     });
-  if (originHeads(world)[ref] === undefined) return null;
+  try {
+    git("rev-parse", "--verify", "-q", `${ref}^{commit}`);
+  } catch {
+    return null;
+  }
   const paths = git("ls-tree", "-r", "-z", "--name-only", ref);
   return Object.fromEntries(
     paths
@@ -157,7 +163,10 @@ function originFiles(world, ref) {
 
 function contents(repo, path, ref = null) {
   const own = ref === null || repo.refs === undefined;
-  const files = own ? (repo.files ?? {}) : repo.refs[ref];
+  const name = ref?.replace("refs/heads/", "");
+  const main = name === (repo.defaultBranch ?? "main");
+  if (repo.noContents) return answer(404, { message: "Not Found" });
+  const files = own || main ? (repo.files ?? {}) : repo.refs[name];
   if (files === undefined)
     return answer(404, { message: `No commit found for the ref ${ref}` });
   if (repo.filesFail) return answer(503, { message: "Service Unavailable" });
@@ -306,6 +315,10 @@ export function handle(method, path, body) {
   }
   if (route === `${base}/pulls` && method === "GET") {
     if (world.pullsFail) return answer(503, { message: "Service Unavailable" });
+    // `pullsGone` answers 404; `pullsPageFails` fails the pages after the first.
+    if (world.pullsGone) return answer(404, { message: "Not Found" });
+    if (world.pullsPageFails && page > 1)
+      return answer(403, { message: "Forbidden" });
     if (!params.has("head")) {
       const listed = world.pulls
         .filter((pull) =>

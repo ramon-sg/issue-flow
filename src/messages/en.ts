@@ -1100,6 +1100,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       },
     },
     creatable: {
+      prsCut: (repo) =>
+        `GitHub did not give every PR of ${repo}, and the open one of this topic may be missing: try again.`,
       issuesCut:
         "GitHub did not give every issue, and this topic may already have one: try again.",
       yes: (id: string): string => `The issue of topic «${id}» can be created.`,

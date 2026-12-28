@@ -1212,6 +1212,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       },
     },
     creatable: {
+      prsCut: (repo: string): string =>
+        `GitHub no entregó todos los PR de ${repo}, y puede faltar el abierto de este tema: vuelve a intentarlo.`,
       issuesCut:
         "GitHub no entregó todas las issues y este tema podría tener ya la suya: vuelve a intentarlo.",
       yes: (id: string): string => `Se puede crear la issue del tema «${id}».`,

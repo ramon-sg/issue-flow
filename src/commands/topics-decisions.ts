@@ -9,6 +9,7 @@ import type { Messages } from "../messages/index.js";
 import { emitJson, warn } from "../output.js";
 import { decisionsPath, readDecisions } from "../topics/decisions.js";
 import {
+  defaultBranchOf,
   issuesOfMain,
   readFileAt,
   readPrs,
@@ -29,20 +30,26 @@ import {
  * The base branch of another repo, as its checkout in this computer configures it.
  * @param repo - `owner/repo`.
  * @param t - The messages.
- * @returns It; null, the default one, without a checkout or a config that says it.
+ * @returns It, null without a checkout or a config that names it; or why that config
+ * cannot be used.
  * @throws whatever reading the config throws that is not its content's fault.
  */
-function baseThere(repo: string, t: Messages): string | null {
+function baseThere(
+  repo: string,
+  t: Messages,
+): { base: string | null } | { refused: string } {
   const found = checkoutOf(repo, t);
 
-  if ("missing" in found) return null;
+  if ("missing" in found) return { base: null };
 
   try {
-    return loadConfig(found.path, t).baseBranch;
+    return { base: loadConfig(found.path, t).baseBranch };
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
 
-    return null;
+    return {
+      refused: t.topics.start.other.badFlow(found.path, error.message),
+    };
   }
 }
 
@@ -50,14 +57,15 @@ function baseThere(repo: string, t: Messages): string | null {
  * The branch of the open PR of a topic, the one updated last if it has several.
  * @param topic - As the base branch writes it, with its `Repo`.
  * @param run - Where the command runs.
- * @returns The repo of the topic and the branch, null without an open PR; or null if its
- * issue may be missing from what GitHub gave.
+ * @returns The repo of the topic and the branch, null without an open PR; or why it cannot
+ * be told, as something may be missing from what GitHub gave.
  * @throws GitHubError if GitHub fails.
  */
 async function openBranch(
   topic: Topic,
   run: TopicsRun,
-): Promise<{ repo: string; branch: string | null } | null> {
+): Promise<{ repo: string; branch: string | null } | { refused: string }> {
+  const { t } = run.out;
   const foreign = isForeign(topic, run.repo);
   const repo = foreign ? (topic.repo ?? run.repo) : run.repo;
   const [read, pulls] = await Promise.all([
@@ -65,13 +73,25 @@ async function openBranch(
     readPrs(repo),
   ]);
 
+  // NOTE: the open PR may be among those that did not come.
+  if (pulls.truncated) return { refused: t.topics.creatable.prsCut(repo) };
+
   const issues = foreign ? issuesOfMain(read.issues, run.repo) : read.issues;
   // NOTE: without `others`, the topic is looked for in what is given: that of its repo.
   const status = topicStatuses([topic], issues, pulls.prs, repo).get(topic.id);
 
-  if (status?.issue === null && read.truncated) return null;
+  if (status?.issue === null && read.truncated) {
+    return { refused: t.topics.creatable.issuesCut };
+  }
 
-  const open = (status?.prs ?? []).filter(({ state }) => state === "OPEN");
+  const numbers = new Set(
+    (status?.prs ?? [])
+      .filter(({ state }) => state === "OPEN")
+      .map(({ number }) => number),
+  );
+
+  // NOTE: the branch as GitHub gives it: the one of the status is for printing.
+  const open = pulls.prs.filter(({ number }) => numbers.has(number));
 
   // oxlint-disable-next-line unicorn/no-array-sort -- a new array; toSorted needs ES2023
   const [last] = open.sort((first, second) =>
@@ -94,8 +114,8 @@ function clean(text: string): string {
  * Prints the decisions of a topic as data.
  * @param id - The id of the topic.
  * @param run - Where the command runs.
- * @returns 0, also without a decisions file; 1 if there is no such topic or its issue may
- * be missing from what GitHub gave.
+ * @returns 0, also without a decisions file; 1 if there is no such topic, GitHub did not
+ * give everything or the config of its repo cannot be used.
  * @throws GitReadError if git fails; GitHubError if GitHub does.
  * @example await topicsDecisions("connect-mac", run)
  */
@@ -117,15 +137,28 @@ export async function topicsDecisions(
 
   const found = await openBranch(topic, here);
 
-  if (found === null) {
-    warn(out, t.topics.creatable.issuesCut);
+  if ("refused" in found) {
+    warn(out, found.refused);
 
     return 1;
   }
 
   const { repo, branch } = found;
-  const baseOfRepo = repo === here.repo ? base : baseThere(repo, t);
-  const text = await readFileAt(repo, decisionsPath(id), branch ?? baseOfRepo);
+  let ref = branch ?? (repo === here.repo ? base : null);
+
+  if (ref === null) {
+    const there = baseThere(repo, t);
+
+    if ("refused" in there) {
+      warn(out, there.refused);
+
+      return 1;
+    }
+
+    ref = there.base ?? (await defaultBranchOf(repo));
+  }
+
+  const text = await readFileAt(repo, decisionsPath(id), ref);
   const decisions = readDecisions(text ?? "").map((one) => ({
     title: clean(one.title),
     risk: one.risk === null ? null : clean(one.risk),

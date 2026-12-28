@@ -104,6 +104,20 @@ const pr = (s, number, branch, extra = {}) =>
 const run = (s, args = ["list", "--json"], options) =>
   s.cli(["topics", "decisions", ...args], options);
 
+// A checkout of acme/api in this computer, with this flow.json.
+function register(s, flow) {
+  const checkout = join(s.tmp, "api");
+  execFileSync("git", ["init", "-q", checkout]);
+  const url = "https://github.com/acme/api.git";
+  execFileSync("git", ["-C", checkout, "remote", "add", "origin", url]);
+  write(checkout, { ".agents/flow.json": flow });
+  write(s.tmp, {
+    ".config/agent-kitchen/board.json": JSON.stringify({
+      repos: { "acme/api": { path: checkout } },
+    }),
+  });
+}
+
 function data(s) {
   const r = run(s);
   assert.equal(r.status, 0, r.all);
@@ -272,18 +286,7 @@ test("a topic of another repo reads the branch of that repo", () => {
 
 test("the base of another repo is the one its checkout here says", () => {
   const s = sandbox({ repo: "acme/api" });
-  const checkout = join(s.tmp, "api");
-  execFileSync("git", ["init", "-q", checkout]);
-  const url = "https://github.com/acme/api.git";
-  execFileSync("git", ["-C", checkout, "remote", "add", "origin", url]);
-  write(checkout, {
-    ".agents/flow.json": JSON.stringify({ baseBranch: "develop" }),
-  });
-  write(s.tmp, {
-    ".config/agent-kitchen/board.json": JSON.stringify({
-      repos: { "acme/api": { path: checkout } },
-    }),
-  });
+  register(s, JSON.stringify({ baseBranch: "develop" }));
   s.world.repos = {
     "acme/api": {
       files: { [FILE]: decisions("In main") },
@@ -320,4 +323,121 @@ test("a topic that does not exist exits 1", () => {
   assert.equal(r.status, 1, r.all);
   assert.equal(r.out, "");
   assert.match(r.err, /ghost.*does not exist/);
+});
+
+test("a PR list cut short exits 1: the open PR may be missing", () => {
+  const s = sandbox({ files: { [FILE]: decisions("Merged one") } });
+  for (let number = 100; number <= 200; number += 1)
+    s.pull({ number, branch: `other/${number}`, state: "merged" });
+  s.world.pullsPageFails = true;
+
+  const r = run(s);
+
+  assert.equal(r.status, 1, r.all);
+  assert.equal(r.out, "");
+  assert.match(r.err, /did not give every PR of acme\/widgets/);
+});
+
+test("a PR list that is not there says so", () => {
+  const s = sandbox();
+  s.world.pullsGone = true;
+
+  const r = run(s);
+
+  assert.equal(r.status, 1, r.all);
+  assert.match(r.err, /could not list the PRs of acme\/widgets: not found/i);
+});
+
+const withCode = (fields) => `## Decisiones
+
+### 1. With code
+
+${fields}
+`;
+
+test("a code block ends the fields and stays in the text", () => {
+  const block = "```md\n- Riesgo: ninguno\n```";
+  const s = sandbox({
+    files: {
+      [FILE]: withCode(`- Riesgo: permisos\n\n${block}\n\nAfter.`),
+    },
+  });
+
+  const [first] = data(s).decisions;
+
+  assert.equal(first.risk, "permisos");
+  assert.equal(first.text, `${block}\n\nAfter.`);
+});
+
+test("code right after the fields is not lost", () => {
+  const block = "~~~\nconst a = 1;\n~~~";
+  const s = sandbox({
+    files: { [FILE]: withCode(`- Decidió: agente\n${block}`) },
+  });
+
+  const [first] = data(s).decisions;
+
+  assert.equal(first.decidedBy, "agente");
+  assert.equal(first.text, block);
+});
+
+test("a fork PR with the same branch name does not count", () => {
+  const s = sandbox();
+  push(s, "feat/12-list", { [FILE]: decisions("Ours") });
+  pr(s, 20, "feat/12-list", { updatedAt: "2026-11-01T00:00:00Z" });
+  pr(s, 21, "feat/12-fork", {
+    fork: true,
+    updatedAt: "2026-11-09T00:00:00Z",
+  });
+
+  assert.equal(data(s).decisions[0].title, "Ours");
+});
+
+test("a tag named like the branch does not win", () => {
+  const s = sandbox();
+  push(s, "feat/12-list", { [FILE]: decisions("Of the tag") });
+  s.git(s.main, "push", "-q", "origin", "feat/12-list:refs/tags/feat/12-list");
+  push(s, "feat/12-list", { [FILE]: decisions("Of the branch") });
+  pr(s, 20, "feat/12-list");
+
+  assert.equal(data(s).decisions[0].title, "Of the branch");
+});
+
+test("control characters of a branch name are not printed", () => {
+  const s = sandbox();
+  const branch = "feat/12-a\u009Bb";
+  push(s, branch, { [FILE]: decisions("Read with its raw name") });
+  pr(s, 20, branch);
+
+  assert.equal(data(s).decisions[0].title, "Read with its raw name");
+  const list = JSON.parse(s.cli(["topics", "list", "--json"]).out);
+  assert.equal(list.topics[0].prs[0].branch, "feat/12-ab");
+
+  s.world.pulls[0].branch = "feat/12-no\u009B";
+  const gone = run(s);
+  assert.equal(gone.status, 1, gone.all);
+  assert.match(gone.err, /feat\/12-no of/);
+});
+
+test("another repo whose default branch cannot be read exits 1", () => {
+  const s = sandbox({ repo: "acme/api" });
+  s.world.repos = { "acme/api": { noContents: true } };
+
+  const r = run(s);
+
+  assert.equal(r.status, 1, r.all);
+  assert.equal(r.out, "");
+  assert.match(r.err, /could not read the branch main of acme\/api/i);
+});
+
+test("an invalid flow.json in the other checkout exits 1 with why", () => {
+  const s = sandbox({ repo: "acme/api" });
+  register(s, "{ not json");
+  s.world.repos = { "acme/api": { files: { [FILE]: decisions("In main") } } };
+
+  const r = run(s);
+
+  assert.equal(r.status, 1, r.all);
+  assert.equal(r.out, "");
+  assert.match(r.err, /flow\.json/);
 });
