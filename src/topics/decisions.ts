@@ -26,6 +26,17 @@ import { mayExist, nameTopic, type Repos } from "./names.js";
 import { DECISIONS_DIR } from "./parse.js";
 import type { Problem } from "./parse.js";
 
+/** A decision as data. */
+export interface Decision {
+  title: string;
+  risk: string | null;
+  decidedBy: string;
+  source: string;
+  discarded: string | null;
+  /** What it says besides its fields. */
+  text: string;
+}
+
 /** A required section and the fields of each of its entries. */
 interface SectionRule {
   title: string;
@@ -34,6 +45,9 @@ interface SectionRule {
 }
 
 const SOURCE_FIELD = "Fuente";
+
+/** The number that opens the heading of an entry, with what comes before it. */
+const ENTRY_NUMBER = /^ {0,3}###[ \t]*(?:\d+[.)])?/u;
 
 const SECTIONS: SectionRule[] = [
   {
@@ -137,6 +151,55 @@ export function decisionProblems(
     ...SECTIONS.flatMap((rule) => sectionProblems(content, rule, t)),
     ...outsideProblems(withoutFences(body), t),
   ]);
+}
+
+/**
+ * Reads the decisions of a file, well written or not: a field that is missing comes empty.
+ * @param text - The content of the file.
+ * @returns One per entry of "Decisiones", in order.
+ * @example readDecisions(text)[0]?.risk // "permisos"
+ */
+export function readDecisions(text: string): Decision[] {
+  const lines = sectionLines(text, "Decisiones") ?? [];
+  const visible = withoutFences(lines);
+  const starts = visible.flatMap((line, index) =>
+    ENTRY_LIKE.test(line) ? [index] : [],
+  );
+
+  return starts.map((start, position) => {
+    const next = starts[position + 1];
+    const body = lines.slice(start + 1, next);
+    const end = fieldBlockEnd(visible.slice(start + 1, next), 0);
+
+    const fields = new Map(readFields(body.slice(0, end)).fields);
+
+    /**
+     * Takes a field out, so what is left goes to the text.
+     * @param name - As the file writes it.
+     * @returns Its value; null without one.
+     */
+    const take = (name: string): string | null => {
+      const value = fields.get(name) ?? "";
+      fields.delete(name);
+
+      return value === "" ? null : value;
+    };
+
+    const known = {
+      title: (lines[start] ?? "").replace(ENTRY_NUMBER, "").trim(),
+      risk: take("Riesgo"),
+      decidedBy: take("Decidió") ?? "",
+      source: take(SOURCE_FIELD) ?? "",
+      discarded: take("Se descartó"),
+    };
+
+    const others = [...fields].map(([name, value]) => `- ${name}: ${value}`);
+
+    return {
+      ...known,
+      text: [...others, "", ...body.slice(end)].join("\n").trim(),
+    };
+  });
 }
 
 /**

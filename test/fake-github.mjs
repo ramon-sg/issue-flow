@@ -43,7 +43,11 @@ function rawPull(world, pull) {
   return {
     number: pull.number,
     state: pull.state === "open" ? "open" : "closed",
-    merged_at: pull.state === "merged" ? "2026-10-01T00:00:00Z" : null,
+    merged_at:
+      pull.state === "merged"
+        ? (pull.mergedAt ?? "2026-10-01T00:00:00Z")
+        : null,
+    updated_at: pull.updatedAt ?? "2026-10-01T00:00:00Z",
     draft: pull.draft ?? false,
     title: pull.title ?? "",
     body: pull.body ?? "",
@@ -64,13 +68,13 @@ function refs(body, number) {
   ).test(body ?? "");
 }
 
-// The other repos of `world.repos`, by name: { issues, pulls, files, fails, filesFail,
+// The other repos of `world.repos`, by name: { issues, pulls, files, refs, fails, filesFail,
 // issuesPageFails, visibility, noLabel }. `files` holds the text of each file by its path, in
-// the default branch. One with `origin` is a whole world of its own, where work can start:
+// the default branch, and `refs`, if given, those of each other branch by its name. One with `origin` is a whole world of its own, where work can start:
 // here it only answers its files.
 function other(world, route, params, page) {
   const match =
-    /^repos\/([^/]+\/[^/]+)(?:\/(issues|pulls|contents|labels)(?:\/(.+))?)?$/.exec(
+    /^repos\/([^/]+\/[^/]+)(?:\/(issues|pulls|contents|labels|branches)(?:\/(.+))?)?$/.exec(
       route,
     );
   const name = Object.keys(world.repos ?? {}).find(
@@ -83,6 +87,7 @@ function other(world, route, params, page) {
   if (repo.fails) answer(503, { message: "Service Unavailable" });
   else if (kind === undefined) answer(200, repoOf({ ...repo, repo: name }));
   else if (kind === "labels") label(repo, rest);
+  else if (kind === "branches") branch(repo, decodeURIComponent(rest));
   else if (kind === "issues") {
     if (repo.issuesPageFails && page > 1)
       answer(503, { message: "Service Unavailable" });
@@ -97,7 +102,7 @@ function other(world, route, params, page) {
       rawPull({ ...world, repo: name }, { state: "open", ...pull }),
     );
     answer(200, pageOf(listed, params, page));
-  } else contents(repo, decodeURIComponent(rest));
+  } else contents(repo, decodeURIComponent(rest), params.get("ref"));
   return true;
 }
 
@@ -127,8 +132,34 @@ function wholeOf(world, route) {
     : Object.assign(world.repos[name], { repo: name, login: world.login });
 }
 
-function contents(repo, path) {
-  const files = repo.files ?? {};
+function branch(repo, name) {
+  const known =
+    name === (repo.defaultBranch ?? "main") || repo.refs?.[name] !== undefined;
+  if (known) answer(200, { name });
+  else answer(404, { message: "Branch not found" });
+}
+
+// The files of a branch of the main repo, read from its bare origin.
+function originFiles(world, ref) {
+  const git = (...args) =>
+    execFileSync("git", ["--git-dir", world.origin, ...args], {
+      encoding: "utf8",
+    });
+  if (originHeads(world)[ref] === undefined) return null;
+  const paths = git("ls-tree", "-r", "-z", "--name-only", ref);
+  return Object.fromEntries(
+    paths
+      .split("\0")
+      .filter((path) => path.startsWith("docs/"))
+      .map((path) => [path, git("show", `${ref}:${path}`)]),
+  );
+}
+
+function contents(repo, path, ref = null) {
+  const own = ref === null || repo.refs === undefined;
+  const files = own ? (repo.files ?? {}) : repo.refs[ref];
+  if (files === undefined)
+    return answer(404, { message: `No commit found for the ref ${ref}` });
   if (repo.filesFail) return answer(503, { message: "Service Unavailable" });
   if (files[path] !== undefined)
     return answer(200, {
@@ -178,6 +209,20 @@ export function handle(method, path, body) {
   if (route === base) {
     if (world.offline) return answer(503, { message: "offline" });
     return answer(200, repoOf(world));
+  }
+  if (route.startsWith(`${base}/contents/`)) {
+    const ref = params.get("ref") ?? world.defaultBranch;
+    const files = originFiles(world, ref);
+    return contents(
+      { files: files ?? {}, filesFail: world.filesFail },
+      decodeURIComponent(route.slice(`${base}/contents/`.length)),
+    );
+  }
+  if (route.startsWith(`${base}/branches/`)) {
+    const name = decodeURIComponent(route.slice(`${base}/branches/`.length));
+    if (originHeads(world)[name] === undefined)
+      return answer(404, { message: "Branch not found" });
+    return answer(200, { name });
   }
   if (route.startsWith(`${base}/labels/`))
     return label(world, route.slice(`${base}/labels/`.length));

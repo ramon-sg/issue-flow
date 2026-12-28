@@ -203,7 +203,7 @@ export function renderConcessions(
  * @param line - Without its end.
  * @returns It, safe to print.
  */
-function printable(line: string): string {
+export function printable(line: string): string {
   return line.replaceAll(CONTROLS, "");
 }
 

@@ -40,12 +40,21 @@ export interface TopicIssue {
   labels: string[];
 }
 
+/** A PR with its dates, which `Pr` of github-rest does not give. */
+export type DatedPr = Pr & { updatedAt: string; mergedAt: string | null };
+
 /** A PR that works on the issue of a topic. */
 export interface TopicPr {
   number: number;
   url: string;
   state: PrState;
   draft: boolean;
+  /** Its head branch. */
+  branch: string;
+  /** When it last changed, as GitHub writes it. */
+  updatedAt: string;
+  /** When it was merged, or null. */
+  mergedAt: string | null;
   /** What it asks of the person; read only while the PR is open, null otherwise. */
   attention: Attention | null;
 }
@@ -209,7 +218,7 @@ export function openIssuesOf(id: string, issues: TopicIssue[]): TopicIssue[] {
 export function topicStatuses(
   topics: Topic[],
   issues: TopicIssue[],
-  prs: Pr[],
+  prs: DatedPr[],
   repo: string,
   others?: ReadonlyMap<string, RepoState>,
 ): Map<string, TopicStatus> {
@@ -286,9 +295,9 @@ export function topicStatuses(
  * @returns Those of the repo itself that are open or merged.
  */
 function workedBy(
-  prs: Pr[],
+  prs: DatedPr[],
   repo: string,
-): Array<{ pr: Pr; issues: number[] }> {
+): Array<{ pr: DatedPr; issues: number[] }> {
   return prs
     .filter(({ fork, state }) => !fork && state !== "CLOSED")
     .map((pr) => ({
@@ -358,12 +367,22 @@ function endingOf(issue: TopicIssue): Ending | null {
  * @param pr - As GitHub gives it.
  * @returns It, with what it asks of the person about its last commit while it is open.
  */
-function toTopicPr(pr: Pr): TopicPr {
+function toTopicPr(pr: DatedPr): TopicPr {
   const { number, url, state, draft, body, head } = pr;
+  const { branch, updatedAt, mergedAt } = pr;
 
   const attention = state === "OPEN" ? attentionOf(body, head) : null;
 
-  return { number, url, state, draft, attention };
+  return {
+    number,
+    url,
+    state,
+    draft,
+    branch,
+    updatedAt,
+    mergedAt,
+    attention,
+  };
 }
 
 /**

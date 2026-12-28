@@ -15,7 +15,7 @@ Flujo de trabajo de issue a PR para cualquier repo, en local y en las sesiones d
 - **`issue-flow worktree setup|teardown|ports|cleanup|prune`:** prepara y limpia cada worktree con los pasos del repo, le da un bloque de puertos y borra los worktrees con el PR cerrado.
 - **`issue-flow pr worktree <n>`:** abre un PR en su propio worktree, en la rama del PR, para revisarlo sin soltar lo que estás haciendo.
 - **`issue-flow pr mark ready|blocked|clear`:** pone o quita en un PR la marca de que te espera.
-- **`issue-flow topics list|creatable|start|concessions|check`:** planea en temas cortos que varios agentes trabajan en paralelo, y revisa que cada uno deje escritas sus decisiones.
+- **`issue-flow topics list|creatable|start|concessions|decisions|check`:** planea en temas cortos que varios agentes trabajan en paralelo, y revisa que cada uno deje escritas sus decisiones.
 - **`issue-flow adapter setup|issue|archive`:** lo que corren Orca y Paseo al crear o borrar un worktree.
 - **`issue-flow session`:** el hook `SessionStart`; en la nube llama a [`agent-cloud-kit`](https://github.com/ramon-sg/agent-cloud-kit).
 - **`issue-flow hook worktree-create|worktree-remove`:** los hooks `WorktreeCreate` y `WorktreeRemove` de Claude Code, para `claude --worktree`.
@@ -213,6 +213,7 @@ issue-flow topics list [<grupo>] [--json]     # los temas y en qué está cada u
 issue-flow topics creatable <id>              # si se puede crear su issue y, si no, por qué
 issue-flow topics start <id> [--free]         # crea la issue si falta y la empieza
 issue-flow topics concessions [--due] [--json] # lo entregado a medias; con --due, lo que ya toca retomar
+issue-flow topics decisions <id> --json       # lo que se decidió en un tema, como datos
 issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<rama>...]
 issue-flow topics setup [--dry-run] [--json]  # deja el repo listo para los temas
 issue-flow topics register [--dry-run] [--json] # anota dónde está el repo en este equipo
@@ -225,6 +226,8 @@ issue-flow pr mark ready|blocked|clear        # la marca del PR que espera a la 
   - Esa copia necesita `.agents/flow.json`. Para crear la issue pide además issue-flow 0.9.0 o posterior con su skill `topics`, `docs/topics/` en su rama base (`topics setup`), el label `topic` (`issue-flow labels sync`) y `claude-repo-guard` o `--free`; si falta algo, dice qué hacer.
   - Claude recibe ahí el texto del tema y de su grupo, y los temas que esperaba, en un archivo privado dentro de `.git`, que se borra al terminar.
   - No crea la issue, y `creatable` lo dice, si ese repo lo ve más gente que el principal (público, interno, privado) o si no se puede leer quién lo ve: publicaría el texto del tema. Planéalo en un grupo de ese repo. Una issue que ya existe sí se empieza.
+- **`--json`** es lo que lee un panel; cada respuesta lleva `dataVersion: 3`. En `list`, cada PR de un tema trae su rama (`branch`), `updatedAt` y `mergedAt` (`null` si no se ha mergeado).
+- **`decisions <id> --json`** entrega `{ dataVersion, topic, source, decisions }`, con cada decisión como `{ title, risk, decidedBy, source, discarded, text }` (`risk` y `discarded` pueden ser `null`). Lee `docs/topics/decisions/<id>.md` en el repo donde se trabaja el tema: en la rama de su PR abierto, el actualizado más recientemente si hay varios (`source: "branch"`), o en la rama base (`source: "base"`; en otro repo, la que configure su copia en este equipo y, sin ella, la de por defecto). Sin archivo, `decisions` va vacío; si no puede leer la rama, sale con 1.
 - **`check`** revisa la forma de los temas y lo que la rama de un tema tiene que traer: sus decisiones, sus concesiones y los stubs conectados. Sin `--committed` lee el disco; con él, `HEAD`. Sin `--strict`, si no puede leer git o GitHub avisa y sigue. Las dependencias que revisa son las de `package.json`: en otros lenguajes, agrega su manifiesto (`**/go.mod`, `**/pyproject.toml`…) a `topics.decisionPaths`, sin quitar las rutas de por defecto.
   - También falla si la rama cambia un tema cuyo `Repo` lo ve menos gente que este: el archivo publicaría su nombre. Si no puede ver el otro repo, solo avisa, también con `--strict`.
 - **Autopilot:** una issue con el label `autopilot` la trabaja el agente sin preguntar, y termina con un resumen que espera tu «ok». Nunca mergea sin él ([guía](skills/start-issue/autopilot.md)).
@@ -320,7 +323,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: oven-sh/setup-bun@v2
-      - run: bunx --bun @ramon-sg/issue-flow@0.10.0 topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
+      - run: bunx --bun @ramon-sg/issue-flow@0.11.0 topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
         env:
           PR_NUMBER: "${{ github.event.pull_request.number }}"
           GH_TOKEN: "${{ github.token }}"
@@ -350,7 +353,7 @@ while read -r local_ref _; do
     HEAD) set -- "$@" "$(git rev-parse --abbrev-ref HEAD)" ;;
   esac
 done
-[ $# -eq 0 ] || bun x --bun @ramon-sg/issue-flow@0.10.0 topics check --committed -- "$@"
+[ $# -eq 0 ] || bun x --bun @ramon-sg/issue-flow@0.11.0 topics check --committed -- "$@"
 ```
 
 La versión y el ejecutor son los de `.agents/runner.json`.

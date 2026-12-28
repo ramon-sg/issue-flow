@@ -87,6 +87,7 @@ export const COMMAND_FLAGS: Record<string, Array<keyof Flags>> = {
   upgrade: ["dry-run"],
   "labels sync": ["update", "dry-run", "json"],
   "topics list": ["json"],
+  "topics decisions": ["json"],
   "topics creatable": [],
   "topics concessions": ["due", "json"],
   "topics check": ["strict", "committed", "pull-request"],

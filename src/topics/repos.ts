@@ -3,15 +3,15 @@
  * worked in that repo, so its issues, PRs and concessions are read there. It does not call
  * GitHub: it gets how to read a repo.
  */
-import { GitHubError, type Pr } from "@ramon-sg/github-rest";
+import { GitHubError } from "@ramon-sg/github-rest";
 import type { Topic } from "./parse.js";
-import type { TopicIssue } from "./status.js";
+import type { DatedPr, TopicIssue } from "./status.js";
 
 /** What was read of a repo that is not the main one. */
 export interface RepoRead {
   /** The issues of topics of the main repo, with their line as the main repo writes it. */
   issues: TopicIssue[];
-  prs: Pr[];
+  prs: DatedPr[];
   /** The content of each file of its concessions, by its path. */
   concessions: Map<string, string>;
   /** Why the concessions could not be read; null if they could. */

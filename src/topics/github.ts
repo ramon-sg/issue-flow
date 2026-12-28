@@ -9,6 +9,7 @@ import {
   listIssues,
   listPrs,
   type Pr,
+  type PrState,
 } from "@ramon-sg/github-rest";
 import { CONCESSIONS_DIR, TOPICS_DIR } from "./parse.js";
 import type { RepoRead } from "./repos.js";
@@ -16,6 +17,7 @@ import {
   ownTopicLine,
   topicOfForeignIssue,
   TOPIC_LABEL,
+  type DatedPr,
   type TopicIssue,
 } from "./status.js";
 
@@ -23,6 +25,10 @@ const run = promisify(execFile);
 
 /** The largest answer read: a folder of many files passes the default of execFile. */
 const MAX_ANSWER = 16_777_216;
+
+/** The page of a list of GitHub, and how many are read at most, as github-rest does. */
+const PAGE_SIZE = 100;
+const MAX_PAGES = 10;
 
 /** How many files of a repo are asked for at once. */
 const AT_ONCE = 8;
@@ -57,17 +63,80 @@ export async function readTopicIssues(
   };
 }
 
+/** What is read of a PR of the list of GitHub. */
+interface ListedPr {
+  number: number;
+  state: string;
+  merged_at: string | null;
+  updated_at: string;
+  draft?: boolean;
+  title: string;
+  body: string | null;
+  html_url: string;
+  head: { ref: string; sha: string; repo: { full_name: string } | null };
+  base: { repo: { full_name: string } };
+}
+
 /**
- * Reads the PRs of the repo, open and closed.
+ * A PR of the list as `listPrs` of github-rest gives it, with its dates.
+ * @param raw - As REST gives it.
+ * @returns It.
+ */
+function datedPr(raw: ListedPr): DatedPr {
+  const { head, base, merged_at: mergedAt } = raw;
+  const closed: PrState = raw.state === "open" ? "OPEN" : "CLOSED";
+
+  return {
+    number: raw.number,
+    state: mergedAt === null ? closed : "MERGED",
+    draft: raw.draft ?? false,
+    branch: head.ref,
+    head: head.sha,
+    fork:
+      head.repo?.full_name.toLowerCase() !== base.repo.full_name.toLowerCase(),
+    title: raw.title,
+    body: raw.body ?? "",
+    baseRepo: base.repo.full_name,
+    url: raw.html_url,
+    updatedAt: raw.updated_at,
+    mergedAt,
+  };
+}
+
+/**
+ * Reads the PRs of the repo, open and closed, newest first. It reads them itself because
+ * `listPrs` of github-rest does not give their dates.
  * @param repo - `owner/repo`.
- * @returns The PRs and whether the list was cut short.
- * @throws GitHubError if GitHub fails.
+ * @returns The PRs and whether the page ceiling or a failed later page cut the list short.
+ * @throws GitHubError if the first page fails.
  * @example await readPrs("acme/widgets")
  */
-export function readPrs(
+export async function readPrs(
   repo: string,
-): Promise<{ prs: Pr[]; truncated: boolean }> {
-  return listPrs(repo, { state: "all", limit: Number.POSITIVE_INFINITY });
+): Promise<{ prs: DatedPr[]; truncated: boolean }> {
+  const prs: DatedPr[] = [];
+
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const path = `repos/${repo}/pulls?state=all&per_page=${PAGE_SIZE}&page=${page}`;
+    let listed: unknown;
+
+    try {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- whether there is a next page depends on this one
+      listed = await ghGet(path);
+      if (!Array.isArray(listed)) throw new Error("no list");
+    } catch (error) {
+      if (page > 1) return { prs, truncated: true };
+      throw new GitHubError(
+        `could not list the PRs of ${repo}: ${(error as Error).message}`,
+        0,
+      );
+    }
+
+    prs.push(...(listed as ListedPr[]).map(datedPr));
+    if (listed.length < PAGE_SIZE) return { prs, truncated: false };
+  }
+
+  return { prs, truncated: true };
 }
 
 /**
@@ -226,16 +295,70 @@ async function readConcessionFiles(repo: string): Promise<Map<string, string>> {
  */
 async function readFile(repo: string, name: string): Promise<[string, string]> {
   const path = `${CONCESSIONS_DIR}/${name}`;
-  const file = (await askContents(
+  const file = await askContents(
     repo,
     `${CONCESSIONS_DIR}/${encodeURIComponent(name)}`,
-  )) as RawContent | null;
+  );
+
+  return [path, textOf(file, path)];
+}
+
+/**
+ * The text of a file as the contents API gives it.
+ * @param answer - What GitHub said of its path.
+ * @param path - To name it.
+ * @returns Its content.
+ * @throws GitHubError if it did not come.
+ */
+function textOf(answer: unknown, path: string): string {
+  const file = answer as RawContent | null;
 
   if (file?.encoding !== "base64") {
     throw new GitHubError(`could not read ${path}: no content`, 0);
   }
 
-  return [path, Buffer.from(file.content ?? "", "base64").toString("utf8")];
+  return Buffer.from(file.content ?? "", "base64").toString("utf8");
+}
+
+/**
+ * Reads a file of a branch of a repo.
+ * @param repo - `owner/repo`.
+ * @param path - From the root, without characters a URL has to encode.
+ * @param branch - The branch, or null for the default one.
+ * @returns Its content; null if the branch does not have it.
+ * @throws GitHubError if the file or the branch cannot be read.
+ * @example await readFileAt("acme/api", "docs/a.md", "feat/12-x")
+ */
+export async function readFileAt(
+  repo: string,
+  path: string,
+  branch: string | null,
+): Promise<string | null> {
+  const ref = branch === null ? "" : `?ref=${encodeURIComponent(branch)}`;
+  const file = await askContents(repo, `${path}${ref}`);
+
+  if (file !== null) return textOf(file, path);
+  if (branch === null) return null;
+
+  // NOTE: GitHub answers 404 for a missing file and for a branch it cannot give.
+  let found: unknown;
+  try {
+    found = await ghGet(`repos/${repo}/branches/${encodeURIComponent(branch)}`);
+  } catch (error) {
+    throw new GitHubError(
+      `could not read the branch ${branch} of ${repo}: ${(error as Error).message}`,
+      0,
+    );
+  }
+
+  if (found === null) {
+    throw new GitHubError(
+      `could not read the branch ${branch} of ${repo}: not found`,
+      0,
+    );
+  }
+
+  return null;
 }
 
 /** The newest open PR of a branch, the numbers of its other open ones and whether it may be missing because the list was cut. */
