@@ -30,6 +30,7 @@ export const en: Messages = {
   issue-flow topics creatable <id> [-R owner/repo]
   issue-flow topics start <id> [--free] [-R owner/repo]
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
+  issue-flow topics decisions <id> --json [-R owner/repo]
   issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<branch>...]
   issue-flow topics setup [--dry-run] [--json]
   issue-flow topics register [--dry-run] [--json]
@@ -96,7 +97,9 @@ creatable says whether the issue of a topic can be created and, if not, why. sta
 it if there is none (with /topics in the main checkout; it needs claude-repo-guard or --free)
 and starts it as issue start does, with Remote Control: on the phone the session is named
 after the topic. An issue that was already open is asked about first, as issue start does. concessions shows
-the open concessions, and with --due those to take up now. check looks in this checkout at
+the open concessions, and with --due those to take up now. decisions gives, as data, the
+decisions of a topic: those of the branch of its open PR or, without one, of the
+branch its last PR was merged into or of the base branch. check looks in this checkout at
 the shape of topics, decisions, concessions and stubs, and that the branch of a topic brings
 its decisions and pays what its PR closes; with --committed it reads HEAD and not the disk,
 and with --strict (CI) it fails if it cannot read git or GitHub. Without a branch it takes
@@ -196,6 +199,7 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
     prMarkExpects: "pr mark expects ready, blocked or clear.",
     prNeedsNumber: "pr worktree needs one PR number.",
     topicsListArguments: "topics list takes at most one group.",
+    topicsDecisionsJson: "topics decisions only gives data: add --json.",
     topicsNeedsId: (command) => `topics ${command} needs the id of a topic.`,
     topicsBadId: (id) =>
       `"${id}" is not the id of a topic: lowercase without accents, digits and hyphens.`,
@@ -1097,6 +1101,8 @@ issue:start for those. --no-repo-deny goes after it, as any flag:
       },
     },
     creatable: {
+      prsCut: (repo) =>
+        `GitHub did not give every PR of ${repo}, and the open one of this topic may be missing: try again.`,
       issuesCut:
         "GitHub did not give every issue, and this topic may already have one: try again.",
       yes: (id: string): string => `The issue of topic «${id}» can be created.`,

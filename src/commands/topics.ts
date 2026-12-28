@@ -34,7 +34,7 @@ import {
 import { baseBranch } from "./worktree.js";
 
 /** The version of the shape of `--json`; the panel reads it. */
-const DATA_VERSION = 2;
+export const DATA_VERSION = 3;
 
 /** The format guide, where the skill of the topics is installed. */
 const GUIDE = ".agents/skills/topics/format.md";
@@ -117,15 +117,18 @@ function placeOf(run: TopicsRun): { root: string; base: string } {
 }
 
 /**
- * Reads the topics of `origin/<base>`, after fetching it, and where each stands.
+ * Reads the topics of `origin/<base>`, after fetching it.
  * @param run - Where the command runs.
- * @returns The topics, their states and what is wrong.
- * @throws GitReadError if the fetch or git fails; GitHubError if GitHub does with the
- * main repo.
- * @example (await readState(run)).statuses.get("connect-mac")?.state
+ * @returns The files of the topics folder, what they say and the base branch.
+ * @throws GitReadError if the fetch or git fails.
+ * @example (await readTopics(run)).parsed.topics
  */
-export async function readState(run: TopicsRun): Promise<TopicsState> {
-  const { out, repo } = run;
+export async function readTopics(run: TopicsRun): Promise<{
+  base: string;
+  files: ReturnType<typeof readTopicFiles>;
+  parsed: ParsedTopics;
+}> {
+  const { out } = run;
   const { t } = out;
   const { root, base } = placeOf(run);
   const ref = `refs/remotes/origin/${base}`;
@@ -143,7 +146,22 @@ export async function readState(run: TopicsRun): Promise<TopicsState> {
   }
 
   const files = readTopicFiles(root, ref, t);
-  const parsed = parseTopics(files.topics, t.topics);
+
+  return { base, files, parsed: parseTopics(files.topics, t.topics) };
+}
+
+/**
+ * Reads the topics of `origin/<base>`, after fetching it, and where each stands.
+ * @param run - Where the command runs.
+ * @returns The topics, their states and what is wrong.
+ * @throws GitReadError if the fetch or git fails; GitHubError if GitHub does with the
+ * main repo.
+ * @example (await readState(run)).statuses.get("connect-mac")?.state
+ */
+export async function readState(run: TopicsRun): Promise<TopicsState> {
+  const { repo } = run;
+  const { t } = run.out;
+  const { files, parsed } = await readTopics(run);
   const { topics } = parsed;
   const [read, pulls, others] = await Promise.all([
     readTopicIssues(repo),
@@ -316,7 +334,7 @@ function scope(
  * @param run - Whose messages are replaced.
  * @returns A copy.
  */
-function inEnglish(run: TopicsRun): TopicsRun {
+export function inEnglish(run: TopicsRun): TopicsRun {
   return { ...run, out: { ...run.out, t: messages("en"), lang: "en" } };
 }
 

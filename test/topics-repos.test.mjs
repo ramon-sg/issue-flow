@@ -92,7 +92,7 @@ test("each topic has the state of its repo, and a wait crosses repos", () => {
   );
   assert.match(block(r.out, "screen"), /blocked[\s\S]*Waits for: server/);
   assert.doesNotMatch(block(r.out, "screen"), /acme/);
-  assert.equal(json.dataVersion, 2);
+  assert.equal(json.dataVersion, 3);
   assert.deepEqual(
     json.topics.map(({ id, repo }) => [id, repo]),
     [
@@ -278,7 +278,7 @@ test("concessions --due takes one of another repo that waited for a main topic",
   );
   assert.match(r.out, /late · Late\n {2}topic screen · issue #5 · PR #6 · due/);
   assert.doesNotMatch(r.out, /theirs|alien|own-wait|broken/);
-  assert.equal(all.dataVersion, 2);
+  assert.equal(all.dataVersion, 3);
   assert.deepEqual(
     all.concessions.map(({ slug, repo, topic: of, due }) => [
       slug,

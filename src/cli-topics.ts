@@ -6,6 +6,7 @@ import {
   topicsList,
 } from "./commands/topics.js";
 import { topicsCreatable } from "./commands/topics-creatable.js";
+import { topicsDecisions } from "./commands/topics-decisions.js";
 import { topicsStart } from "./commands/topics-start.js";
 import { topicsCheck } from "./commands/topics-check.js";
 import { topicsSetup } from "./commands/topics-setup.js";
@@ -20,6 +21,7 @@ export const TOPICS_COMMANDS = [
   "list",
   "creatable",
   "concessions",
+  "decisions",
   "check",
   "start",
   "setup",
@@ -75,6 +77,27 @@ function startCommand(rest: string[], flags: Flags, out: Output): Command {
   if (!SLUG.test(id)) throw new UsageError(out.t.cli.topicsBadId(id));
 
   return (run) => topicsStart(id, flags, run);
+}
+
+/**
+ * Reads what `topics decisions` was asked. It only gives data: it asks for `--json`.
+ * @param rest - The positionals.
+ * @param flags - As parsed.
+ * @param out - Where to write.
+ * @returns The read to run.
+ * @throws UsageError without exactly one id, if it is not a slug or without `--json`.
+ */
+function decisionsCommand(rest: string[], flags: Flags, out: Output): Command {
+  const [id, ...extra] = rest;
+
+  if (id === undefined || extra.length > 0) {
+    throw new UsageError(out.t.cli.topicsNeedsId("decisions"));
+  }
+
+  if (!SLUG.test(id)) throw new UsageError(out.t.cli.topicsBadId(id));
+  if (!flags.json) throw new UsageError(out.t.cli.topicsDecisionsJson);
+
+  return (run) => topicsDecisions(id, run);
 }
 
 /**
@@ -167,6 +190,8 @@ function commandOf(
       }
 
       return (run) => topicsConcessions({ due: flags.due ?? false, json }, run);
+    case "decisions":
+      return decisionsCommand(rest, flags, out);
     case "check":
       return checkCommand(rest, flags, out);
     case "start":

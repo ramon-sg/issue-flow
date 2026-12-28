@@ -191,7 +191,7 @@ test("--json has every key, is the same in es and en and exits 0 with problems",
     "problems",
     "warnings",
   ]);
-  assert.equal(json.dataVersion, 2);
+  assert.equal(json.dataVersion, 3);
   assert.equal(json.repo, "acme/widgets");
   assert.equal(json.base, "main");
   assert.deepEqual(
@@ -370,7 +370,7 @@ test("concessions --due shows only the due ones", () => {
   assert.match(topics(s, ["list"]).out, /late · Late/);
 
   const json = JSON.parse(topics(s, ["concessions", "--json"]).out);
-  assert.equal(json.dataVersion, 2);
+  assert.equal(json.dataVersion, 3);
   assert.deepEqual(
     json.concessions.map(({ slug, due: isDue }) => [slug, isDue]),
     [

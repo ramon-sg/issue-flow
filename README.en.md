@@ -15,7 +15,7 @@ An issue-to-PR workflow for any repo, locally and in Claude cloud sessions: it n
 - **`issue-flow worktree setup|teardown|ports|cleanup|prune`:** prepares and cleans each worktree with the repo's steps, gives it a block of ports and deletes the worktrees whose PR is closed.
 - **`issue-flow pr worktree <n>`:** opens a PR in its own worktree, on the PR's branch, so you can review it without dropping what you are doing.
 - **`issue-flow pr mark ready|blocked|clear`:** puts on a PR, or removes, the mark that says it waits for you.
-- **`issue-flow topics list|creatable|start|concessions|check`:** plans in short topics that several agents work on in parallel, and checks that each one leaves its decisions in writing.
+- **`issue-flow topics list|creatable|start|concessions|decisions|check`:** plans in short topics that several agents work on in parallel, and checks that each one leaves its decisions in writing.
 - **`issue-flow adapter setup|issue|archive`:** what Orca and Paseo run when they create or delete a worktree.
 - **`issue-flow session`:** the `SessionStart` hook; in the cloud it calls [`agent-cloud-kit`](https://github.com/ramon-sg/agent-cloud-kit).
 - **`issue-flow hook worktree-create|worktree-remove`:** Claude Code's `WorktreeCreate` and `WorktreeRemove` hooks, for `claude --worktree`.
@@ -213,6 +213,7 @@ issue-flow topics list [<group>] [--json]     # the topics and where each one st
 issue-flow topics creatable <id>              # whether its issue can be created and, if not, why
 issue-flow topics start <id> [--free]         # creates the issue if there is none, and starts it
 issue-flow topics concessions [--due] [--json] # what was delivered short; with --due, what is time to take up again
+issue-flow topics decisions <id> --json       # what was decided in a topic, as data
 issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<branch>...]
 issue-flow topics setup [--dry-run] [--json]  # leaves the repo ready for topics
 issue-flow topics register [--dry-run] [--json] # notes where the repo is on this computer
@@ -225,6 +226,8 @@ issue-flow pr mark ready|blocked|clear        # the mark of a PR that waits for 
   - That copy needs `.agents/flow.json`. To create the issue it also needs issue-flow 0.9.0 or later with its `topics` skill, `docs/topics/` in its base branch (`topics setup`), the `topic` label (`issue-flow labels sync`) and `claude-repo-guard` or `--free`; if something is missing, it says what to do.
   - Claude gets there the text of the topic and of its group, and the topics it waited for, in a private file inside `.git`, which is deleted at the end.
   - It does not create the issue, and `creatable` says so, if more people see that repo than the main one (public, internal, private) or if it cannot read who sees it: it would publish the text of the topic. Plan it in a group of that repo. An issue that already exists does start.
+- **`--json`** is what a panel reads. That of `list`, `concessions` and `decisions` carries `dataVersion: 3`; that of `setup` and `register` does not. In `list`, each PR of a topic has its branch (`branch`), `updatedAt` and `mergedAt` (`null` while it is not merged).
+- **`decisions <id> --json`** gives `{ dataVersion, topic, source, decisions }`, each decision as `{ title, risk, decidedBy, source, discarded, text }` (`risk` and `discarded` may be `null`). It reads `docs/topics/decisions/<id>.md` in the repo where the topic is worked: in the branch of its open PR, the one updated last if there are several (`source: "branch"`), or in the base branch (`source: "base"`): the branch its last PR was merged into, if it is still there; if not, or if GitHub does not give every closed PR, the configured one (in another repo, the one its checkout on this computer configures and, without it, the default one). Without the file, `decisions` is empty; it exits 1 if it cannot read the branch, if GitHub does not give every open PR or if the `flow.json` of that checkout cannot be used.
 - **`check`** checks the shape of the topics and what a topic's branch has to bring: its decisions, its concessions and the stubs connected. Without `--committed` it reads the disk; with it, `HEAD`. Without `--strict`, if it cannot read git or GitHub it warns and goes on. The dependencies it checks are those of `package.json`: for other languages, add their manifest (`**/go.mod`, `**/pyproject.toml`…) to `topics.decisionPaths`, keeping the default paths.
   - It also fails if the branch changes a topic whose `Repo` fewer people see than this one: the file would publish its name. If it cannot see the other repo it only warns, also with `--strict`.
 - **Autopilot:** the agent works on an issue with the `autopilot` label without asking, and ends with a summary that waits for your "ok". It never merges without it ([guide](skills/start-issue/autopilot.md), in Spanish).
@@ -320,7 +323,7 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: oven-sh/setup-bun@v2
-      - run: bunx --bun @ramon-sg/issue-flow@0.10.0 topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
+      - run: bunx --bun @ramon-sg/issue-flow@0.11.0 topics check --committed --strict --pull-request "$PR_NUMBER" -R "$GITHUB_REPOSITORY"
         env:
           PR_NUMBER: "${{ github.event.pull_request.number }}"
           GH_TOKEN: "${{ github.token }}"
@@ -350,7 +353,7 @@ while read -r local_ref _; do
     HEAD) set -- "$@" "$(git rev-parse --abbrev-ref HEAD)" ;;
   esac
 done
-[ $# -eq 0 ] || bun x --bun @ramon-sg/issue-flow@0.10.0 topics check --committed -- "$@"
+[ $# -eq 0 ] || bun x --bun @ramon-sg/issue-flow@0.11.0 topics check --committed -- "$@"
 ```
 
 The version and the runner are those of `.agents/runner.json`.

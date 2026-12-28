@@ -40,6 +40,7 @@ export const es = {
   issue-flow topics creatable <id> [-R owner/repo]
   issue-flow topics start <id> [--free] [-R owner/repo]
   issue-flow topics concessions [--due] [--json] [-R owner/repo]
+  issue-flow topics decisions <id> --json [-R owner/repo]
   issue-flow topics check [--committed] [--strict] [--pull-request <n>] [<rama>...]
   issue-flow topics setup [--dry-run] [--json]
   issue-flow topics register [--dry-run] [--json]
@@ -106,7 +107,9 @@ puede crear la issue de un tema y, si no, por qué. start la crea si falta (con 
 el checkout principal; pide claude-repo-guard o --free) y la empieza como issue start, con
 Remote Control: desde el teléfono la sesión se llama como el tema. Si la issue ya estaba
 abierta, pregunta antes, como issue start. concessions muestra las concesiones abiertas, y
-con --due las que ya toca retomar. check revisa en este checkout la forma de temas,
+con --due las que ya toca retomar. decisions entrega, como datos, las decisiones de un tema:
+las de la rama de su PR abierto o, sin uno, las de la rama donde se mergeó su último PR o
+las de la rama base. check revisa en este checkout la forma de temas,
 decisiones, concesiones y stubs, y que la rama de un tema traiga sus decisiones y pague lo
 que su PR cierra; con --committed lee HEAD y no el disco, y con --strict (la CI) falla si no
 puede leer git o GitHub. Sin rama usa la actual.
@@ -209,6 +212,7 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
     prMarkExpects: "pr mark espera ready, blocked o clear.",
     prNeedsNumber: "pr worktree necesita un número de PR.",
     topicsListArguments: "topics list lleva como mucho un grupo.",
+    topicsDecisionsJson: "topics decisions solo entrega datos: agrega --json.",
     topicsNeedsId: (command: string): string =>
       `topics ${command} necesita el id de un tema.`,
     topicsBadId: (id: string): string =>
@@ -1209,6 +1213,8 @@ issue:start para esos. --no-repo-deny va después, como cualquier flag:
       },
     },
     creatable: {
+      prsCut: (repo: string): string =>
+        `GitHub no entregó todos los PR de ${repo}, y puede faltar el abierto de este tema: vuelve a intentarlo.`,
       issuesCut:
         "GitHub no entregó todas las issues y este tema podría tener ya la suya: vuelve a intentarlo.",
       yes: (id: string): string => `Se puede crear la issue del tema «${id}».`,

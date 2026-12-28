@@ -54,6 +54,8 @@ const pr = (changes = {}) => ({
   body: "",
   baseRepo: REPO,
   url: `https://github.com/${REPO}/pull/20`,
+  updatedAt: "2026-11-01T00:00:00Z",
+  mergedAt: null,
   ...changes,
 });
 
@@ -135,6 +137,9 @@ test("each PR says its state and its mark, if it is of the last commit", () => {
       url: prs[0].url,
       state: "OPEN",
       draft: true,
+      branch: prs[0].branch,
+      updatedAt: prs[0].updatedAt,
+      mergedAt: null,
       attention: "blocked",
     },
     {
@@ -142,6 +147,9 @@ test("each PR says its state and its mark, if it is of the last commit", () => {
       url: prs[1].url,
       state: "OPEN",
       draft: false,
+      branch: prs[0].branch,
+      updatedAt: prs[0].updatedAt,
+      mergedAt: null,
       attention: null,
     },
   ]);
