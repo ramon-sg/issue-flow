@@ -33,9 +33,21 @@ const CLI = join(
 const t = messages("en");
 const FAKE_HOME = realpathSync(mkdtempSync(join(tmpdir(), "issue-flow-home-")));
 // Nothing here, in process or not, may see the real home.
+const saved = {
+  HOME: process.env.HOME,
+  XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
+};
 process.env.HOME = FAKE_HOME;
 process.env.XDG_CONFIG_HOME = join(FAKE_HOME, ".config");
-after(() => rmSync(FAKE_HOME, { recursive: true, force: true }));
+after(() => {
+  // Bun runs every test file in one process: the next ones need the real ones back.
+  for (const [name, value] of Object.entries(saved)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+
+  rmSync(FAKE_HOME, { recursive: true, force: true });
+});
 
 const GIT_ENV = {
   PATH: process.env.PATH,
