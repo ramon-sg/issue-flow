@@ -108,7 +108,8 @@ el checkout principal; pide claude-repo-guard o --free) y la empieza como issue 
 Remote Control: desde el teléfono la sesión se llama como el tema. Si la issue ya estaba
 abierta, pregunta antes, como issue start. concessions muestra las concesiones abiertas, y
 con --due las que ya toca retomar. decisions entrega, como datos, las decisiones de un tema:
-las de la rama de su PR abierto o, sin uno, las de la rama base. check revisa en este checkout la forma de temas,
+las de la rama de su PR abierto o, sin uno, las de la rama donde se mergeó su último PR o
+las de la rama base. check revisa en este checkout la forma de temas,
 decisiones, concesiones y stubs, y que la rama de un tema traiga sus decisiones y pague lo
 que su PR cierra; con --committed lee HEAD y no el disco, y con --strict (la CI) falla si no
 puede leer git o GitHub. Sin rama usa la actual.

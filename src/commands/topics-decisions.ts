@@ -1,6 +1,7 @@
 /**
  * @file `issue-flow topics decisions <id> --json`: what was decided in a topic, read over
- * REST where it is worked, in the branch of its open PR or, without one, in the base branch.
+ * REST where it is worked: in the branch of its open PR or, without one, where its last PR
+ * was merged or in the base branch.
  */
 import { checkoutOf } from "../board-config.js";
 import { ConfigError } from "../config-base.js";
@@ -10,6 +11,7 @@ import { emitJson, warn } from "../output.js";
 import { decisionsPath, readDecisions } from "../topics/decisions.js";
 import {
   defaultBranchOf,
+  hasBranch,
   issuesOfMain,
   readFileAt,
   readPrs,
@@ -18,7 +20,11 @@ import {
 import type { Topic } from "../topics/parse.js";
 import { printable } from "../topics/render.js";
 import { isForeign } from "../topics/repos.js";
-import { topicStatuses } from "../topics/status.js";
+import {
+  type DatedPr,
+  type TopicIssue,
+  topicStatuses,
+} from "../topics/status.js";
 import {
   DATA_VERSION,
   inEnglish,
@@ -54,51 +60,145 @@ function baseThere(
 }
 
 /**
- * The branch of the open PR of a topic, the one updated last if it has several.
+ * The PRs that work on a topic, as GitHub gives them.
+ * @param topic - As the base branch writes it.
+ * @param prs - Those of its repo.
+ * @param read - The issues of its repo, as the main one writes their line.
+ * @param repo - Its repo.
+ * @returns Them; the ones of the status have their branch for printing only.
+ */
+function prsOf(
+  topic: Topic,
+  prs: DatedPr[],
+  read: TopicIssue[],
+  repo: string,
+): DatedPr[] {
+  // NOTE: without `others`, the topic is looked for in what is given: that of its repo.
+  const status = topicStatuses([topic], read, prs, repo).get(topic.id);
+  const numbers = new Set((status?.prs ?? []).map(({ number }) => number));
+
+  return prs.filter(({ number }) => numbers.has(number));
+}
+
+/**
+ * The one with the latest date.
+ * @param prs - Some PRs.
+ * @param date - Which date of each.
+ * @returns It; undefined without any.
+ */
+function latest(
+  prs: DatedPr[],
+  date: (pr: DatedPr) => string,
+): DatedPr | undefined {
+  // oxlint-disable-next-line unicorn/no-array-sort -- a copy; toSorted needs ES2023
+  return [...prs].sort((first, second) =>
+    date(second).localeCompare(date(first)),
+  )[0];
+}
+
+/** Where the work of a topic is. */
+interface Work {
+  repo: string;
+  /** The branch of its open PR, or null without one. */
+  branch: string | null;
+  /** Without an open PR, where its last one was merged; null if none is known. */
+  mergedInto: string | null;
+}
+
+/**
+ * Finds the open PR of a topic, the one updated last if it has several, and without one the
+ * branch its last PR was merged into.
  * @param topic - As the base branch writes it, with its `Repo`.
  * @param run - Where the command runs.
- * @returns The repo of the topic and the branch, null without an open PR; or why it cannot
- * be told, as something may be missing from what GitHub gave.
+ * @returns It; or why it cannot be told, as something may be missing from what GitHub
+ * gave.
  * @throws GitHubError if GitHub fails.
  */
-async function openBranch(
+async function workOf(
   topic: Topic,
   run: TopicsRun,
-): Promise<{ repo: string; branch: string | null } | { refused: string }> {
+): Promise<Work | { refused: string }> {
   const { t } = run.out;
   const foreign = isForeign(topic, run.repo);
   const repo = foreign ? (topic.repo ?? run.repo) : run.repo;
-  const [read, pulls] = await Promise.all([
+  const [read, open] = await Promise.all([
     readTopicIssues(repo),
-    readPrs(repo),
+    readPrs(repo, "open"),
   ]);
 
   // NOTE: the open PR may be among those that did not come.
-  if (pulls.truncated) return { refused: t.topics.creatable.prsCut(repo) };
+  if (open.truncated) return { refused: t.topics.creatable.prsCut(repo) };
 
   const issues = foreign ? issuesOfMain(read.issues, run.repo) : read.issues;
-  // NOTE: without `others`, the topic is looked for in what is given: that of its repo.
-  const status = topicStatuses([topic], issues, pulls.prs, repo).get(topic.id);
 
-  if (status?.issue === null && read.truncated) {
-    return { refused: t.topics.creatable.issuesCut };
+  if (topicStatuses([topic], issues, [], repo).get(topic.id)?.issue === null) {
+    return read.truncated
+      ? { refused: t.topics.creatable.issuesCut }
+      : { repo, branch: null, mergedInto: null };
   }
 
-  const numbers = new Set(
-    (status?.prs ?? [])
-      .filter(({ state }) => state === "OPEN")
-      .map(({ number }) => number),
+  const current = latest(
+    prsOf(topic, open.prs, issues, repo),
+    (pr) => pr.updatedAt,
   );
 
-  // NOTE: the branch as GitHub gives it: the one of the status is for printing.
-  const open = pulls.prs.filter(({ number }) => numbers.has(number));
+  if (current !== undefined) {
+    return { repo, branch: current.branch, mergedInto: null };
+  }
 
-  // oxlint-disable-next-line unicorn/no-array-sort -- a new array; toSorted needs ES2023
-  const [last] = open.sort((first, second) =>
-    second.updatedAt.localeCompare(first.updatedAt),
-  );
+  const closed = await readPrs(repo, "closed");
+  // NOTE: a later merge may be among those that did not come: the base does then.
+  const merged = closed.truncated
+    ? undefined
+    : latest(prsOf(topic, closed.prs, issues, repo), (pr) => pr.mergedAt ?? "");
 
-  return { repo, branch: last?.branch ?? null };
+  return { repo, branch: null, mergedInto: merged?.base ?? null };
+}
+
+/**
+ * The base branch of the repo of a topic, as configured, or its default one.
+ * @param repo - Where the topic is worked.
+ * @param own - The base of this repo.
+ * @param run - Where the command runs.
+ * @returns It; or why the config of that repo cannot be used.
+ * @throws GitHubError if GitHub does not say the default branch.
+ */
+async function baseOf(
+  repo: string,
+  own: string,
+  run: TopicsRun,
+): Promise<{ base: string } | { refused: string }> {
+  if (repo === run.repo) return { base: own };
+  const there = baseThere(repo, run.out.t);
+
+  return "refused" in there
+    ? there
+    : { base: there.base ?? (await defaultBranchOf(repo)) };
+}
+
+/**
+ * The branch to read the decisions of a topic from.
+ * @param work - Where its work is.
+ * @param own - The base of this repo.
+ * @param run - Where the command runs.
+ * @returns That of its open PR; without one, where its last one was merged, if it is still
+ * there, or the base. Or why the config of its repo cannot be used.
+ * @throws GitHubError if GitHub fails.
+ */
+async function refOf(
+  work: Work,
+  own: string,
+  run: TopicsRun,
+): Promise<{ base: string } | { refused: string }> {
+  const { repo, branch, mergedInto } = work;
+
+  if (branch !== null) return { base: branch };
+
+  if (mergedInto !== null && (await hasBranch(repo, mergedInto))) {
+    return { base: mergedInto };
+  }
+
+  return baseOf(repo, own, run);
 }
 
 /**
@@ -135,30 +235,24 @@ export async function topicsDecisions(
     return 1;
   }
 
-  const found = await openBranch(topic, here);
+  const work = await workOf(topic, here);
 
-  if ("refused" in found) {
-    warn(out, found.refused);
+  if ("refused" in work) {
+    warn(out, work.refused);
 
     return 1;
   }
 
-  const { repo, branch } = found;
-  let ref = branch ?? (repo === here.repo ? base : null);
+  const { repo, branch } = work;
+  const ref = await refOf(work, base, here);
 
-  if (ref === null) {
-    const there = baseThere(repo, t);
+  if ("refused" in ref) {
+    warn(out, ref.refused);
 
-    if ("refused" in there) {
-      warn(out, there.refused);
-
-      return 1;
-    }
-
-    ref = there.base ?? (await defaultBranchOf(repo));
+    return 1;
   }
 
-  const text = await readFileAt(repo, decisionsPath(id), ref);
+  const text = await readFileAt(repo, decisionsPath(id), ref.base);
   const decisions = readDecisions(text ?? "").map((one) => ({
     title: clean(one.title),
     risk: one.risk === null ? null : clean(one.risk),

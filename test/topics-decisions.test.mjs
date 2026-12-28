@@ -325,10 +325,10 @@ test("a topic that does not exist exits 1", () => {
   assert.match(r.err, /ghost.*does not exist/);
 });
 
-test("a PR list cut short exits 1: the open PR may be missing", () => {
+test("a list of open PRs cut short exits 1: the one of the topic may be missing", () => {
   const s = sandbox({ files: { [FILE]: decisions("Merged one") } });
   for (let number = 100; number <= 200; number += 1)
-    s.pull({ number, branch: `other/${number}`, state: "merged" });
+    s.pull({ number, branch: `other/${number}` });
   s.world.pullsPageFails = true;
 
   const r = run(s);
@@ -381,16 +381,15 @@ test("code right after the fields is not lost", () => {
   assert.equal(first.text, block);
 });
 
-test("a fork PR with the same branch name does not count", () => {
-  const s = sandbox();
-  push(s, "feat/12-list", { [FILE]: decisions("Ours") });
-  pr(s, 20, "feat/12-list", { updatedAt: "2026-11-01T00:00:00Z" });
-  pr(s, 21, "feat/12-fork", {
-    fork: true,
-    updatedAt: "2026-11-09T00:00:00Z",
-  });
+test("a fork PR with the name of a branch of the repo does not count", () => {
+  const s = sandbox({ files: { [FILE]: decisions("In main") } });
+  push(s, "feat/12-list", { [FILE]: decisions("In the branch") });
+  pr(s, 21, "feat/12-list", { fork: true });
 
-  assert.equal(data(s).decisions[0].title, "Ours");
+  const json = data(s);
+
+  assert.equal(json.source, "base");
+  assert.equal(json.decisions[0].title, "In main");
 });
 
 test("a tag named like the branch does not win", () => {
@@ -440,4 +439,102 @@ test("an invalid flow.json in the other checkout exits 1 with why", () => {
   assert.equal(r.status, 1, r.all);
   assert.equal(r.out, "");
   assert.match(r.err, /flow\.json/);
+});
+
+test("a field after a code block is read, and the code stays in the text", () => {
+  const block = "```md\n- Riesgo: ninguno\n\nmore\n```";
+  const s = sandbox({
+    files: {
+      [FILE]: withCode(
+        `- Fuente: propia — why\n- Decidió: agente\n${block}\n- Riesgo: permisos\n\nAfter.`,
+      ),
+    },
+  });
+
+  const [first] = data(s).decisions;
+
+  assert.equal(first.risk, "permisos");
+  assert.equal(first.decidedBy, "agente");
+  assert.equal(first.text, `${block}\n\nAfter.`);
+});
+
+const pulls = (s) =>
+  s
+    .ghCalls()
+    .map(({ path }) => path)
+    .filter((path) => path.includes("/pulls?"));
+
+test("with an open PR only the open ones are asked for", () => {
+  const s = sandbox();
+  push(s, "feat/12-list", { [FILE]: decisions("Open one") });
+  for (let number = 100; number <= 200; number += 1)
+    s.pull({ number, branch: `other/${number}`, state: "merged" });
+  pr(s, 20, "feat/12-list");
+  s.world.pullsPageFails = true;
+
+  assert.equal(data(s).decisions[0].title, "Open one");
+  assert.deepEqual(pulls(s), [
+    "repos/acme/widgets/pulls?state=open&per_page=100&page=1",
+  ]);
+});
+
+const merged = (s, number, base, mergedAt) =>
+  pr(s, number, `feat/12-${number}`, { state: "merged", base, mergedAt });
+
+test("without an open PR it reads where the last one was merged", () => {
+  const s = sandbox({ files: { [FILE]: decisions("In main") } });
+  push(s, "release", { [FILE]: decisions("In release") });
+  push(s, "older", { [FILE]: decisions("In older") });
+  merged(s, 21, "older", "2026-11-01T00:00:00Z");
+  merged(s, 20, "release", "2026-11-09T00:00:00Z");
+
+  const json = data(s);
+
+  assert.equal(json.source, "base");
+  assert.equal(json.decisions[0].title, "In release");
+});
+
+test("a merge branch that is gone leaves the base", () => {
+  const s = sandbox({ files: { [FILE]: decisions("In main") } });
+  merged(s, 20, "deleted", "2026-11-09T00:00:00Z");
+
+  assert.equal(data(s).decisions[0].title, "In main");
+});
+
+test("a list of closed PRs cut short leaves the base and exits 0", () => {
+  const s = sandbox({ files: { [FILE]: decisions("In main") } });
+  push(s, "release", { [FILE]: decisions("In release") });
+  for (let number = 100; number <= 200; number += 1)
+    s.pull({ number, branch: `other/${number}`, state: "merged" });
+  merged(s, 201, "release", "2026-11-09T00:00:00Z");
+  s.world.pullsPageFails = true;
+
+  assert.equal(data(s).decisions[0].title, "In main");
+});
+
+test("another repo: it reads where the last PR was merged", () => {
+  const s = sandbox({ repo: "acme/api" });
+  s.world.repos = {
+    "acme/api": {
+      issues: {
+        7: rawIssue(7, {
+          labels: [{ name: "topic" }],
+          body: "Tema: `acme/widgets:list`",
+        }),
+      },
+      pulls: [
+        {
+          number: 8,
+          branch: "feat/7-x",
+          body: "Closes #7",
+          state: "merged",
+          base: "release",
+        },
+      ],
+      files: { [FILE]: decisions("In main") },
+      refs: { release: { [FILE]: decisions("In release") } },
+    },
+  };
+
+  assert.equal(data(s).decisions[0].title, "In release");
 });

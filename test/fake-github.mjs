@@ -98,9 +98,12 @@ function other(world, route, params, page) {
       answer(200, pageOf(found, params, page));
     }
   } else if (kind === "pulls") {
-    const listed = (repo.pulls ?? []).map((pull) =>
-      rawPull({ ...world, repo: name }, { state: "open", ...pull }),
-    );
+    const listed = (repo.pulls ?? [])
+      .map((pull) => ({ state: "open", ...pull }))
+      .filter((pull) =>
+        inState(pull.state === "open" ? "open" : "closed", params.get("state")),
+      )
+      .map((pull) => rawPull({ ...world, repo: name }, pull));
     answer(200, pageOf(listed, params, page));
   } else contents(repo, decodeURIComponent(rest), params.get("ref"));
   return true;

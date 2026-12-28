@@ -170,10 +170,12 @@ export function readDecisions(text: string): Decision[] {
     const next = starts[position + 1];
     const body = lines.slice(start + 1, next);
     const shown = visible.slice(start + 1, next);
-    // NOTE: only the lines of a code block differ from those shown; the first one ends the
-    // fields, so what is in it is text.
-    const code = shown.findIndex((line, index) => line !== body[index]);
-    const end = fieldBlockEnd(code === -1 ? shown : shown.slice(0, code), 0);
+    const end = fieldBlockEnd(shown, 0);
+    // NOTE: only the lines of a code block differ from those shown: among the fields, they
+    // are text, with their blank lines.
+    const code = body
+      .slice(0, end)
+      .filter((line, index) => line !== shown[index] || line.trim() === "");
 
     const fields = new Map(readFields(shown.slice(0, end)).fields);
 
@@ -201,7 +203,7 @@ export function readDecisions(text: string): Decision[] {
 
     return {
       ...known,
-      text: [...others, "", ...body.slice(end)].join("\n").trim(),
+      text: [...others, "", ...code, ...body.slice(end)].join("\n").trim(),
     };
   });
 }

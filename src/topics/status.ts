@@ -41,8 +41,12 @@ export interface TopicIssue {
   labels: string[];
 }
 
-/** A PR with its dates, which `Pr` of github-rest does not give. */
-export type DatedPr = Pr & { updatedAt: string; mergedAt: string | null };
+/** A PR with its dates and its base branch, which `Pr` of github-rest does not give. */
+export type DatedPr = Pr & {
+  base: string;
+  updatedAt: string;
+  mergedAt: string | null;
+};
 
 /** A PR that works on the issue of a topic. */
 export interface TopicPr {

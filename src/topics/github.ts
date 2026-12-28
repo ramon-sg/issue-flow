@@ -75,7 +75,7 @@ interface ListedPr {
   body: string | null;
   html_url: string;
   head: { ref: string; sha: string; repo: { full_name: string } | null };
-  base: { repo: { full_name: string } };
+  base: { ref: string; repo: { full_name: string } };
 }
 
 /**
@@ -99,26 +99,29 @@ function datedPr(raw: ListedPr): DatedPr {
     body: raw.body ?? "",
     baseRepo: base.repo.full_name,
     url: raw.html_url,
+    base: base.ref,
     updatedAt: raw.updated_at,
     mergedAt,
   };
 }
 
 /**
- * Reads the PRs of the repo, open and closed, newest first. It reads them itself because
+ * Reads the PRs of the repo, newest first. It reads them itself because
  * `listPrs` of github-rest does not give their dates.
  * @param repo - `owner/repo`.
+ * @param state - Which ones; all of them by default.
  * @returns The PRs and whether the page ceiling or a failed later page cut the list short.
  * @throws GitHubError if the first page fails.
  * @example await readPrs("acme/widgets")
  */
 export async function readPrs(
   repo: string,
+  state: "open" | "closed" | "all" = "all",
 ): Promise<{ prs: DatedPr[]; truncated: boolean }> {
   const prs: DatedPr[] = [];
 
   for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const path = `repos/${repo}/pulls?state=all&per_page=${PAGE_SIZE}&page=${page}`;
+    const path = `repos/${repo}/pulls?state=${state}&per_page=${PAGE_SIZE}&page=${page}`;
     let listed: unknown;
 
     try {
@@ -348,6 +351,40 @@ export async function defaultBranchOf(repo: string): Promise<string> {
 }
 
 /**
+ * The start of the error of a branch that cannot be read.
+ * @param repo - `owner/repo`.
+ * @param branch - Its name, as GitHub gives it.
+ * @returns It, safe to print.
+ */
+function unreadBranch(repo: string, branch: string): string {
+  return `could not read the branch ${printable(branch)} of ${repo}`;
+}
+
+/**
+ * Asks GitHub whether a repo has a branch.
+ * @param repo - `owner/repo`.
+ * @param branch - Its name, as GitHub gives it.
+ * @returns False if GitHub does not give it.
+ * @throws GitHubError if GitHub fails.
+ * @example await hasBranch("acme/api", "release")
+ */
+export async function hasBranch(
+  repo: string,
+  branch: string,
+): Promise<boolean> {
+  try {
+    const path = `repos/${repo}/branches/${encodeURIComponent(branch)}`;
+
+    return (await ghGet(path)) !== null;
+  } catch (error) {
+    throw new GitHubError(
+      `${unreadBranch(repo, branch)}: ${printable((error as Error).message)}`,
+      0,
+    );
+  }
+}
+
+/**
  * Reads a file of a branch of a repo.
  * @param repo - `owner/repo`.
  * @param path - From the root, without characters a URL has to encode.
@@ -365,20 +402,11 @@ export async function readFileAt(
   const file = await askContents(repo, `${path}?ref=${ref}`);
 
   if (file !== null) return textOf(file, path);
-  const unread = `could not read the branch ${printable(branch)} of ${repo}`;
 
   // NOTE: GitHub answers 404 for a missing file and for a branch it cannot give.
-  let found: unknown;
-  try {
-    found = await ghGet(`repos/${repo}/branches/${encodeURIComponent(branch)}`);
-  } catch (error) {
-    throw new GitHubError(
-      `${unread}: ${printable((error as Error).message)}`,
-      0,
-    );
+  if (!(await hasBranch(repo, branch))) {
+    throw new GitHubError(`${unreadBranch(repo, branch)}: not found`, 0);
   }
-
-  if (found === null) throw new GitHubError(`${unread}: not found`, 0);
 
   return null;
 }
